@@ -11,6 +11,14 @@
 --    that function see rows despite FORCE ROW LEVEL SECURITY. Mirrors 202611040006 (webhook claims).
 -- 3. Subject-portal tokens (invite, one-time code challenge, session). Only SHA-256 hashes are stored.
 
+-- ===================================================================== 0. schema alignment
+-- 202611060002 created these list columns nullable; Prisma models them as required lists and always
+-- writes a value. Backfill defensively, then enforce NOT NULL so the database matches the model.
+UPDATE dsr_sla_policies SET reminder_offset_days = ARRAY[7, 3, 1]::integer[] WHERE reminder_offset_days IS NULL;
+UPDATE dsr_sla_policies SET holidays = ARRAY[]::text[] WHERE holidays IS NULL;
+ALTER TABLE dsr_sla_policies ALTER COLUMN reminder_offset_days SET NOT NULL;
+ALTER TABLE dsr_sla_policies ALTER COLUMN holidays SET NOT NULL;
+
 -- ===================================================================== 1. grants
 GRANT SELECT, INSERT, UPDATE ON
   dsr_sla_policies, dsr_workflows, dsr_deadline_extensions, dsr_reminders, dsr_approvals,

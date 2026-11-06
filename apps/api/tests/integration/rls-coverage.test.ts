@@ -27,6 +27,18 @@ const TENANT_TABLES = [
   "data_subjects",
   "consent_events",
   "consent_records",
+  // Phase 3-6 (cookies, privacy requests, compliance, integrations)
+  "cookie_scans", "cookie_inventory", "cookie_scan_results",
+  "privacy_requests", "privacy_request_events", "privacy_request_comments",
+  "privacy_identity_verification_attempts", "privacy_identity_verification_decisions",
+  "processing_activities", "dpia_assessments", "privacy_risks",
+  "compliance_assessments", "compliance_findings", "compliance_activity_events", "compliance_assessment_controls",
+  "compliance_evidence", "compliance_assessment_approvals",
+  "api_keys", "webhook_endpoints", "webhook_deliveries",
+  // DSR workflow (202611060002/3, 202611070001)
+  "dsr_sla_policies", "dsr_workflows", "dsr_deadline_extensions", "dsr_escalations", "dsr_reminders", "dsr_approvals",
+  "dsr_tasks", "dsr_discovery_records", "dsr_fulfillments", "dsr_evidence", "dsr_export_grants", "dsr_messages",
+  "dsr_audit_events", "dsr_subject_portal_tokens",
 ] as const;
 /** Global tables: no tenant data. Each needs a written justification. */
 const GLOBAL_TABLES: Record<string, string> = {
@@ -38,8 +50,23 @@ const GLOBAL_TABLES: Record<string, string> = {
   login_events: "per-user, pre-tenant (append-only)",
   permissions: "static catalogue",
   plans: "static catalogue",
+  privacy_framework_controls: "static control catalogue shared by all organizations",
 };
-const APPEND_ONLY = ["audit_logs", "security_events", "login_events", "consent_events", "consent_versions"];
+/**
+ * Owner-only policies that exist solely so a reviewed SECURITY DEFINER function can see rows despite
+ * FORCE ROW LEVEL SECURITY. consentos_app cannot assume consentos_owner; it only gets EXECUTE.
+ */
+const DEFINER_POLICIES: Record<string, string> = {
+  "api_keys.api_keys_definer_lookup": "SELECT",
+  "webhook_endpoints.webhook_endpoints_definer_lookup": "SELECT",
+  "webhook_deliveries.webhook_deliveries_definer_claim": "ALL",
+  "dsr_workflows.dsr_workflows_definer_sweep": "SELECT",
+  "dsr_reminders.dsr_reminders_definer_sweep": "SELECT",
+};
+const APPEND_ONLY = [
+  "audit_logs", "security_events", "login_events", "consent_events", "consent_versions",
+  "dsr_audit_events", "dsr_escalations", "dsr_discovery_records",
+];
 const READ_ONLY = ["permissions", "plans"];
 const NO_HARD_DELETE = [
   "organizations",
@@ -49,6 +76,8 @@ const NO_HARD_DELETE = [
   "consent_purposes",
   "data_subjects",
   "consent_records",
+  "dsr_sla_policies", "dsr_workflows", "dsr_deadline_extensions", "dsr_reminders", "dsr_approvals", "dsr_tasks",
+  "dsr_fulfillments", "dsr_evidence", "dsr_export_grants", "dsr_messages", "dsr_subject_portal_tokens",
 ];
 const INTERNAL = ["_prisma_migrations"];
 
@@ -129,7 +158,13 @@ describe("row-level security", () => {
         expect(p.qual, name).toBe("(organization_id IS NULL)");
         continue;
       }
-      expect(p.roles, `${name} must apply to PUBLIC (all roles)`).toBe("{public}");
+      if (name in DEFINER_POLICIES) {
+        expect(p.cmd, name).toBe(DEFINER_POLICIES[name]);
+        expect(p.qual, name).toBe("(CURRENT_USER = 'consentos_owner'::name)");
+        continue;
+      }
+      // PUBLIC, or the app role only (DSR migrations): either way FORCE RLS leaves other roles no rows.
+      expect(["{public}", "{consentos_app}"], `${name} must apply to PUBLIC or consentos_app`).toContain(p.roles);
       const text = `${p.qual ?? ""} ${p.with_check ?? ""}`;
       expect(text, name).toMatch(/app\.current_(org|user)_id\(\)|app\.is_active_member/);
       expect(text, name).not.toMatch(/^\s*true\s*$/);

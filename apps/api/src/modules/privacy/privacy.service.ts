@@ -235,8 +235,10 @@ export class PrivacyService {
         WHERE organization_id = ${orgId}::uuid
           AND request_id = ${requestId}::uuid
           AND id = ${verificationId}::uuid
-        FOR UPDATE
       `;
+      // No row lock here: attempts are immutable and the app role (correctly) has no UPDATE privilege,
+      // which PostgreSQL requires for FOR UPDATE/SHARE. Concurrent reviews are serialised by the
+      // privacy_requests FOR UPDATE lock above and by UNIQUE (organization_id, verification_id).
       if (!attempt.length) throw new NotFoundError("Verification attempt not found.");
       if (attempt[0]!.expired) throw new ConflictError("This verification attempt has expired.");
 

@@ -49,6 +49,9 @@ const NATIVE_PG: Record<string, string> = {
   Inet: "inet",
   Timestamptz: "timestamp with time zone",
   Text: "text",
+  VarChar: "character varying",
+  Char: "character",
+  SmallInt: "smallint",
 };
 const ON_DELETE: Record<string, string> = { Cascade: "c", Restrict: "r", SetNull: "n", NoAction: "a", SetDefault: "d" };
 
@@ -90,8 +93,9 @@ describe("schema.prisma <-> migrations drift", () => {
           problems.push(`${tableOf(m)}.${colOf(f)}: missing column`);
           continue;
         }
-        const expected =
-          f.kind === "enum" ? "USER-DEFINED" : f.nativeType ? NATIVE_PG[f.nativeType[0]] : SCALAR_PG[f.type];
+        const expected = f.isList
+          ? "ARRAY"
+          : f.kind === "enum" ? "USER-DEFINED" : f.nativeType ? NATIVE_PG[f.nativeType[0]] : SCALAR_PG[f.type];
         const actual = col.data_type === "USER-DEFINED" && f.kind !== "enum" ? col.udt_name : col.data_type;
         if (expected !== actual) problems.push(`${tableOf(m)}.${colOf(f)}: type ${actual}, schema expects ${expected}`);
         if (f.kind === "enum" && col.udt_name !== enumDbName(f.type))

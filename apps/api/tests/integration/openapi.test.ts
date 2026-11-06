@@ -46,7 +46,8 @@ describe("OpenAPI contract", () => {
   it("documents every registered route, and documents nothing that does not exist", () => {
     const documented = api.operations.map((o) => `${o.method.toUpperCase()} ${o.path}`).sort();
     const registered = registeredRoutes(api);
-    expect(registered).toHaveLength(96); // 52 existing + 4 cookies + 5 privacy + 18 compliance + 17 integrations
+    // DSR staff workflow routes; the documented/registered equality below covers every other module.
+    expect(registered.filter((r) => r.includes("/privacy-workflow/"))).toHaveLength(45);
     expect(
       registered.filter((r) => !documented.includes(r)),
       "undocumented routes",
@@ -76,7 +77,7 @@ describe("OpenAPI contract", () => {
       for (const [method, op] of Object.entries(ops)) {
         if (path.includes("{orgId}")) {
           expect(op.security, `${method} ${path}`).toEqual([{ bearerAuth: [] }]);
-          expect(op["x-permission"], `${method} ${path}`).toMatch(/^[a-z_]+:[a-z]+$/);
+          expect(op["x-permission"], `${method} ${path}`).toMatch(/^[a-z_]+:[a-z_]+$/); // catalogue includes e.g. dsr:sla_manage
         }
       }
     }

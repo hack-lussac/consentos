@@ -180,6 +180,7 @@ model User {
   privacyIdentityVerificationDecisions PrivacyIdentityVerificationDecision[] @relation("PrivacyIdentityReviewedBy")
 
   @@map("users")
+  dsrPortalTokensCreated DsrSubjectPortalToken[] @relation("DsrPortalTokenCreator")
 }
 
 model Session {
@@ -1342,7 +1343,7 @@ model DsrDiscoveryRecord {
   searchedAt       DateTime           @default(now()) @map("searched_at") @db.Timestamptz(6)
 
   request PrivacyRequest @relation(fields: [organizationId, requestId], references: [organizationId, id])
-  task    DsrTask?           @relation(fields: [organizationId, taskId], references: [organizationId, id])
+  task    DsrTask?           @relation(fields: [organizationId, taskId], references: [organizationId, id], onDelete: Restrict)
 
   @@index([organizationId, requestId])
 
@@ -1468,7 +1469,7 @@ model DsrAuditEvent {
   hash           String @map("hash")
   createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  request PrivacyRequest? @relation(fields: [organizationId, requestId], references: [organizationId, id])
+  request PrivacyRequest? @relation(fields: [organizationId, requestId], references: [organizationId, id], onDelete: Restrict)
 
   @@index([organizationId, requestId, createdAt])
   @@index([organizationId, createdAt])
@@ -1498,6 +1499,7 @@ model DsrSubjectPortalToken {
   createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
 
   request  PrivacyRequest          @relation(fields: [organizationId, requestId], references: [organizationId, id], onDelete: Cascade, map: "dsr_portal_tokens_request_fk")
+  creator  User?                   @relation("DsrPortalTokenCreator", fields: [createdBy], references: [id], onDelete: Restrict)
   parent   DsrSubjectPortalToken?  @relation("PortalTokenParent", fields: [organizationId, parentId], references: [organizationId, id], onDelete: Cascade, map: "dsr_portal_tokens_parent_fk")
   children DsrSubjectPortalToken[] @relation("PortalTokenParent")
 

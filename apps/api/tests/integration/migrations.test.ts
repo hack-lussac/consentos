@@ -38,8 +38,11 @@ describe("migration runner", () => {
     );
     const { rows: rls } = await c.query("SELECT count(*)::int AS n FROM pg_class WHERE relforcerowsecurity");
     await c.end();
-    expect(rows[0].n).toBe(24); // 17 (Phase 1) + 7 (consent)
-    expect(rls[0].n).toBe(16); // every tenant table: 9 + 7
+    // 17 (Phase 1) + 7 (consent) + 3 (cookies) + 3 (privacy requests) + 9 (compliance: 6 tenant + framework
+    // controls catalogue + 2 assessment links) + 3 (integrations) + 2 (identity verification) + 13 (DSR) + 1 (DSR portal)
+    expect(rows[0].n).toBe(59);
+    // Every tenant table forces RLS: the 50 TENANT_TABLES classified in rls-coverage.test.ts
+    expect(rls[0].n).toBe(50);
   });
 
   it("is idempotent", async () => {
