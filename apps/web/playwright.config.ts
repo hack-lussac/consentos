@@ -46,6 +46,8 @@ export default defineConfig({
         PASSWORD_PEPPER: randomBytes(32).toString("base64"),
         MFA_ENCRYPTION_KEY: randomBytes(32).toString("base64"),
         SUBJECT_REF_KEY: randomBytes(32).toString("base64"),
+        DSR_EVIDENCE_DIR: process.env.E2E_DSR_EVIDENCE_DIR ?? "/tmp/consentos-e2e-dsr-evidence",
+        DSR_EVIDENCE_KEY: randomBytes(32).toString("base64"),
         EMAIL_TRANSPORT: "console",
         RATE_LIMIT_PREFIX: `e2e${Date.now()}`,
       },

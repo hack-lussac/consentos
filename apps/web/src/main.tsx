@@ -1,9 +1,8 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { StrictMode } from "react";
+import { lazy, StrictMode, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import { createBrowserRouter, Navigate, RouterProvider } from "react-router-dom";
 import "./index.css";
-import ConsentOSPreview from "./pages/phase6-ui/App";
 import { AppLayout } from "./layouts/AppLayout";
 import { ApiError } from "./lib/api";
 import { AuthProvider, RequireAuth } from "./lib/auth";
@@ -27,6 +26,10 @@ import { IntegrationsPage } from "./pages/integrations";
 import { DeveloperPortalPage } from "./pages/developer";
 import { CompliancePage } from "./pages/compliance";
 import { OnboardingPage } from "./pages/onboarding";
+import { SubjectPortalPage } from "./pages/portal";
+
+// The design preview ships its own global stylesheet; lazy-loading keeps it off every other page.
+const ConsentOSPreview = lazy(() => import("./pages/phase6-ui/App"));
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -44,6 +47,8 @@ const router = createBrowserRouter([
   { path: "/verify-email", element: <VerifyEmailPage /> },
   { path: "/forgot-password", element: <ForgotPasswordPage /> },
   { path: "/reset-password", element: <ResetPasswordPage /> },
+  // Public data-subject portal: no staff session; authenticated by invite link + one-time code.
+  { path: "/portal", element: <SubjectPortalPage /> },
   {
     path: "/accept-invitation",
     element: (
@@ -59,7 +64,7 @@ const router = createBrowserRouter([
       </RequireAuth>
     ),
     children: [
-      { path: "/ui-preview", element: <ConsentOSPreview /> },
+      { path: "/ui-preview", element: <Suspense fallback={<p className="text-muted">Loading…</p>}><ConsentOSPreview /></Suspense> },
       { path: "/", element: <HomePage /> },
       { path: "/settings/security", element: <SecurityPage /> },
       { path: "/o/:orgId/dashboard", element: <AdminDashboardPage /> },

@@ -1,507 +1,344 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useParams } from "react-router-dom";
-import { api, ApiError } from "../lib/api";
+import { useParams, useSearchParams } from "react-router-dom";
+import { clsx } from "clsx";
+import { Badge, Button, Empty, Notice, PageHeader, Section, SelectField, Table, TextField } from "../components/ui";
 import { useCan } from "../lib/hooks";
-import { DsrOperations } from "./dsr-operations";
+import {
+  dsrApi, errorText, fmtDate, label, REQUEST_TYPES, remaining, saveBlob, slaTone, STAGES, SLA_STATUSES,
+  type RegisterRow, type SlaPolicy,
+} from "../features/dsr/api";
+import { RequestWorkspace } from "../features/dsr/RequestWorkspace";
 
-type PrivacyRequest = {
-  id: string;
-  type: string;
-  status: string;
-  subjectName: string;
-  subjectEmail: string;
-  jurisdiction: string | null;
-  dueAt: string | null;
-  assignedTo: string | null;
-  createdAt: string;
-  identityVerificationRequired: boolean;
-};
-
-type WorkflowItem = {
-  requestId: string;
-  stage: string;
-  dueAt: string;
-  slaStatus: string;
-  remainingMs: number;
-  elapsedPct: number;
-  escalationLevel: number;
-  policyName: string;
-};
-
-type Dashboard = {
-  items: WorkflowItem[];
-  nextCursor: string | null;
-  summary: {
-    bySlaStatus: Record<string, number>;
-    byStage: Record<string, number>;
-    pendingApprovals: number;
-  };
-};
-
-type Workspace = {
-  workflow: {
-    requestId: string;
-    stage: string;
-    version: number;
-    dueAt: string;
-    slaStatus: string;
-    escalationLevel: number;
-  };
-  sla: {
-    status: string;
-    remainingMs: number;
-    elapsedPct: number;
-    policy: {
-      id: string;
-      name: string;
-      responseDays: number;
-      dayType: string;
-    };
-  };
-  allowedNextStages: string[];
-  readiness: Record<string, unknown>;
-  tasks: unknown[];
-  discoveries: unknown[];
-  approvals: unknown[];
-  extensions: unknown[];
-  escalations: unknown[];
-  fulfillment: unknown;
-  evidenceCount: number;
-};
-
-const supportedTypes = [
-  "ACCESS",
-  "DATA_PORTABILITY",
-  "RECTIFICATION",
-  "ERASURE",
-  "RESTRICTION",
-  "OBJECTION",
-  "GRIEVANCE",
-];
-
-function errorMessage(error: unknown) {
-  return error instanceof ApiError
-    ? error.message
-    : "The request could not be completed.";
-}
-
-function formatDate(value?: string | null) {
-  if (!value) return "Not set";
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "Not set" : date.toLocaleDateString();
-}
-
-function statusClass(status: string) {
-  if (["OVERDUE", "BREACHED", "REJECTED"].includes(status)) {
-    return "text-red-700 bg-red-50";
-  }
-  if (["AT_RISK", "PAUSED", "PENDING_APPROVAL"].includes(status)) {
-    return "text-amber-800 bg-amber-50";
-  }
-  if (["MET", "ON_TRACK", "APPROVED", "RESPONDED", "CLOSED"].includes(status)) {
-    return "text-emerald-800 bg-emerald-50";
-  }
-  return "text-ink bg-paper";
-}
+type View = "requests" | "work" | "policies" | "reports";
+const PAGE = 25;
 
 export function DsrPage() {
   const { orgId = "" } = useParams();
-  const qc = useQueryClient();
+  const can = useCan(orgId);
+  const [params, setParams] = useSearchParams();
+  const view = (params.get("view") as View) || "requests";
+  const selected = params.get("request");
+  const setView = (v: View) => setParams((p) => { p.set("view", v); p.delete("request"); return p; });
+  const open = (id: string | null) => setParams((p) => { if (id) { p.set("request", id); p.set("view", "requests"); } else p.delete("request"); return p; });
 
-  const canDsrRead = useCan(orgId)("dsr:read");
-  const canDsrManage = useCan(orgId)("dsr:manage");
-
-  const [search, setSearch] = useState("");
-  const [typeFilter, setTypeFilter] = useState("ALL");
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [notice, setNotice] = useState("");
-
-  const workflowBase = `/organizations/${orgId}/privacy-workflow`;
-
-  const requests = useQuery({
-    queryKey: ["dsr-requests", orgId],
-    enabled: Boolean(orgId && canDsrRead),
-    queryFn: () =>
-      api
-        .get<{ data: PrivacyRequest[] }>(
-          `${workflowBase}/dsr-requests`,
-        )
-        .then((r) => r.data),
-  });
-
-  const dashboard = useQuery({
-    queryKey: ["dsr-dashboard", orgId],
-    enabled: Boolean(orgId && canDsrRead),
-    queryFn: () => api.get<Dashboard>(`${workflowBase}/dsr-workflow/dashboard`),
-  });
-
-  const selectedRequest = (requests.data ?? []).find(
-    (request) => request.id === selectedId,
-  );
-
-  const workspace = useQuery({
-    queryKey: ["dsr-workspace", orgId, selectedId],
-    enabled: Boolean(selectedId && canDsrRead),
-    queryFn: () =>
-      api.get<Workspace>(`${workflowBase}/dsrs/${selectedId}/workflow`),
-    retry: false,
-  });
-
-  const initialize = useMutation({
-    mutationFn: (requestId: string) =>
-      api.post(`${workflowBase}/dsrs/${requestId}/workflow`, {}),
-    onSuccess: async (_result, requestId) => {
-      setNotice(`DSR workflow initialized for request ${requestId.slice(0, 8)}.`);
-      await Promise.all([
-        qc.invalidateQueries({ queryKey: ["dsr-dashboard", orgId] }),
-        qc.invalidateQueries({ queryKey: ["dsr-workspace", orgId, requestId] }),
-      ]);
-    },
-    onError: (error) => setNotice(errorMessage(error)),
-  });
-
-  const workflows = useMemo(() => dashboard.data?.items ?? [], [dashboard.data?.items]);
-  const workflowByRequest = useMemo(
-    () => new Map(workflows.map((item) => [item.requestId, item])),
-    [workflows],
-  );
-
-  const allRequests = requests.data ?? [];
-
-  const eligibleRequests = allRequests.filter((request) =>
-    supportedTypes.includes(request.type),
-  );
-
-  const filteredRequests = eligibleRequests.filter((request) => {
-    const term = search.trim().toLowerCase();
-    const matchesSearch =
-      !term ||
-      request.subjectName.toLowerCase().includes(term) ||
-      request.subjectEmail.toLowerCase().includes(term) ||
-      request.id.toLowerCase().includes(term);
-
-    return matchesSearch && (typeFilter === "ALL" || request.type === typeFilter);
-  });
-
-  const initializedCount = eligibleRequests.filter((request) =>
-    workflowByRequest.has(request.id),
-  ).length;
-
-  const uninitializedCount = eligibleRequests.length - initializedCount;
-  const overdueCount = workflows.filter((item) =>
-    ["OVERDUE", "BREACHED"].includes(item.slaStatus),
-  ).length;
-
-  if (!canDsrRead) {
+  if (!can("dsr:read"))
     return (
-      <div className="space-y-4">
-        <header>
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted">
-            ConsentOS / Privacy Operations
-          </p>
-          <h1 className="mt-2 text-2xl font-bold">Data Subject Request Management</h1>
-        </header>
-        <div role="alert" className="rounded-md border border-rule bg-surface p-4 text-sm">
-          This page requires the dsr:read permission. Ask your organization administrator to assign this permission to your role. Ask your organization
-          administrator to assign the required permissions to your role.
-        </div>
-      </div>
+      <>
+        <PageHeader title="DSR Management" />
+        <Notice tone="warning">This page requires the dsr:read permission. Ask your organization administrator to assign it to your role.</Notice>
+      </>
     );
-  }
 
   return (
-    <div className="space-y-7">
-      <header>
-        <p className="text-xs font-semibold uppercase tracking-wide text-muted">
-          ConsentOS / Privacy Operations
-        </p>
-        <h1 className="mt-2 text-2xl font-bold">DSR Management</h1>
-        <p className="mt-2 text-sm text-muted">
-          Manage data subject request workflows, fulfillment stages, SLA
-          performance and approvals.
-        </p>
-      </header>
+    <>
+      <PageHeader title="DSR Management">Fulfil data subject requests within their deadlines, with approvals, evidence and a tamper-evident audit trail.</PageHeader>
+      <div role="tablist" aria-label="DSR views" className="mb-6 flex gap-1 overflow-x-auto border-b border-rule pb-2">
+        {([["requests", "Requests"], ["work", "My work"], ["policies", "SLA policies"], ["reports", "Reports"]] as const).map(([id, l]) => (
+          <button key={id} role="tab" aria-selected={view === id} onClick={() => setView(id)}
+            className={clsx("shrink-0 rounded-md px-3 py-1.5 text-sm", view === id ? "bg-notary/10 font-semibold text-notary" : "text-muted hover:bg-rule/40")}>{l}</button>
+        ))}
+      </div>
+      {view === "requests" && <RequestsView orgId={orgId} can={can} selected={selected} open={open} />}
+      {view === "work" && <MyWorkView orgId={orgId} open={open} can={can} />}
+      {view === "policies" && <PoliciesView orgId={orgId} can={can} />}
+      {view === "reports" && <ReportsView orgId={orgId} />}
+    </>
+  );
+}
 
-      {notice && (
-        <div role="status" className="rounded-md border border-rule bg-surface p-3 text-sm">
-          {notice}
-        </div>
-      )}
+function RequestsView({ orgId, can, selected, open }: { orgId: string; can: (p: string) => boolean; selected: string | null; open: (id: string | null) => void }) {
+  const client = useMemo(() => dsrApi(orgId), [orgId]);
+  const qc = useQueryClient();
+  const [q, setQ] = useState("");
+  const [type, setType] = useState("");
+  const [offset, setOffset] = useState(0);
+  const [notice, setNotice] = useState<{ tone: "success" | "error"; text: string } | null>(null);
+  const register = useQuery({ queryKey: ["dsr-register", orgId, q, type, offset], queryFn: () => client.register({ q, type, limit: PAGE, offset }) });
+  const dashboard = useQuery({ queryKey: ["dsr-dashboard", orgId], queryFn: () => client.dashboard({ limit: 200 }) });
+  const inPage = register.data?.data.some((r) => r.id === selected);
+  const deep = useQuery({
+    queryKey: ["dsr-register", orgId, "selected", selected],
+    queryFn: () => client.register({ q: selected ?? "", limit: 1 }),
+    enabled: !!selected && register.isFetched && !inPage,
+  });
+  const row: RegisterRow | undefined = register.data?.data.find((r) => r.id === selected) ?? deep.data?.data.find((r) => r.id === selected);
+  const start = useMutation({
+    mutationFn: (id: string) => client.initialize(id),
+    onSuccess: async (_d, id) => {
+      setNotice({ tone: "success", text: "Workflow started. The deadline is calculated from the date the request was received." });
+      await qc.invalidateQueries({ queryKey: ["dsr-register", orgId] });
+      await qc.invalidateQueries({ queryKey: ["dsr-dashboard", orgId] });
+      open(id);
+    },
+    onError: (e) => setNotice({ tone: "error", text: errorText(e) }),
+  });
+  const s = dashboard.data?.summary;
+  const total = register.data?.total ?? 0;
+  const openCount = Object.entries(s?.bySlaStatus ?? {}).filter(([k]) => k !== "MET" && k !== "BREACHED").reduce((a, [, n]) => a + n, 0);
+  const kpis: Array<[string, number, "danger" | "caution" | null]> = [
+    ["Open workflows", openCount, null],
+    ["At risk", s?.bySlaStatus.AT_RISK ?? 0, "caution"],
+    ["Overdue", s?.bySlaStatus.OVERDUE ?? 0, "danger"],
+    ["Pending approvals", s?.pendingApprovals ?? 0, null],
+  ];
 
-      {requests.isError && (
-        <div role="alert" className="text-sm text-red-700">
-          Could not load privacy requests: {errorMessage(requests.error)}
-        </div>
-      )}
+  if (selected && row) return <RequestWorkspace orgId={orgId} request={row} can={can} onClose={() => open(null)} />;
 
-      {dashboard.isError && (
-        <div role="alert" className="text-sm text-red-700">
-          Could not load the DSR dashboard: {errorMessage(dashboard.error)}
-        </div>
-      )}
-
-      <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {[
-          ["Eligible requests", eligibleRequests.length],
-          ["Initialized workflows", initializedCount],
-          ["Not initialized", uninitializedCount],
-          ["Overdue / breached", overdueCount],
-        ].map(([label, value]) => (
-          <div key={label} className="rounded-lg border border-rule bg-surface p-4">
-            <p className="text-xs text-muted">{label}</p>
-            <p className="mt-2 text-2xl font-semibold tabular-nums">{value}</p>
+  return (
+    <div className="flex flex-col gap-8">
+      {notice && <Notice tone={notice.tone}>{notice.text}</Notice>}
+      {selected && deep.isFetched && !row && <Notice tone="error">That request was not found in this organization.</Notice>}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {kpis.map(([k, v, tone]) => (
+          <div key={k} className="rounded-md border border-rule bg-surface p-4">
+            <p className="text-xs text-muted">{k}</p>
+            <p className={clsx("mt-1 text-2xl font-semibold tabular", tone === "danger" && v > 0 && "text-danger", tone === "caution" && v > 0 && "text-caution")}>{dashboard.isLoading ? "…" : v}</p>
           </div>
         ))}
-      </section>
-
-      <section className="space-y-3 border-t border-rule pt-6">
-        <div>
-          <h2 className="text-lg font-semibold">Workflow SLA overview</h2>
-          <p className="text-sm text-muted">
-            Live data from initialized DSR workflows.
-          </p>
+      </div>
+      {dashboard.isError && <Notice tone="error">Could not load the dashboard: {errorText(dashboard.error)}</Notice>}
+      <Section title="Request register" description="Privacy requests of DSR types. NOMINATION and OTHER requests stay in Privacy Operations.">
+        <div className="grid gap-3 md:grid-cols-3">
+          <TextField label="Search" placeholder="Subject name, email or request ID" value={q} onChange={(e) => { setQ(e.target.value); setOffset(0); }} />
+          <SelectField label="Type" value={type} onChange={(e) => { setType(e.target.value); setOffset(0); }}>
+            <option value="">All types</option>
+            {REQUEST_TYPES.map((t) => <option key={t} value={t}>{label(t)}</option>)}
+          </SelectField>
         </div>
-
-        {dashboard.isLoading ? (
-          <p className="text-sm text-muted">Loading workflow dashboard…</p>
-        ) : workflows.length === 0 ? (
-          <p className="rounded-md border border-dashed border-rule p-5 text-sm text-muted">
-            No DSR workflows have been initialized for this organization yet.
-          </p>
-        ) : (
-          <div className="overflow-x-auto rounded-md border border-rule bg-surface">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-rule text-xs text-muted">
-                <tr>
-                  <th className="px-3 py-2">Request ID</th>
-                  <th className="px-3 py-2">Stage</th>
-                  <th className="px-3 py-2">SLA</th>
-                  <th className="px-3 py-2">Due date</th>
-                  <th className="px-3 py-2">Escalation</th>
+        {register.isError && <Notice tone="error">{errorText(register.error)}</Notice>}
+        {register.isLoading ? <p className="text-sm text-muted">Loading requests…</p> : !register.data?.data.length ? <Empty title="No matching requests">Requests are created in Privacy Operations.</Empty> : (
+          <Table caption="DSR register" head={["Data subject", "Type", "Identity", "Workflow", "Deadline", ""]}>
+            {register.data.data.map((r) => {
+              const identity = !r.identityVerificationRequired ? "Not required" : r.identityDecision === "VERIFIED" ? "Verified" : r.identityDecision === "REJECTED" ? "Rejected" : "Pending";
+              const blocked = r.identityVerificationRequired && identity !== "Verified";
+              return (
+                <tr key={r.id}>
+                  <td className="px-3 py-2"><p className="font-medium">{r.subjectName}</p><p className="text-xs text-muted">{r.subjectEmail} · {fmtDate(r.createdAt)}</p></td>
+                  <td className="px-3 py-2">{label(r.type)}{r.jurisdiction ? <span className="text-xs text-muted"> · {r.jurisdiction}</span> : null}</td>
+                  <td className="px-3 py-2"><Badge tone={identity === "Verified" ? "notary" : identity === "Rejected" ? "danger" : identity === "Pending" ? "caution" : "neutral"}>{identity}</Badge></td>
+                  <td className="px-3 py-2">{r.workflowStage ? <><Badge tone="notary">{label(r.workflowStage)}</Badge> <Badge tone={slaTone(r.slaStatus)}>{label(r.slaStatus)}</Badge></> : <span className="text-xs text-muted">Not started</span>}</td>
+                  <td className="px-3 py-2">{fmtDate(r.workflowDueAt ?? r.dueAt)}</td>
+                  <td className="px-3 py-2 text-right">
+                    {r.workflowStage ? <Button variant="secondary" onClick={() => open(r.id)}>Open</Button> : can("dsr:manage") ? (
+                      <Button disabled={start.isPending || blocked} title={blocked ? "Identity must be verified in Privacy Operations first" : undefined} onClick={() => { setNotice(null); start.mutate(r.id); }}>
+                        {start.isPending && start.variables === r.id ? "Starting…" : "Start workflow"}
+                      </Button>
+                    ) : null}
+                  </td>
                 </tr>
-              </thead>
-              <tbody>
-                {workflows.map((item) => (
-                  <tr key={item.requestId} className="border-b border-rule/60">
-                    <td className="px-3 py-3 font-medium">
-                      {item.requestId.slice(0, 8)}
-                    </td>
-                    <td className="px-3 py-3">{item.stage}</td>
-                    <td className="px-3 py-3">
-                      <span className={`rounded px-2 py-1 text-xs font-semibold ${statusClass(item.slaStatus)}`}>
-                        {item.slaStatus}
-                      </span>
-                    </td>
-                    <td className="px-3 py-3">{formatDate(item.dueAt)}</td>
-                    <td className="px-3 py-3">{item.escalationLevel}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+              );
+            })}
+          </Table>
+        )}
+        {total > PAGE && (
+          <div className="flex items-center justify-between text-sm">
+            <span className="text-muted">{offset + 1}–{Math.min(offset + PAGE, total)} of {total}</span>
+            <div className="flex gap-2">
+              <Button variant="secondary" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE))}>Previous</Button>
+              <Button variant="secondary" disabled={offset + PAGE >= total} onClick={() => setOffset(offset + PAGE)}>Next</Button>
+            </div>
           </div>
         )}
-      </section>
-
-      <section className="space-y-4 border-t border-rule pt-6">
-        <div>
-          <h2 className="text-lg font-semibold">DSR request register</h2>
-          <p className="text-sm text-muted">
-            Existing privacy requests are listed here. Unsupported request
-            types are excluded from DSR workflow initialization.
-          </p>
-        </div>
-
-        <div className="grid gap-3 md:grid-cols-2">
-          <input
-            aria-label="Search DSR requests"
-            placeholder="Search subject, email or request ID"
-            className="rounded-md border border-rule bg-paper p-2 text-sm"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-          />
-          <select
-            aria-label="Filter DSR request type"
-            className="rounded-md border border-rule bg-paper p-2 text-sm"
-            value={typeFilter}
-            onChange={(event) => setTypeFilter(event.target.value)}
-          >
-            <option value="ALL">All supported request types</option>
-            {supportedTypes.map((type) => (
-              <option key={type} value={type}>{type}</option>
+        <p className="text-xs text-muted">A workflow starts only after identity verification (when required) and needs an active SLA policy for the request type.</p>
+      </Section>
+      <Section title="SLA monitor" description="Open workflows, soonest deadline first.">
+        {!dashboard.data?.items.length ? <Empty title="No workflows yet" /> : (
+          <Table caption="SLA monitor" head={["Request", "Stage", "SLA", "Deadline", "Escalation"]}>
+            {dashboard.data.items.filter((i) => i.stage !== "CLOSED").slice(0, 50).map((i) => (
+              <tr key={i.requestId}>
+                <td className="px-3 py-2"><button className="font-medium text-notary underline tabular" onClick={() => open(i.requestId)}>{i.requestId.slice(0, 8)}</button><p className="text-xs text-muted">{i.policyName}</p></td>
+                <td className="px-3 py-2">{label(i.stage)}</td>
+                <td className="px-3 py-2"><Badge tone={slaTone(i.slaStatus)}>{label(i.slaStatus)}</Badge> <span className="text-xs text-muted">{i.slaStatus === "PAUSED" || i.slaStatus === "MET" || i.slaStatus === "BREACHED" ? "" : remaining(i.remainingMs)}</span></td>
+                <td className="px-3 py-2">{fmtDate(i.dueAt)}</td>
+                <td className="px-3 py-2">{i.escalationLevel ? `Level ${i.escalationLevel}` : "—"}</td>
+              </tr>
             ))}
-          </select>
-        </div>
-
-        {requests.isLoading || dashboard.isLoading ? (
-          <p className="text-sm text-muted">Loading DSR register…</p>
-        ) : filteredRequests.length === 0 ? (
-          <p className="rounded-md border border-dashed border-rule p-5 text-sm text-muted">
-            No matching supported DSR requests found.
-          </p>
-        ) : (
-          <div className="overflow-x-auto rounded-md border border-rule bg-surface">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-rule text-xs text-muted">
-                <tr>
-                  <th className="px-3 py-3">Data subject</th>
-                  <th className="px-3 py-3">Request type</th>
-                  <th className="px-3 py-3">Privacy status</th>
-                  <th className="px-3 py-3">Workflow</th>
-                  <th className="px-3 py-3">Due date</th>
-                  <th className="px-3 py-3">Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredRequests.map((request) => {
-                  const workflow = workflowByRequest.get(request.id);
-                  const isInitializing =
-                    initialize.isPending &&
-                    initialize.variables === request.id;
-
-                  return (
-                    <tr key={request.id} className="border-b border-rule/60">
-                      <td className="px-3 py-3">
-                        <div className="font-medium">{request.subjectName}</div>
-                        <div className="text-xs text-muted">{request.subjectEmail}</div>
-                        <div className="text-xs text-muted">{request.id.slice(0, 8)}</div>
-                      </td>
-                      <td className="px-3 py-3">{request.type}</td>
-                      <td className="px-3 py-3">{request.status}</td>
-                      <td className="px-3 py-3">
-                        {workflow ? (
-                          <span className={`rounded px-2 py-1 text-xs font-semibold ${statusClass(workflow.stage)}`}>
-                            {workflow.stage}
-                          </span>
-                        ) : (
-                          <span className="text-xs text-muted">Not initialized</span>
-                        )}
-                      </td>
-                      <td className="px-3 py-3">
-                        {formatDate(workflow?.dueAt ?? request.dueAt)}
-                      </td>
-                      <td className="px-3 py-3">
-                        {workflow ? (
-                          <button
-                            className="font-semibold text-notary underline"
-                            onClick={() => {
-                              setSelectedId(request.id);
-                              setNotice("");
-                            }}
-                          >
-                            Open workflow
-                          </button>
-                        ) : canDsrManage ? (
-                          <button
-                            disabled={initialize.isPending}
-                            className="rounded-md bg-notary px-3 py-2 text-xs font-semibold text-white disabled:opacity-50"
-                            onClick={() => {
-                              setNotice("");
-                              initialize.mutate(request.id);
-                            }}
-                          >
-                            {isInitializing ? "Starting…" : "Start workflow"}
-                          </button>
-                        ) : (
-                          <span className="text-xs text-muted">Manager permission required</span>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          </Table>
         )}
+      </Section>
+    </div>
+  );
+}
 
-        <p className="text-xs text-muted">
-          Workflow initialization requires a verified identity check and an
-          active SLA policy. The backend validates both conditions.
-        </p>
-      </section>
+function MyWorkView({ orgId, open, can }: { orgId: string; open: (id: string) => void; can: (p: string) => boolean }) {
+  const client = useMemo(() => dsrApi(orgId), [orgId]);
+  const tasks = useQuery({ queryKey: ["dsr-my-tasks", orgId], queryFn: client.myTasks });
+  const approvals = useQuery({ queryKey: ["dsr-my-approvals", orgId], queryFn: client.myApprovals, enabled: can("dsr:approve") });
+  return (
+    <div className="flex flex-col gap-8">
+      <Section title="My open tasks">
+        {tasks.isError ? <Notice tone="error">{errorText(tasks.error)}</Notice> : !tasks.data?.length ? <Empty title="Nothing assigned to you" /> : (
+          <Table caption="My tasks" head={["Task", "Status", "Due", ""]}>
+            {tasks.data.map((t) => (
+              <tr key={t.id}>
+                <td className="px-3 py-2"><p className="font-medium">{t.title}</p><p className="text-xs text-muted">{label(t.type)}{t.systemName ? ` · ${t.systemName}` : ""}</p></td>
+                <td className="px-3 py-2"><Badge>{label(t.status)}</Badge></td>
+                <td className="px-3 py-2">{fmtDate(t.dueAt)}</td>
+                <td className="px-3 py-2 text-right"><Button variant="secondary" onClick={() => open(t.requestId)}>Open request</Button></td>
+              </tr>
+            ))}
+          </Table>
+        )}
+      </Section>
+      <Section title="Approvals waiting for me" description="Approvals assigned to you or open to any eligible approver, excluding ones you requested.">
+        {!can("dsr:approve") ? <p className="text-sm text-muted">Your role cannot approve DSR actions.</p> : approvals.isError ? <Notice tone="error">{errorText(approvals.error)}</Notice> : !approvals.data?.length ? <Empty title="No pending approvals" /> : (
+          <Table caption="My approvals" head={["Approval", "Requested", ""]}>
+            {approvals.data.map((a) => (
+              <tr key={a.id}>
+                <td className="px-3 py-2 font-medium">{label(a.stage)}{a.assignedApproverId ? <span className="ml-2"><Badge tone="caution">Assigned to you</Badge></span> : null}</td>
+                <td className="px-3 py-2">{fmtDate(a.requestedAt)}</td>
+                <td className="px-3 py-2 text-right"><Button variant="secondary" onClick={() => open(a.requestId)}>Review</Button></td>
+              </tr>
+            ))}
+          </Table>
+        )}
+      </Section>
+    </div>
+  );
+}
 
-      {selectedId && (
-        <section className="space-y-4 border-t border-rule pt-6">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="text-lg font-semibold">DSR workflow workspace</h2>
-              <p className="text-xs text-muted">
-                Request {selectedId}
-                {selectedRequest ? ` · ${selectedRequest.subjectName}` : ""}
-              </p>
+const EMPTY_POLICY = { requestType: "ACCESS", jurisdiction: "", name: "", responseDays: "30", dayType: "CALENDAR", atRiskThresholdPct: "80", allowClockPause: true, maxExtensions: "1", maxExtensionDays: "60", reminderOffsetDays: "7,3,1", holidays: "", requireSeparationOfDuties: true };
+
+function PoliciesView({ orgId, can }: { orgId: string; can: (p: string) => boolean }) {
+  const client = useMemo(() => dsrApi(orgId), [orgId]);
+  const qc = useQueryClient();
+  const policies = useQuery({ queryKey: ["dsr-policies", orgId], queryFn: client.policies });
+  const [p, setP] = useState(EMPTY_POLICY);
+  const [notice, setNotice] = useState<{ tone: "success" | "error"; text: string } | null>(null);
+  const save = useMutation({
+    mutationFn: () => client.upsertPolicy({
+      requestType: p.requestType, ...(p.jurisdiction.trim() ? { jurisdiction: p.jurisdiction.trim().toUpperCase() } : {}), name: p.name,
+      responseDays: Number(p.responseDays), dayType: p.dayType, atRiskThresholdPct: Number(p.atRiskThresholdPct), allowClockPause: p.allowClockPause,
+      maxExtensions: Number(p.maxExtensions), maxExtensionDays: Number(p.maxExtensionDays),
+      reminderOffsetDays: p.reminderOffsetDays.split(",").map((x) => Number(x.trim())).filter((n) => Number.isInteger(n) && n > 0),
+      holidays: p.holidays.split(/[\s,]+/).map((x) => x.trim()).filter(Boolean), requireSeparationOfDuties: p.requireSeparationOfDuties,
+    }),
+    onSuccess: async () => { setNotice({ tone: "success", text: "Policy saved. It applies to workflows started from now on." }); await qc.invalidateQueries({ queryKey: ["dsr-policies", orgId] }); },
+    onError: (e) => setNotice({ tone: "error", text: errorText(e) }),
+  });
+  const deactivate = useMutation({
+    mutationFn: (id: string) => client.deactivatePolicy(id),
+    onSuccess: async () => { setNotice({ tone: "success", text: "Policy deactivated." }); await qc.invalidateQueries({ queryKey: ["dsr-policies", orgId] }); },
+    onError: (e) => setNotice({ tone: "error", text: errorText(e) }),
+  });
+  const edit = (x: SlaPolicy) => setP({
+    requestType: x.requestType, jurisdiction: x.jurisdiction === "DEFAULT" ? "" : x.jurisdiction, name: x.name, responseDays: String(x.responseDays), dayType: x.dayType,
+    atRiskThresholdPct: String(x.atRiskThresholdPct), allowClockPause: x.allowClockPause, maxExtensions: String(x.maxExtensions), maxExtensionDays: String(x.maxExtensionDays),
+    reminderOffsetDays: x.reminderOffsetDays.join(","), holidays: x.holidays.join(", "), requireSeparationOfDuties: x.requireSeparationOfDuties,
+  });
+  const manage = can("dsr:sla_manage");
+  return (
+    <div className="flex flex-col gap-8">
+      {notice && <Notice tone={notice.tone}>{notice.text}</Notice>}
+      <Section title="SLA policies" description="Deadlines are configured per request type and optionally per jurisdiction; a jurisdiction-specific policy wins over DEFAULT. No single legal regime is assumed.">
+        {policies.isError ? <Notice tone="error">{errorText(policies.error)}</Notice> : !policies.data?.length ? <Empty title="No policies configured">Workflows cannot start until a policy exists for the request type.</Empty> : (
+          <Table caption="SLA policies" head={["Type", "Jurisdiction", "Policy", "Deadline", "Extensions", "Status", ""]}>
+            {policies.data.map((x) => (
+              <tr key={x.id}>
+                <td className="px-3 py-2">{label(x.requestType)}</td>
+                <td className="px-3 py-2">{x.jurisdiction}</td>
+                <td className="px-3 py-2">{x.name}{!x.requireSeparationOfDuties && <span className="ml-1"><Badge tone="caution">No SoD</Badge></span>}</td>
+                <td className="px-3 py-2">{x.responseDays} {x.dayType.toLowerCase()} days</td>
+                <td className="px-3 py-2">{x.maxExtensions ? `${x.maxExtensions} × up to ${x.maxExtensionDays} days` : "None"}</td>
+                <td className="px-3 py-2"><Badge tone={x.isActive ? "notary" : "neutral"}>{x.isActive ? "Active" : "Inactive"}</Badge></td>
+                <td className="px-3 py-2 text-right">{manage && (
+                  <div className="flex justify-end gap-1">
+                    <Button variant="secondary" onClick={() => edit(x)}>Edit</Button>
+                    {x.isActive && <Button variant="danger" disabled={deactivate.isPending} onClick={() => { if (window.confirm("Deactivate this policy? New workflows of this type will need another policy.")) deactivate.mutate(x.id); }}>Deactivate</Button>}
+                  </div>
+                )}</td>
+              </tr>
+            ))}
+          </Table>
+        )}
+      </Section>
+      {manage ? (
+        <Section title="Create or update a policy">
+          <form className="grid gap-3 md:grid-cols-3" onSubmit={(e) => { e.preventDefault(); setNotice(null); save.mutate(); }}>
+            <SelectField label="Request type" value={p.requestType} onChange={(e) => setP({ ...p, requestType: e.target.value })}>{REQUEST_TYPES.map((t) => <option key={t} value={t}>{label(t)}</option>)}</SelectField>
+            <TextField label="Jurisdiction" hint="Empty = DEFAULT (e.g. IN, EU, US-CA)." value={p.jurisdiction} onChange={(e) => setP({ ...p, jurisdiction: e.target.value })} />
+            <TextField label="Policy name" required minLength={3} value={p.name} onChange={(e) => setP({ ...p, name: e.target.value })} />
+            <TextField label="Response days" type="number" min={1} max={365} value={p.responseDays} onChange={(e) => setP({ ...p, responseDays: e.target.value })} />
+            <SelectField label="Day counting" value={p.dayType} onChange={(e) => setP({ ...p, dayType: e.target.value })}><option value="CALENDAR">Calendar days</option><option value="BUSINESS">Business days (Mon–Fri, minus holidays)</option></SelectField>
+            <TextField label="At-risk threshold (%)" type="number" min={1} max={99} value={p.atRiskThresholdPct} onChange={(e) => setP({ ...p, atRiskThresholdPct: e.target.value })} />
+            <TextField label="Maximum extensions" type="number" min={0} max={5} value={p.maxExtensions} onChange={(e) => setP({ ...p, maxExtensions: e.target.value })} />
+            <TextField label="Maximum extension days (total)" type="number" min={0} max={365} value={p.maxExtensionDays} onChange={(e) => setP({ ...p, maxExtensionDays: e.target.value })} />
+            <TextField label="Reminder offsets (days before due)" hint="Comma-separated, e.g. 7,3,1" value={p.reminderOffsetDays} onChange={(e) => setP({ ...p, reminderOffsetDays: e.target.value })} />
+            <div className="md:col-span-2"><TextField label="Holidays (YYYY-MM-DD)" hint="Comma or space separated; used for business-day counting." value={p.holidays} onChange={(e) => setP({ ...p, holidays: e.target.value })} /></div>
+            <div className="flex flex-col justify-end gap-2 text-sm">
+              <label className="flex items-center gap-2"><input type="checkbox" checked={p.allowClockPause} onChange={(e) => setP({ ...p, allowClockPause: e.target.checked })} /> Pause clock while awaiting subject</label>
+              <label className="flex items-center gap-2"><input type="checkbox" checked={p.requireSeparationOfDuties} onChange={(e) => setP({ ...p, requireSeparationOfDuties: e.target.checked })} /> Require separation of duties</label>
             </div>
-            <button
-              className="text-sm underline"
-              onClick={() => setSelectedId(null)}
-            >
-              Close workspace
-            </button>
+            <div className="flex gap-2 md:col-span-3"><Button disabled={save.isPending}>Save policy</Button><Button type="button" variant="quiet" onClick={() => setP(EMPTY_POLICY)}>Reset</Button></div>
+          </form>
+        </Section>
+      ) : <p className="text-sm text-muted">Changing policies requires the dsr:sla_manage permission.</p>}
+    </div>
+  );
+}
+
+function ReportsView({ orgId }: { orgId: string }) {
+  const client = useMemo(() => dsrApi(orgId), [orgId]);
+  const [today] = useState(() => new Date().toISOString().slice(0, 10));
+  const [from, setFrom] = useState(() => new Date(Date.now() - 90 * 86_400_000).toISOString().slice(0, 10));
+  const [to, setTo] = useState(today);
+  const [err, setErr] = useState<string | null>(null);
+  const range = { from: new Date(`${from}T00:00:00`).toISOString(), to: new Date(`${to}T23:59:59`).toISOString() };
+  const report = useQuery({ queryKey: ["dsr-report", orgId, from, to], queryFn: () => client.summary(range) });
+  const r = report.data;
+  return (
+    <div className="flex flex-col gap-8">
+      <div className="flex flex-wrap items-end gap-3">
+        <TextField label="From" type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} />
+        <TextField label="To" type="date" value={to} min={from} max={today} onChange={(e) => setTo(e.target.value)} />
+        <Button variant="secondary" onClick={async () => { setErr(null); try { await saveBlob(await client.csv(range), `dsr-workflows-${from}-to-${to}.csv`); } catch (e) { setErr(errorText(e)); } }}>Export CSV</Button>
+      </div>
+      <p className="-mt-6 text-xs text-muted">Covers workflows started in the window. The CSV holds workflow metadata only (no subject names or emails); each export is recorded in the audit trail.</p>
+      {err && <Notice tone="error">{err}</Notice>}
+      {report.isError && <Notice tone="error">{errorText(report.error)}</Notice>}
+      {report.isLoading && <p className="text-sm text-muted">Loading report…</p>}
+      {r && (
+        <>
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+            {([["Workflows", r.totals.workflows], ["Open", r.totals.open], ["Completed", r.totals.completed], ["SLA met", r.totals.slaComplianceRate === null ? "—" : `${r.totals.slaComplianceRate}%`], ["Avg. days to respond", r.totals.averageDaysToRespond ?? "—"]] as const).map(([k, v]) => (
+              <div key={k} className="rounded-md border border-rule bg-surface p-4"><p className="text-xs text-muted">{k}</p><p className="mt-1 text-2xl font-semibold tabular">{v}</p></div>
+            ))}
           </div>
-
-          {workspace.isLoading && (
-            <p className="text-sm text-muted">Loading workflow workspace…</p>
-          )}
-
-          {workspace.isError && (
-            <div role="alert" className="rounded-md border border-rule p-3 text-sm text-red-700">
-              {errorMessage(workspace.error)}
-            </div>
-          )}
-
-          {workspace.data && (
-            <>
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                {[
-                  ["Current stage", workspace.data.workflow.stage],
-                  ["SLA status", workspace.data.sla.status],
-                  ["Due date", formatDate(workspace.data.workflow.dueAt)],
-                  ["Escalation level", workspace.data.workflow.escalationLevel],
-                ].map(([label, value]) => (
-                  <div key={label} className="rounded-md border border-rule bg-surface p-3">
-                    <p className="text-xs text-muted">{label}</p>
-                    <p className="mt-1 font-semibold">{value}</p>
-                  </div>
+          <Section title="By request type">
+            {!Object.keys(r.byType).length ? <Empty title="No workflows in this window" /> : (
+              <Table caption="By request type" head={["Type", "Total", "Open", "Met", "Breached"]}>
+                {Object.entries(r.byType).map(([t, v]) => (
+                  <tr key={t}><td className="px-3 py-2">{label(t)}</td><td className="px-3 py-2 tabular">{v.total}</td><td className="px-3 py-2 tabular">{v.open}</td><td className="px-3 py-2 tabular">{v.met}</td><td className={clsx("px-3 py-2 tabular", v.breached > 0 && "text-danger")}>{v.breached}</td></tr>
                 ))}
-              </div>
-
-              <div className="rounded-md border border-rule bg-surface p-4 text-sm">
-                <h3 className="font-semibold">SLA policy</h3>
-                <p className="mt-2">Policy: {workspace.data.sla.policy.name}</p>
-                <p>Response period: {workspace.data.sla.policy.responseDays} {workspace.data.sla.policy.dayType.toLowerCase()} days</p>
-                <p>Elapsed: {Math.round(workspace.data.sla.elapsedPct)}%</p>
-                <p>Evidence records: {workspace.data.evidenceCount}</p>
-                <p>Tasks: {workspace.data.tasks.length}</p>
-                <p>Discovery records: {workspace.data.discoveries.length}</p>
-                <p>Approvals: {workspace.data.approvals.length}</p>
-              </div>
-
-              <div className="rounded-md border border-rule bg-surface p-4">
-                <h3 className="font-semibold">Allowed next stages</h3>
-                {workspace.data.allowedNextStages.length ? (
-                  <div className="mt-2 flex flex-wrap gap-2">
-                    {workspace.data.allowedNextStages.map((stage) => (
-                      <span key={stage} className="rounded bg-paper px-2 py-1 text-xs">
-                        {stage}
-                      </span>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="mt-2 text-sm text-muted">No next stages available.</p>
-                )}
-              </div>
-            </>
-          )}
-        </section>
-      )}
-      {selectedId && workspace.data && (
-        <DsrOperations
-          orgId={orgId}
-          requestId={selectedId}
-          requestType={selectedRequest?.type}
-          allowedNextStages={workspace.data.allowedNextStages}
-          refresh={async () => { await workspace.refetch(); await qc.invalidateQueries({ queryKey: ["dsr-dashboard", orgId] }); }}
-        />
+              </Table>
+            )}
+          </Section>
+          <div className="grid gap-6 lg:grid-cols-2">
+            <Section title="By stage"><Counts data={r.byStage} order={STAGES} /></Section>
+            <Section title="By SLA status"><Counts data={r.bySlaStatus} order={SLA_STATUSES} /></Section>
+            <Section title="Extensions"><Counts data={r.extensions} /></Section>
+            <Section title="Escalations"><Counts data={r.escalations} /></Section>
+          </div>
+        </>
       )}
     </div>
+  );
+}
+
+function Counts({ data, order }: { data: Record<string, number>; order?: readonly string[] }) {
+  const keys = order ? order.filter((k) => data[k]) : Object.keys(data);
+  if (!keys.length) return <p className="text-sm text-muted">None.</p>;
+  const max = Math.max(...keys.map((k) => data[k] ?? 0), 1);
+  return (
+    <ul className="flex flex-col gap-1.5 text-sm">
+      {keys.map((k) => (
+        <li key={k} className="grid grid-cols-[10rem_1fr_3rem] items-center gap-2">
+          <span>{label(k)}</span>
+          <span className="h-2 rounded bg-rule/50"><span className="block h-2 rounded bg-notary" style={{ width: `${((data[k] ?? 0) / max) * 100}%` }} /></span>
+          <span className="text-right tabular">{data[k]}</span>
+        </li>
+      ))}
+    </ul>
   );
 }

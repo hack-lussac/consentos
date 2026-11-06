@@ -8,7 +8,7 @@ export const PASSWORD = "tangerine-bicycle-77"; // gitleaks:allow -- test fixtur
 /** Latest link of a given kind sent to `to` (console email transport writes them to the API's stderr). */
 export async function emailLink(
   to: string,
-  template: "verify_email" | "organization_invitation" | "password_reset",
+  template: "verify_email" | "organization_invitation" | "password_reset" | "dsr_portal_invite" | "dsr_portal_code",
 ): Promise<string> {
   for (let i = 0; i < 40; i++) {
     const lines = readFileSync(EMAIL_LOG, "utf8")
