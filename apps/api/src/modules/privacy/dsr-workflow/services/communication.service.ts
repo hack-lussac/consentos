@@ -3,7 +3,9 @@ import { evaluateSla } from '../domain/sla.js';
 import { Actor, Errors } from '../domain/types.js';
 import { MessageRow, toSubjectView, visibilityForKind } from '../domain/visibility.js';
 import { recordAudit } from '../infra/audit.js';
-import { getIntegration, Tx } from '../infra/integration.js';
+import type { Tx } from '../infra/integration.js';
+import { deliverSubjectMessageAfterCommit, notifyStaffAfterCommit } from '../infra/notify.js';
+import { getIntegration } from '../infra/integration.js';
 import { withTenant } from '../infra/tenant.js';
 import { assertOpen, loadWorkflow, requirePermission, updateWorkflow } from './context.js';
 import { applyTransition } from './workflow.service.js';
@@ -39,7 +41,10 @@ export function addInternalNote(actor: Actor, requestId: string, kind: InternalK
   });
 }
 
-/** Shared by approval side effects; runs in the caller's transaction. */
+/**
+ * Shared by approval side effects; runs in the caller's transaction. The message row is written now
+ * (QUEUED) and delivered only after the transaction commits (see infra/notify.ts).
+ */
 export async function sendSystemSubjectNotice(tx: Tx, actor: Actor | null, organizationId: string, requestId: string, kind: OutboundKind | 'EXTENSION_NOTICE', body: string) {
   const text = cleanBody(body);
   const msg = await tx.dsrMessage.create({
@@ -48,22 +53,33 @@ export async function sendSystemSubjectNotice(tx: Tx, actor: Actor | null, organ
       authorId: actor?.id ?? null, authorType: actor ? 'USER' : 'SYSTEM', deliveryStatus: 'QUEUED',
     },
   });
-  // Delivery happens inside the transaction for simplicity; for high volume, move to an outbox worker.
-  let result: 'SENT' | 'FAILED' | 'NOT_CONFIGURED';
-  try {
-    result = await getIntegration().subjectNotifier.send({ organizationId, requestId, kind, body: text });
-  } catch {
-    result = 'FAILED';
-  }
-  await tx.dsrMessage.update({
-    where: { id: msg.id },
-    data: { deliveryStatus: result, deliveredAt: result === 'SENT' ? new Date() : null },
-  });
   await recordAudit(tx, {
     organizationId, requestId, actorId: actor?.id ?? null, actorType: actor ? 'USER' : 'SYSTEM',
-    action: 'dsr.message.subject_sent', entityType: 'DsrMessage', entityId: msg.id, metadata: { kind, deliveryStatus: result },
+    action: 'dsr.message.subject_queued', entityType: 'DsrMessage', entityId: msg.id, metadata: { kind },
   });
-  return { ...msg, deliveryStatus: result };
+  deliverSubjectMessageAfterCommit(tx, actor, { id: msg.id, organizationId, requestId, kind, body: text });
+  return msg;
+}
+
+/** Re-attempts delivery of a subject-visible message whose delivery FAILED or was NOT_CONFIGURED. */
+export function resendSubjectMessage(actor: Actor, messageId: string) {
+  requirePermission(actor, DsrPermissions.COMMUNICATE);
+  return withTenant(actor.organizationId, actor.id, async (tx) => {
+    const m = await tx.dsrMessage.findFirst({ where: { id: messageId, organizationId: actor.organizationId } });
+    if (!m || m.visibility !== 'SUBJECT_VISIBLE' || m.direction !== 'OUTBOUND') throw Errors.notFound('Message');
+    if (!['FAILED', 'NOT_CONFIGURED'].includes(m.deliveryStatus)) throw Errors.conflict(`Message delivery is ${m.deliveryStatus}`);
+    const claimed = await tx.dsrMessage.updateMany({
+      where: { id: m.id, organizationId: actor.organizationId, deliveryStatus: m.deliveryStatus },
+      data: { deliveryStatus: 'QUEUED' },
+    });
+    if (claimed.count !== 1) throw Errors.conflict('Message delivery was retried concurrently');
+    await recordAudit(tx, {
+      organizationId: actor.organizationId, requestId: m.requestId, actorId: actor.id,
+      action: 'dsr.message.resend_requested', entityType: 'DsrMessage', entityId: m.id, metadata: { kind: m.kind },
+    });
+    deliverSubjectMessageAfterCommit(tx, actor, { id: m.id, organizationId: m.organizationId, requestId: m.requestId, kind: m.kind, body: m.body });
+    return { ...m, deliveryStatus: 'QUEUED' as const };
+  });
 }
 
 export function sendSubjectMessage(actor: Actor, requestId: string, kind: OutboundKind, body: string, opts: { pauseForInfo?: boolean } = {}) {
@@ -113,6 +129,10 @@ export function recordSubjectReply(organizationId: string, requestId: string, bo
     await recordAudit(tx, {
       organizationId, requestId, actorType: 'DATA_SUBJECT',
       action: 'dsr.message.subject_received', entityType: 'DsrMessage', entityId: msg.id,
+    });
+    notifyStaffAfterCommit(tx, {
+      organizationId, requestId, event: 'dsr.subject.replied',
+      userIds: await getIntegration().listRequestStakeholders(tx, organizationId, requestId),
     });
     return toSubjectView([msg as MessageRow])[0];
   });

@@ -2,7 +2,7 @@ import { lookup } from "node:dns/promises";
 import { request as httpRequest, type IncomingMessage } from "node:http";
 import { request as httpsRequest } from "node:https";
 import { isIP, type LookupFunction } from "node:net";
-import { isPublicIpAddress } from "../integrations/webhook-ip.js";
+import { isPublicIpAddress } from "../integrations/index.js";
 import { withTenant, type Db } from "../../database/index.js";
 import { AppError, NotFoundError } from "../../common/errors.js";
 
@@ -166,7 +166,7 @@ export class CookieService {
 
       if (
         !response ||
-        response.statusCode == null ||
+        response.statusCode === null || response.statusCode === undefined ||
         response.statusCode < 200 ||
         response.statusCode >= 300
       ) {

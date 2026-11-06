@@ -8,6 +8,7 @@ import { newStorageKey } from '../infra/storage.js';
 import { isUuid, withTenant } from '../infra/tenant.js';
 import { assertOpen, loadWorkflow, requirePermission } from './context.js';
 import { markExportPrepared } from './fulfillment.service.js';
+import { sendSystemSubjectNotice } from './communication.service.js';
 
 type Category = 'APPROVAL' | 'FULFILLMENT' | 'EXPORT' | 'DELETION' | 'DISCOVERY' | 'COMMUNICATION' | 'OTHER';
 
@@ -112,7 +113,7 @@ export function deleteEvidence(actor: Actor, evidenceId: string) {
 // ---------------------------------------------------------------------------
 const hashToken = (t: string) => createHash('sha256').update(t).digest('hex');
 
-export function createExportGrant(actor: Actor, evidenceId: string, input: { ttlHours: number; maxDownloads: number }) {
+export function createExportGrant(actor: Actor, evidenceId: string, input: { ttlHours: number; maxDownloads: number; notifySubject?: boolean }) {
   requirePermission(actor, DsrPermissions.MANAGE);
   if (input.ttlHours < 1 || input.ttlHours > 24 * 14) throw Errors.validation('ttlHours must be between 1 and 336');
   if (input.maxDownloads < 1 || input.maxDownloads > 10) throw Errors.validation('maxDownloads must be between 1 and 10');
@@ -140,8 +141,12 @@ export function createExportGrant(actor: Actor, evidenceId: string, input: { ttl
       action: 'dsr.export.grant_created', entityType: 'DsrExportGrant', entityId: grant.id,
       metadata: { evidenceId: ev.id, expiresAt: grant.expiresAt.toISOString(), maxDownloads: grant.maxDownloads },
     });
-    // Return the raw token ONCE; deliver it to the subject via your secure portal/email.
-    return { grantId: grant.id, token, expiresAt: grant.expiresAt };
+    // The subject downloads through the authenticated portal; the email never contains the token.
+    if (input.notifySubject !== false)
+      await sendSystemSubjectNotice(tx, actor, actor.organizationId, ev.requestId, 'STATUS_UPDATE',
+        `A file prepared in response to your request is ready. Sign in to your request portal to download it before ${grant.expiresAt.toISOString().slice(0, 10)}.`);
+    // The raw token is returned ONCE (for an out-of-band channel if required) and never stored.
+    return { grantId: grant.id, token, expiresAt: grant.expiresAt, maxDownloads: grant.maxDownloads };
   });
 }
 
@@ -150,7 +155,8 @@ export function revokeExportGrant(actor: Actor, grantId: string) {
   return withTenant(actor.organizationId, actor.id, async (tx) => {
     const g = await tx.dsrExportGrant.findFirst({ where: { id: grantId, organizationId: actor.organizationId } });
     if (!g) throw Errors.notFound('Export grant');
-    await tx.dsrExportGrant.update({ where: { id: g.id }, data: { revokedAt: new Date() } });
+    const res = await tx.dsrExportGrant.updateMany({ where: { id: g.id, organizationId: actor.organizationId, revokedAt: null }, data: { revokedAt: new Date() } });
+    if (res.count !== 1) throw Errors.conflict('Export grant is already revoked');
     await recordAudit(tx, {
       organizationId: actor.organizationId, requestId: g.requestId, actorId: actor.id,
       action: 'dsr.export.grant_revoked', entityType: 'DsrExportGrant', entityId: g.id,
@@ -158,27 +164,53 @@ export function revokeExportGrant(actor: Actor, grantId: string) {
   });
 }
 
-/** Subject-side download. Uniform 404 for every failure to avoid oracle leaks. */
-export async function redeemExportGrant(token: string) {
+export function listExportGrants(actor: Actor, requestId: string) {
+  requirePermission(actor, DsrPermissions.EVIDENCE_READ);
+  return withTenant(actor.organizationId, actor.id, async (tx) => {
+    await loadWorkflow(tx, actor, requestId);
+    return tx.dsrExportGrant.findMany({
+      where: { organizationId: actor.organizationId, requestId },
+      select: { id: true, evidenceId: true, expiresAt: true, maxDownloads: true, downloadCount: true, revokedAt: true, createdAt: true, createdById: true },
+      orderBy: { createdAt: 'desc' },
+    });
+  });
+}
+
+type GrantWhere = { tokenHash: string } | { id: string; requestId: string };
+
+/** Single redemption path for token and portal-session downloads. Uniform 404 on every failure. */
+async function redeem(orgId: string, where: GrantWhere, channel: 'TOKEN' | 'PORTAL') {
   const notFound = Errors.notFound('Download');
-  const [orgId, secret] = token.split('.');
-  if (!isUuid(orgId) || !secret || secret.length < 40) throw notFound;
   const ev = await withTenant(orgId, async (tx) => {
-    const g = await tx.dsrExportGrant.findFirst({ where: { tokenHash: hashToken(token), organizationId: orgId }, include: { evidence: true } });
+    const g = await tx.dsrExportGrant.findFirst({ where: { ...where, organizationId: orgId }, include: { evidence: true } });
     if (!g || g.revokedAt || g.expiresAt < new Date() || g.evidence.deletedAt) throw notFound;
+    // Atomic, race-free download counting: two concurrent requests cannot both take the last slot.
     const upd = await tx.dsrExportGrant.updateMany({
-      where: { id: g.id, downloadCount: { lt: g.maxDownloads }, revokedAt: null },
+      where: { id: g.id, organizationId: orgId, downloadCount: { lt: g.maxDownloads }, revokedAt: null },
       data: { downloadCount: { increment: 1 } },
     });
     if (upd.count !== 1) throw notFound;
     await recordAudit(tx, {
       organizationId: orgId, requestId: g.requestId, actorType: 'DATA_SUBJECT',
       action: 'dsr.export.downloaded', entityType: 'DsrExportGrant', entityId: g.id,
-      metadata: { evidenceId: g.evidenceId, downloadNumber: g.downloadCount + 1 },
+      metadata: { evidenceId: g.evidenceId, downloadNumber: g.downloadCount + 1, channel },
     });
     return g.evidence;
   });
   const data = await getIntegration().storage.get(ev.storageKey);
   if (createHash('sha256').update(data).digest('hex') !== ev.sha256) throw Errors.conflict('Integrity check failed');
   return { fileName: ev.fileName, mimeType: ev.mimeType, data };
+}
+
+/** Portal download: the subject session already binds organization and request. */
+export function redeemExportGrantForSubject(organizationId: string, requestId: string, grantId: string) {
+  if (!isUuid(grantId)) throw Errors.notFound('Download');
+  return redeem(organizationId, { id: grantId, requestId }, 'PORTAL');
+}
+
+/** Subject-side token download. Uniform 404 for every failure to avoid oracle leaks. */
+export async function redeemExportGrant(token: string) {
+  const [orgId, secret] = token.split('.');
+  if (!isUuid(orgId) || !secret || secret.length < 40) throw Errors.notFound('Download');
+  return redeem(orgId, { tokenHash: hashToken(token) }, 'TOKEN');
 }

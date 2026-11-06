@@ -718,6 +718,7 @@ model PrivacyRequest {
   dsrExportGrants DsrExportGrant[]
   dsrMessages DsrMessage[]
   dsrAuditEvents DsrAuditEvent[]
+  dsrPortalTokens DsrSubjectPortalToken[]
 
   @@unique([organizationId, id])
   @@index([organizationId, status, createdAt(sort: Desc)])
@@ -1477,6 +1478,33 @@ model DsrAuditEvent {
   @@map("dsr_audit_events")
 }
 
+
+
+/// Subject-portal credentials (migration 202611070001). Only SHA-256 hashes are stored.
+model DsrSubjectPortalToken {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  requestId      String    @map("request_id") @db.Uuid
+  kind           String    @db.VarChar(12) // INVITE | CHALLENGE | SESSION
+  tokenHash      String    @unique(map: "dsr_portal_tokens_hash_unique") @map("token_hash") @db.Char(64)
+  codeHash       String?   @map("code_hash") @db.Char(64)
+  parentId       String?   @map("parent_id") @db.Uuid
+  attempts       Int       @default(0)
+  maxAttempts    Int       @default(5) @map("max_attempts")
+  expiresAt      DateTime  @map("expires_at") @db.Timestamptz(6)
+  consumedAt     DateTime? @map("consumed_at") @db.Timestamptz(6)
+  revokedAt      DateTime? @map("revoked_at") @db.Timestamptz(6)
+  createdBy      String?   @map("created_by") @db.Uuid
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  request  PrivacyRequest          @relation(fields: [organizationId, requestId], references: [organizationId, id], onDelete: Cascade, map: "dsr_portal_tokens_request_fk")
+  parent   DsrSubjectPortalToken?  @relation("PortalTokenParent", fields: [organizationId, parentId], references: [organizationId, id], onDelete: Cascade, map: "dsr_portal_tokens_parent_fk")
+  children DsrSubjectPortalToken[] @relation("PortalTokenParent")
+
+  @@unique([organizationId, id], map: "dsr_portal_tokens_org_id_unique")
+  @@index([organizationId, requestId, kind, createdAt(sort: Desc)], map: "dsr_portal_tokens_request_idx")
+  @@map("dsr_subject_portal_tokens")
+}
 
 // Existing cookie-management tables from migration 202611040001_phase3_cookie_management.
 // RLS policies and the partial index remain defined by SQL migrations.

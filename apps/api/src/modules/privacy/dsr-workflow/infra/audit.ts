@@ -26,10 +26,14 @@ export async function recordAudit(tx: Tx, input: AuditInput) {
   const last = await tx.dsrAuditEvent.findFirst({
     where: { organizationId: input.organizationId },
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-    select: { hash: true },
+    select: { hash: true, createdAt: true },
   });
 
-  const createdAt = new Date();
+  // Monotonic per organization: the chain is verified in (createdAt, id) order, so a clock that
+  // stalls (same millisecond) or steps backwards (NTP, multiple nodes) must never reorder events.
+  // The advisory lock above serialises appends, so last.createdAt is authoritative.
+  const now = Date.now();
+  const createdAt = new Date(last && last.createdAt.getTime() >= now ? last.createdAt.getTime() + 1 : now);
   const metadata = (sanitizeMetadata(input.metadata ?? {}) ?? {}) as Record<string, unknown>;
   const payload = {
     organizationId: input.organizationId,

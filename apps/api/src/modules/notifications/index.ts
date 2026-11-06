@@ -19,7 +19,11 @@ export type EmailMessage =
       to: string;
       data: { name: string; reason: "refresh_token_reuse" | "account_locked" };
     }
-  | { template: "privacy_deadline_reminder"; to: string; data: { name: string; requestId: string; requestType: string; subjectName: string; dueAt: string } };
+  | { template: "privacy_deadline_reminder"; to: string; data: { name: string; requestId: string; requestType: string; subjectName: string; dueAt: string } }
+  | { template: "dsr_subject_notice"; to: string; data: { name: string; orgName: string; kind: string; body: string } }
+  | { template: "dsr_portal_invite"; to: string; data: { name: string; orgName: string; link: string; expiresAt: string } }
+  | { template: "dsr_portal_code"; to: string; data: { name: string; orgName: string; code: string; expiresAt: string } }
+  | { template: "dsr_staff_alert"; to: string; data: { name: string; orgName: string; event: string; requestId: string; link: string } };
 
 export interface EmailSender {
   send(message: EmailMessage): Promise<void>;
@@ -36,6 +40,7 @@ export class ConsoleEmailSender implements EmailSender {
     this.logger.info({ template: m.template }, "email sent (console transport)");
     const link = "link" in m.data ? m.data.link : "resetLink" in m.data ? m.data.resetLink : undefined;
     if (link) process.stderr.write(`[dev email] ${m.template} -> ${m.to}: ${link}\n`);
+    if (m.template === "dsr_portal_code") process.stderr.write(`[dev email] ${m.template} -> ${m.to}: ${m.data.code}\n`);
   }
 }
 
@@ -59,7 +64,20 @@ function renderEmail(message: EmailMessage): { subject: string; html: string; te
   const name = "name" in message.data ? message.data.name : "there";
   let subject = "ConsentOS notification";
   let content = "You have a new notification from ConsentOS.";
-  if (message.template === "privacy_deadline_reminder") {
+  if (message.template === "dsr_subject_notice") {
+    const KIND: Record<string, string> = { STATUS_UPDATE: "Update on your request", SUBJECT_MESSAGE: "Message about your request", INFO_REQUEST: "More information needed for your request", COMPLETION_NOTICE: "Your request has been completed", REJECTION_NOTICE: "Decision on your request", EXTENSION_NOTICE: "Your request deadline has been extended" };
+    subject = `${message.data.orgName}: ${KIND[message.data.kind] ?? "Update on your privacy request"}`;
+    content = `Hello ${name},\n\n${message.data.body}\n\n${message.data.orgName}`;
+  } else if (message.template === "dsr_portal_invite") {
+    subject = `${message.data.orgName}: access your privacy request`;
+    content = `Hello ${name}, use this link to view and respond to your privacy request with ${message.data.orgName}: ${message.data.link} . The link expires on ${message.data.expiresAt.slice(0, 10)}. You will be asked for a one-time code sent to this address. If you did not make a request, ignore this email.`;
+  } else if (message.template === "dsr_portal_code") {
+    subject = `${message.data.code} is your ${message.data.orgName} request portal code`;
+    content = `Hello ${name}, your one-time code is ${message.data.code}. It expires in 10 minutes. Never share this code. If you did not try to sign in, ignore this email.`;
+  } else if (message.template === "dsr_staff_alert") {
+    subject = `ConsentOS DSR: ${message.data.event}`;
+    content = `Hello ${name}, ${message.data.event} (${message.data.orgName}, request ${message.data.requestId}).${message.data.link ? ` Open: ${message.data.link}` : ""}`;
+  } else if (message.template === "privacy_deadline_reminder") {
     subject = `Privacy request deadline reminder – ${message.data.requestType}`;
     content = `Hello ${name}, privacy request ${message.data.requestId} for ${message.data.subjectName} is due at ${message.data.dueAt}. Please review it in ConsentOS.`;
   } else if (message.template === "organization_invitation") {
@@ -83,7 +101,7 @@ function renderEmail(message: EmailMessage): { subject: string; html: string; te
     subject = "ConsentOS security alert"; content = `Hello ${name}, a security event occurred: ${message.data.reason}. If this was not you, secure your account immediately.`;
   }
   const safe = escapeHtml(content);
-  return { subject, text: content, html: `<div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;color:#172033"><h2>ConsentOS</h2><p>${safe}</p><p style="color:#64748b;font-size:12px">This is an automated message from ConsentOS.</p></div>` };
+  return { subject, text: content, html: `<div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;color:#172033"><h2>ConsentOS</h2><p style="white-space:pre-wrap">${safe}</p><p style="color:#64748b;font-size:12px">This is an automated message from ConsentOS.</p></div>` };
 }
 
 /** Resend HTTP email transport; no SMTP library is required. API key is server-side only. */

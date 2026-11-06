@@ -12,6 +12,7 @@ export const params = {
   evidenceId: z.object({ evidenceId: uuid }),
   grantId: z.object({ grantId: uuid }),
   policyId: z.object({ policyId: uuid }),
+  messageId: z.object({ messageId: uuid }),
   checklist: z.object({ requestId: uuid, key: z.string().regex(/^[a-z_]{2,50}$/) }),
 };
 
@@ -129,13 +130,18 @@ export const subjectMessageSchema = z
 export const evidenceMetaSchema = z
   .object({
     category: z.enum(['APPROVAL', 'FULFILLMENT', 'EXPORT', 'DELETION', 'DISCOVERY', 'COMMUNICATION', 'OTHER']),
-    description: text(1, 1000).optional(),
+    // Browsers send empty multipart fields; treat "" as absent rather than failing validation.
+    description: z.preprocess((v) => (typeof v === 'string' && v.trim() === '' ? undefined : v), text(1, 1000).optional()),
     isSubjectDeliverable: z.enum(['true', 'false']).optional().transform((v) => v === 'true'),
   })
   .strict();
 
 export const exportGrantSchema = z
-  .object({ ttlHours: z.number().int().min(1).max(336).default(72), maxDownloads: z.number().int().min(1).max(10).default(3) })
+  .object({
+    ttlHours: z.number().int().min(1).max(336).default(72),
+    maxDownloads: z.number().int().min(1).max(10).default(3),
+    notifySubject: z.boolean().default(true),
+  })
   .strict();
 
 export const dashboardQuerySchema = z
@@ -151,3 +157,23 @@ export const dashboardQuerySchema = z
 export const auditQuerySchema = z
   .object({ limit: z.coerce.number().int().min(1).max(500).optional(), cursor: uuid.optional() })
   .strict();
+
+export const registerQuerySchema = z
+  .object({
+    limit: z.coerce.number().int().min(1).max(200).optional(),
+    offset: z.coerce.number().int().min(0).max(100_000).optional(),
+    type: z.enum(DSR_REQUEST_TYPES).optional(),
+    q: z.string().trim().max(120).optional(),
+  })
+  .strict();
+
+export const reportQuerySchema = z
+  .object({ from: z.coerce.date().optional(), to: z.coerce.date().optional() })
+  .strict()
+  .refine((v) => !v.from || !v.to || v.from <= v.to, { message: 'from must be before to', path: ['from'] })
+  .refine((v) => !v.from || !v.to || v.to.getTime() - v.from.getTime() <= 366 * 86_400_000, { message: 'window may not exceed 366 days', path: ['to'] });
+
+const portalToken = z.string().max(200);
+export const portalStartSchema = z.object({ invite: portalToken }).strict();
+export const portalVerifySchema = z.object({ challenge: portalToken, code: z.string().regex(/^\d{6}$/) }).strict();
+export const portalMessageSchema = z.object({ body: z.string().trim().min(1).max(10_000) }).strict();

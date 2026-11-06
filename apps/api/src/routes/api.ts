@@ -1,4 +1,3 @@
-import path from "node:path";
 import { Router, type Router as ExpressRouter } from "express";
 import cookieParser from "cookie-parser";
 import type { Logger } from "pino";
@@ -30,10 +29,12 @@ import { cookieRouter, cookieOperations } from "../modules/cookies/index.js";
 import {
   privacyRouter,
   privacyOperations,
-  createConsentOsDsrIntegration,
   buildDsrWorkflowRouter,
-  configureDsrWorkflow,
-  EncryptedLocalStorage,
+  buildSubjectPortalRouter,
+  buildExportDownloadRouter,
+  dsrOperations,
+  dsrPublicOperations,
+  configureDsrRuntime,
 } from "../modules/privacy/index.js";
 import { complianceRouter, complianceOperations } from "../modules/compliance/index.js";
 import { integrationsRouter, integrationsOperations } from "../modules/integrations/index.js";
@@ -95,22 +96,8 @@ export function buildApi(deps: ApiDeps): Api {
   });
   const permissions = new PermissionResolver(deps.db);
 
-  // Configure DSR using ConsentOS's existing database, RBAC and tenant context.
-  const dsrStorage = new EncryptedLocalStorage(
-    config.dsrEvidence.directory,
-    config.dsrEvidence.encryptionKeyBase64,
-    [
-      path.resolve(process.cwd(), "public"),
-      path.resolve(process.cwd(), "apps/web/public"),
-    ],
-  );
-
-  configureDsrWorkflow(
-    createConsentOsDsrIntegration({
-      db: deps.db,
-      storage: dsrStorage,
-    }),
-  );
+  // DSR uses ConsentOS's database, RBAC, tenant context and email transport (no second client).
+  configureDsrRuntime({ config, db: deps.db, email, logger: deps.logger });
   const audit = new AuditService(deps.db, deps.now);
   const orgs = createOrganizationsModule({
     db: deps.db,
@@ -155,12 +142,19 @@ export function buildApi(deps: ApiDeps): Api {
   const integrations = integrationsRouter({ db: deps.db, authenticate: auth.authenticate, resolver: permissions, consent: consent.service, limiter });
   router.use(integrations);
 
-  const operations = [...authOperations, ...organizationsOperations, ...auditOperations, ...consentOperations, ...cookieOperations, ...privacyOperations, ...complianceOperations, ...integrationsOperations];
+  const operations = [...authOperations, ...organizationsOperations, ...auditOperations, ...consentOperations, ...cookieOperations, ...privacyOperations, ...dsrOperations, ...complianceOperations, ...integrationsOperations];
+
+  // Public routers: data-subject portal + token export download (own body parser and rate limits),
+  // then the website-facing consent API. Mounted at /public/v1 before the staff CORS policy.
+  const publicRouter = Router();
+  publicRouter.use("/dsr-portal", buildSubjectPortalRouter(limiter));
+  publicRouter.use("/dsr-exports", buildExportDownloadRouter(limiter));
+  publicRouter.use(consent.publicRouter);
   if (!config.isProduction) {
     // Machine-readable API descriptions (OpenAPI 3.1). Not exposed in production.
     const doc = buildOpenApi(operations, { version: "0.2.0" });
     const publicDoc = {
-      ...buildOpenApi(publicConsentOperations, { version: "0.2.0" }),
+      ...buildOpenApi([...publicConsentOperations, ...dsrPublicOperations], { version: "0.2.0" }),
       servers: [{ url: "/public/v1" }],
     };
     router.get("/openapi.json", (_req, res) => void res.json(doc));
@@ -169,14 +163,14 @@ export function buildApi(deps: ApiDeps): Api {
 
   return {
     router,
-    publicRouter: consent.publicRouter,
+    publicRouter,
     auth,
     organizations: orgs.service,
     consent: consent.service,
     permissions,
     email,
     operations,
-    publicOperations: publicConsentOperations,
+    publicOperations: [...publicConsentOperations, ...dsrPublicOperations],
     routeTable: [
       { prefix: "/auth", router: auth.router },
       { prefix: "", router: orgs.router },

@@ -6,6 +6,7 @@ import { Actor, ApprovalStage, Errors } from '../domain/types.js';
 import { recordAudit } from '../infra/audit.js';
 import { getIntegration, Tx } from '../infra/integration.js';
 import { withTenant } from '../infra/tenant.js';
+import { notifyStaffAfterCommit } from '../infra/notify.js';
 import { assertOpen, loadWorkflow, requirePermission, rescheduleReminders, rulesOf, updateWorkflow, WorkflowWithPolicy } from './context.js';
 import { sendSystemSubjectNotice } from './communication.service.js';
 import { applyTransition } from './workflow.service.js';
@@ -74,13 +75,13 @@ async function createApproval(
     entityId: approval.id,
     metadata: { stage, assignedApproverId, subjectEntityId },
   });
-  if (assignedApproverId)
-    await getIntegration().staffNotifier.notify({
-      organizationId: wf.organizationId,
-      userIds: [assignedApproverId],
-      event: 'dsr.approval.assigned',
-      requestId: wf.requestId,
-    });
+  // Unassigned approvals go to every stakeholder; assigned ones only to the approver.
+  notifyStaffAfterCommit(tx, {
+    organizationId: wf.organizationId,
+    userIds: assignedApproverId ? [assignedApproverId] : await getIntegration().listRequestStakeholders(tx, wf.organizationId, wf.requestId),
+    event: assignedApproverId ? 'dsr.approval.assigned' : 'dsr.approval.requested',
+    requestId: wf.requestId,
+  });
   return approval;
 }
 
@@ -201,6 +202,11 @@ export function decideApproval(
       metadata: { stage: approval.stage, decision: status, hasNote: !!input.note, decidedAt: now.toISOString() },
     });
 
+    notifyStaffAfterCommit(tx, {
+      organizationId: wf.organizationId, userIds: [approval.requestedById],
+      event: `dsr.approval.${status.toLowerCase()}`, requestId: wf.requestId,
+    });
+
     // Side effects per stage
     switch (approval.stage) {
       case 'FINAL_RESPONSE':
@@ -261,7 +267,12 @@ export function cancelApproval(actor: Actor, approvalId: string) {
     if (approval.status !== 'PENDING') throw Errors.conflict('Only pending approvals can be cancelled');
     if (approval.requestedById !== actor.id && !actor.permissions.has(DsrPermissions.MANAGE)) throw Errors.forbidden();
     const wf = await loadWorkflow(tx, actor, approval.requestId);
-    await tx.dsrApproval.update({ where: { id: approval.id }, data: { status: 'CANCELLED' } });
+    // Guarded update: a concurrent decision must win over a cancel, never the reverse.
+    const res = await tx.dsrApproval.updateMany({
+      where: { id: approval.id, organizationId: actor.organizationId, status: 'PENDING' },
+      data: { status: 'CANCELLED' },
+    });
+    if (res.count !== 1) throw Errors.conflict('Approval was decided concurrently');
     if (approval.stage === 'FINAL_RESPONSE' && wf.stage === 'PENDING_APPROVAL')
       await applyTransition(tx, actor, wf, 'FULFILLMENT', { viaApprovalDecision: true });
     if (approval.stage === 'REQUEST_REJECTION' && wf.stage === 'PENDING_REJECTION_APPROVAL')

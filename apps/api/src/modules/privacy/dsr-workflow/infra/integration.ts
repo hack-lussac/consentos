@@ -12,8 +12,17 @@ export interface DsrRequestSummary {
   jurisdiction?: string | null;
 }
 export type DeliveryResult = 'SENT' | 'FAILED' | 'NOT_CONFIGURED';
+
+/**
+ * Delivery to the data subject at the address recorded on the privacy request.
+ * Implementations are ALWAYS invoked after the database transaction has committed.
+ */
 export interface SubjectNotifier {
   send(params: { organizationId: string; requestId: string; kind: string; body: string }): Promise<DeliveryResult>;
+  /** Portal invitation link (token travels in the URL fragment). */
+  sendPortalInvite(params: { organizationId: string; requestId: string; link: string; expiresAt: Date }): Promise<DeliveryResult>;
+  /** One-time sign-in code for the subject portal. */
+  sendPortalCode(params: { organizationId: string; requestId: string; code: string; expiresAt: Date }): Promise<DeliveryResult>;
 }
 export interface StaffNotifier {
   notify(params: { organizationId: string; userIds: string[]; event: string; requestId: string }): Promise<void>;
@@ -31,17 +40,26 @@ export interface DsrIntegration {
   getRequest(tx: Tx, organizationId: string, requestId: string): Promise<DsrRequestSummary | null>;
   isIdentityVerified(tx: Tx, organizationId: string, requestId: string): Promise<boolean>;
   getUserPermissions(tx: Tx, organizationId: string, userId: string): Promise<ReadonlySet<string> | null>;
-  listActiveOrganizationIds(): Promise<string[]>;
+  /** Staff to notify for a request: open-task assignees, the request assignee, else dsr:manage holders. */
+  listRequestStakeholders(tx: Tx, organizationId: string, requestId: string): Promise<string[]>;
+  /** Organization ids with open DSR work, via the reviewed SECURITY DEFINER path. */
+  listActiveOrganizationIds(now?: Date): Promise<string[]>;
   subjectNotifier: SubjectNotifier;
   staffNotifier: StaffNotifier;
   storage: EvidenceStorage;
+  /** Public web app base URL used for subject-portal links. */
+  publicWebUrl?: string;
+  /** Receives errors from best-effort side effects; must not log request contents. */
+  reportError?(err: unknown, ctx: Record<string, string>): void;
 }
 
 export const unconfiguredSubjectNotifier: SubjectNotifier = {
   async send() { return 'NOT_CONFIGURED'; },
+  async sendPortalInvite() { return 'NOT_CONFIGURED'; },
+  async sendPortalCode() { return 'NOT_CONFIGURED'; },
 };
 export const noopStaffNotifier: StaffNotifier = {
-  async notify() { /* connect to the ConsentOS notification/outbox module before enabling reminders */ },
+  async notify() { /* intentionally empty: used only when no email transport is wired (tests) */ },
 };
 
 let integration: DsrIntegration | null = null;

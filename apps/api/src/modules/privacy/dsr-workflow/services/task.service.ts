@@ -4,6 +4,7 @@ import { Actor, Errors } from '../domain/types.js';
 import { recordAudit } from '../infra/audit.js';
 import { getIntegration, Tx } from '../infra/integration.js';
 import { withTenant } from '../infra/tenant.js';
+import { notifyStaffAfterCommit } from '../infra/notify.js';
 import { assertOpen, loadWorkflow, requirePermission } from './context.js';
 
 async function assertMember(tx: Tx, organizationId: string, userId: string) {
@@ -40,8 +41,7 @@ export function createTask(actor: Actor, requestId: string, input: CreateTaskInp
       entityId: task.id,
       metadata: { type: task.type, department: task.department, systemName: task.systemName, assigneeId: task.assigneeId },
     });
-    if (task.assigneeId)
-      await getIntegration().staffNotifier.notify({ organizationId: actor.organizationId, userIds: [task.assigneeId], event: 'dsr.task.assigned', requestId });
+    notifyStaffAfterCommit(tx, { organizationId: actor.organizationId, userIds: [task.assigneeId], event: 'dsr.task.assigned', requestId });
     return task;
   });
 }
@@ -95,7 +95,7 @@ export function updateTask(actor: Actor, taskId: string, input: UpdateTaskInput)
       metadata: { fromStatus: task.status, toStatus: updated.status, assigneeChanged: input.assigneeId !== undefined && input.assigneeId !== task.assigneeId },
     });
     if (input.assigneeId && input.assigneeId !== task.assigneeId)
-      await getIntegration().staffNotifier.notify({ organizationId: actor.organizationId, userIds: [input.assigneeId], event: 'dsr.task.assigned', requestId: task.requestId });
+      notifyStaffAfterCommit(tx, { organizationId: actor.organizationId, userIds: [input.assigneeId], event: 'dsr.task.assigned', requestId: task.requestId });
     return updated;
   });
 }

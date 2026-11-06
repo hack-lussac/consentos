@@ -1,7 +1,7 @@
 import { requirePermission } from '../services/context.js';
-import { withTenant } from '../infra/tenant.js';
 import { DsrPermissions } from '../domain/permissions.js';
-import { NextFunction, Request, Response, Router } from 'express';
+import express, { NextFunction, Request, RequestHandler, Response, Router } from 'express';
+import { rateKey, truncateIp, type RateLimiter } from '../../../auth/index.js';
 import multer from 'multer';
 import { ZodError, ZodTypeAny, z } from 'zod';
 import { MAX_EVIDENCE_BYTES } from '../domain/evidencePolicy.js';
@@ -12,6 +12,8 @@ import * as audit from '../services/audit.service.js';
 import * as comms from '../services/communication.service.js';
 import * as evidence from '../services/evidence.service.js';
 import * as fulfillment from '../services/fulfillment.service.js';
+import * as portal from '../services/portal.service.js';
+import * as reporting from '../services/reporting.service.js';
 import * as sla from '../services/slaPolicy.service.js';
 import * as tasks from '../services/task.service.js';
 import * as workflow from '../services/workflow.service.js';
@@ -52,58 +54,17 @@ function sendFile(res: Response, f: { fileName: string; mimeType: string; data: 
 export function buildDsrWorkflowRouter(): Router {
   const r = Router();
 
-// ---- DSR request list
-// Separate from Privacy Operations: requires only dsr:read.
-r.get('/dsr-requests', h(async (req, res) => {
-  const actor = actorOf(req);
-
-  requirePermission(actor, DsrPermissions.READ);
-
-  const data = await withTenant(
-    actor.organizationId,
-    actor.id,
-    async (tx) => tx.$queryRaw<Array<{
-      id: string;
-      type: string;
-      status: string;
-      subjectName: string;
-      subjectEmail: string;
-      jurisdiction: string | null;
-      dueAt: Date | null;
-      assignedTo: string | null;
-      createdAt: Date;
-      identityVerificationRequired: boolean;
-    }>>`
-      SELECT
-        id,
-        request_type::text AS type,
-        status::text AS status,
-        subject_name AS "subjectName",
-        subject_email AS "subjectEmail",
-        jurisdiction,
-        due_at AS "dueAt",
-        assigned_to AS "assignedTo",
-        created_at AS "createdAt",
-        identity_verification_required AS "identityVerificationRequired"
-      FROM privacy_requests
-      WHERE organization_id = ${actor.organizationId}::uuid
-        AND request_type::text IN (
-          'ACCESS',
-          'DATA_PORTABILITY',
-          'RECTIFICATION',
-          'ERASURE',
-          'RESTRICTION',
-          'OBJECTION',
-          'GRIEVANCE'
-        )
-      ORDER BY created_at DESC
-      LIMIT 100
-    `,
-  );
-
-  res.json({ data });
-}));
-
+  // ---- DSR register (requires only dsr:read; separate from Privacy Operations)
+  r.get('/dsr-requests', h(async (req, res) => res.json(await reporting.listRegister(actorOf(req), parse(S.registerQuerySchema, req.query)))));
+  r.get('/dsr-workflow/members', h(async (req, res) => res.json({ data: await reporting.listAssignableMembers(actorOf(req)) })));
+  r.get('/dsr-workflow/reports/summary', h(async (req, res) => res.json(await reporting.getSummaryReport(actorOf(req), parse(S.reportQuerySchema, req.query)))));
+  r.get('/dsr-workflow/reports/workflows.csv', h(async (req, res) => {
+    const out = await reporting.exportWorkflowCsv(actorOf(req), parse(S.reportQuerySchema, req.query));
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${out.fileName}"`);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.send(out.csv);
+  }));
 
   // ---- SLA policies
   r.get('/dsr-sla-policies', h(async (req, res) => res.json(await sla.listPolicies(actorOf(req)))));
@@ -250,6 +211,29 @@ r.get('/dsr-requests', h(async (req, res) => {
     res.status(204).end();
   }));
 
+  r.get('/dsrs/:requestId/export-grants', h(async (req, res) => {
+    const { requestId } = parse(S.params.requestId, req.params);
+    res.json(await evidence.listExportGrants(actorOf(req), requestId));
+  }));
+  r.post('/dsr-messages/:messageId/resend', h(async (req, res) => {
+    const { messageId } = parse(S.params.messageId, req.params);
+    res.json(await comms.resendSubjectMessage(actorOf(req), messageId));
+  }));
+
+  // ---- Subject portal access (staff side)
+  r.post('/dsrs/:requestId/portal-invitations', h(async (req, res) => {
+    const { requestId } = parse(S.params.requestId, req.params);
+    res.status(201).json(await portal.createPortalInvite(actorOf(req), requestId));
+  }));
+  r.get('/dsrs/:requestId/portal-access', h(async (req, res) => {
+    const { requestId } = parse(S.params.requestId, req.params);
+    res.json(await portal.listPortalAccess(actorOf(req), requestId));
+  }));
+  r.post('/dsrs/:requestId/portal-access/revoke', h(async (req, res) => {
+    const { requestId } = parse(S.params.requestId, req.params);
+    res.json(await portal.revokePortalAccess(actorOf(req), requestId));
+  }));
+
   // ---- Audit
   r.get('/dsrs/:requestId/audit', h(async (req, res) => {
     const { requestId } = parse(S.params.requestId, req.params);
@@ -261,38 +245,75 @@ r.get('/dsr-requests', h(async (req, res) => {
   return r;
 }
 
-/**
- * Subject-portal routes. `resolveSubjectSession` must come from your EXISTING
- * subject portal auth (e.g. the session created after identity verification).
- */
-export function buildSubjectPortalRouter(
-  resolveSubjectSession: (req: Request) => { organizationId: string; requestId: string } | null,
-): Router {
-  const r = Router();
-  const session = (req: Request) => {
-    const s = resolveSubjectSession(req);
-    if (!s) throw new DomainError('UNAUTHENTICATED', 'Authentication required', 401);
-    return s;
+/** Fixed-window limiter keyed by bucket + truncated client IP (+ optional extra key). */
+function limit(limiter: RateLimiter, bucket: string, max: number, windowSeconds: number, extra?: (req: Request) => string): RequestHandler {
+  return async (req, _res, next) => {
+    try {
+      const r = await limiter.hit(rateKey('dsr-public', bucket, truncateIp(req.ip) ?? '?', extra?.(req) ?? ''), max, windowSeconds);
+      if (!r.allowed) {
+        _res.setHeader('Retry-After', String(r.retryAfterSeconds));
+        return next(new DomainError('RATE_LIMITED', 'Too many requests. Please try again later.', 429));
+      }
+      next();
+    } catch (err) {
+      next(err);
+    }
   };
-  r.get('/messages', h(async (req, res) => {
-    const s = session(req);
-    res.json(await comms.listMessagesForSubject(s.organizationId, s.requestId));
+}
+
+const bearer = (req: Request) => /^Bearer ([0-9a-f-]{36}\.[A-Za-z0-9_-]{43})$/i.exec(req.get('authorization') ?? '')?.[1] ?? null;
+
+/**
+ * Data-subject portal, mounted at /public/v1/dsr-portal. Authenticated by the portal session bearer
+ * token (never a cookie, so there is no CSRF surface). The ConsentOS web app is the only client and is
+ * same-origin via the reverse proxy, so no CORS headers are emitted.
+ */
+export function buildSubjectPortalRouter(limiter: RateLimiter): Router {
+  const r = Router();
+  r.use((_req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    next();
+  });
+  r.use(express.json({ limit: '16kb', strict: true }));
+  const session = async (req: Request) => portal.resolveSubjectSession(bearer(req));
+
+  r.post('/start', limit(limiter, 'portal-start', 10, 900), h(async (req, res) => {
+    const { invite } = parse(S.portalStartSchema, req.body);
+    res.status(201).json(await portal.startPortalSignIn(invite));
   }));
-  r.post('/messages', h(async (req, res) => {
-    const s = session(req);
-    const { body } = parse(z.object({ body: z.string().trim().min(1).max(10_000) }).strict(), req.body);
+  r.post('/verify', limit(limiter, 'portal-verify', 30, 900), h(async (req, res) => {
+    const { challenge, code } = parse(S.portalVerifySchema, req.body);
+    res.json(await portal.verifyPortalCode(challenge, code));
+  }));
+  r.get('/me', limit(limiter, 'portal-read', 120, 300), h(async (req, res) => {
+    res.json(await portal.getSubjectPortalView(await session(req)));
+  }));
+  r.post('/messages', limit(limiter, 'portal-message', 20, 3600), h(async (req, res) => {
+    const s = await session(req);
+    const { body } = parse(S.portalMessageSchema, req.body);
     res.status(201).json(await comms.recordSubjectReply(s.organizationId, s.requestId, body));
+  }));
+  r.get('/downloads/:grantId', limit(limiter, 'portal-download', 30, 900), h(async (req, res) => {
+    const s = await session(req);
+    const { grantId } = parse(S.params.grantId, req.params);
+    sendFile(res, await evidence.redeemExportGrantForSubject(s.organizationId, s.requestId, grantId));
+  }));
+  r.post('/logout', h(async (req, res) => {
+    await portal.endSubjectSession(await session(req));
+    res.status(204).end();
   }));
   r.use(dsrErrorHandler);
   return r;
 }
 
-/** Public, token-authorised export download. Rate-limit this route. */
-export function buildExportDownloadRouter(): Router {
+/** Public, token-authorised export download, mounted at /public/v1/dsr-exports. Rate limited per IP. */
+export function buildExportDownloadRouter(limiter: RateLimiter): Router {
   const r = Router();
-  r.get('/:token', h(async (req, res) => {
+  r.get('/:token', limit(limiter, 'export-token', 20, 60), h(async (req, res) => {
     const token = z.string().max(200).regex(/^[0-9a-f-]{36}\.[A-Za-z0-9_-]{40,}$/i).safeParse(req.params.token);
     if (!token.success) throw new DomainError('NOT_FOUND', 'Download not found', 404);
+    res.setHeader('Referrer-Policy', 'no-referrer');
     sendFile(res, await evidence.redeemExportGrant(token.data));
   }));
   r.use(dsrErrorHandler);
@@ -307,6 +328,7 @@ export function dsrErrorHandler(
   _next: NextFunction,
 ) {
   if (err instanceof DomainError) {
+    if (err.httpStatus === 429 && !res.getHeader('Retry-After')) res.setHeader('Retry-After', '60');
     return res.status(err.httpStatus).json({
       error: { code: err.code, message: err.message, details: err.details },
     });

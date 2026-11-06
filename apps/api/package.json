@@ -19,7 +19,8 @@
     "db:seed:env": "pnpm --filter \"@consentos/api^...\" build && prisma generate && node --env-file=../../.env --import tsx prisma/seed.ts",
     "start:env": "node --env-file=../../.env dist/server.js",
     "worker:webhooks": "node --env-file=../../.env --import tsx src/modules/integrations/worker-main.ts",
-    "worker:privacy-reminders": "node --env-file=../../.env --import tsx src/modules/notifications/privacy-reminder-main.ts"
+    "worker:privacy-reminders": "node --env-file=../../.env --import tsx src/modules/notifications/privacy-reminder-main.ts",
+    "worker:dsr-sla": "node --env-file=../../.env --import tsx src/modules/privacy/dsr-sla-worker-main.ts"
   },
   "dependencies": {
     "@consentos/shared-types": "workspace:^",

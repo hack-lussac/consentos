@@ -7,4 +7,9 @@ export {
   configureDsrWorkflow,
   EncryptedLocalStorage,
   buildDsrWorkflowRouter,
+  buildSubjectPortalRouter,
+  buildExportDownloadRouter,
+  runSlaSweep,
 } from "./dsr-workflow/index.js";
+export { dsrOperations, dsrPublicOperations } from "./dsr-openapi.js";
+export { configureDsrRuntime } from "./dsr-runtime.js";
