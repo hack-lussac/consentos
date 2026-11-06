@@ -1,0 +1,47 @@
+@import "@fontsource/public-sans/400.css";
+@import "@fontsource/public-sans/600.css";
+@import "@fontsource/public-sans/700.css";
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --paper: 247 248 250;
+  --surface: 255 255 255;
+  --ink: 23 32 51;
+  --muted: 88 99 120;
+  --rule: 217 222 231;
+  --notary: 15 110 90;
+  --caution: 180 84 26;
+  --danger: 180 35 24;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: 14 20 32;
+    --surface: 21 29 44;
+    --ink: 230 234 242;
+    --muted: 150 160 180;
+    --rule: 44 55 75;
+    --notary: 60 184 154;
+    --caution: 230 150 90;
+    --danger: 240 110 100;
+    color-scheme: dark;
+  }
+}
+html {
+  font-feature-settings: "tnum" 0;
+}
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+:focus-visible {
+  outline: 2px solid rgb(var(--notary));
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

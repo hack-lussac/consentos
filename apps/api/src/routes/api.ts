@@ -1,0 +1,192 @@
+import path from "node:path";
+import { Router, type Router as ExpressRouter } from "express";
+import cookieParser from "cookie-parser";
+import type { Logger } from "pino";
+import type { Redis } from "ioredis";
+import type { Config } from "../config/env.js";
+import type { Db } from "../database/index.js";
+import { AuditService, auditOperations, auditRouter } from "../modules/audit/index.js";
+import {
+  authOperations,
+  createAuthModule,
+  RedisRateLimiter,
+  type AuthModule,
+  type RateLimiter,
+} from "../modules/auth/index.js";
+import {
+  consentOperations,
+  createConsentModule,
+  publicConsentOperations,
+  type ConsentService,
+} from "../modules/consent/index.js";
+import { CapturingEmailSender, ConsoleEmailSender, ResendEmailSender, type EmailSender } from "../modules/notifications/index.js";
+import {
+  createOrganizationsModule,
+  organizationsOperations,
+  type OrganizationsService,
+} from "../modules/organizations/index.js";
+import { orgContext, PermissionResolver } from "../modules/permissions/index.js";
+import { cookieRouter, cookieOperations } from "../modules/cookies/index.js";
+import {
+  privacyRouter,
+  privacyOperations,
+  createConsentOsDsrIntegration,
+  buildDsrWorkflowRouter,
+  configureDsrWorkflow,
+  EncryptedLocalStorage,
+} from "../modules/privacy/index.js";
+import { complianceRouter, complianceOperations } from "../modules/compliance/index.js";
+import { integrationsRouter, integrationsOperations } from "../modules/integrations/index.js";
+import { buildOpenApi } from "../openapi/build.js";
+import type { ApiOperation } from "../openapi/types.js";
+
+export interface ApiDeps {
+  config: Config;
+  logger: Logger;
+  db: Db;
+  redis: Redis;
+  /** Overrides for tests. */
+  email?: EmailSender;
+  limiter?: RateLimiter;
+  now?: () => Date;
+}
+
+export interface Api {
+  /** Mount at /api/v1. */
+  router: ExpressRouter;
+  /** Mount at /public/v1 (website-facing; per-website CORS). */
+  publicRouter: ExpressRouter;
+  auth: AuthModule;
+  organizations: OrganizationsService;
+  consent: ConsentService;
+  permissions: PermissionResolver;
+  email: EmailSender;
+  /** Mounted routers with their prefixes: used by the OpenAPI contract test. */
+  routeTable: { prefix: string; router: ExpressRouter }[];
+  operations: ApiOperation[];
+  publicOperations: ApiOperation[];
+}
+
+/** Composition root: wires modules together through their public APIs only. */
+export function buildApi(deps: ApiDeps): Api {
+  const { config } = deps;
+  const email = deps.email ?? (config.email.transport === "capture"
+    ? new CapturingEmailSender()
+    : config.email.transport === "resend"
+      ? new ResendEmailSender(config.email.from, config.email.resendApiKey ?? "")
+      : new ConsoleEmailSender(deps.logger));
+  const limiter = deps.limiter ?? new RedisRateLimiter(deps.redis, config.rateLimitPrefix);
+  const optionalNow = deps.now ? { now: deps.now } : {};
+
+  const auth = createAuthModule({
+    db: deps.db,
+    logger: deps.logger,
+    email,
+    limiter,
+    signingKeyPem: config.auth.jwtSigningKeyPem,
+    keyId: config.auth.jwtKeyId,
+    accessTokenTtlSeconds: config.auth.accessTokenTtlSeconds,
+    passwordPepper: config.auth.passwordPepper,
+    mfaEncryptionKey: config.mfa.encryptionKey,
+    mfaIssuer: config.mfa.issuer,
+    settings: { ...config.auth, publicWebUrl: config.publicWebUrl },
+    corsOrigins: config.corsOrigins,
+    ...optionalNow,
+  });
+  const permissions = new PermissionResolver(deps.db);
+
+  // Configure DSR using ConsentOS's existing database, RBAC and tenant context.
+  const dsrStorage = new EncryptedLocalStorage(
+    config.dsrEvidence.directory,
+    config.dsrEvidence.encryptionKeyBase64,
+    [
+      path.resolve(process.cwd(), "public"),
+      path.resolve(process.cwd(), "apps/web/public"),
+    ],
+  );
+
+  configureDsrWorkflow(
+    createConsentOsDsrIntegration({
+      db: deps.db,
+      storage: dsrStorage,
+    }),
+  );
+  const audit = new AuditService(deps.db, deps.now);
+  const orgs = createOrganizationsModule({
+    db: deps.db,
+    logger: deps.logger,
+    email,
+    resolver: permissions,
+    authenticate: auth.authenticate,
+    publicWebUrl: config.publicWebUrl,
+    audit,
+    ...optionalNow,
+  });
+  const auditR = auditRouter({ svc: audit, authenticate: auth.authenticate, resolver: permissions });
+  const consent = createConsentModule({
+    db: deps.db,
+    audit,
+    resolver: permissions,
+    authenticate: auth.authenticate,
+    limiter,
+    signingKeyPem: config.auth.jwtSigningKeyPem,
+    keyId: config.auth.jwtKeyId,
+    subjectRefKey: config.consent.subjectRefKey,
+    ...optionalNow,
+  });
+
+  const router = Router();
+  router.use(cookieParser());
+  router.use("/auth", auth.router);
+  router.use(orgs.router);
+  router.use(auditR);
+  router.use(consent.router);
+  const cookies = cookieRouter({ db: deps.db, authenticate: auth.authenticate, resolver: permissions });
+  router.use(cookies);
+  const privacy = privacyRouter({ db: deps.db, authenticate: auth.authenticate, resolver: permissions });
+  router.use(privacy);
+
+  // DSR staff workflow: JWT authentication + active organization membership.
+  const dsrBase = "/organizations/:orgId/privacy-workflow";
+  const dsrWorkflow = buildDsrWorkflowRouter();
+  router.use(dsrBase, auth.authenticate, orgContext(permissions), dsrWorkflow);
+  const compliance = complianceRouter({ db: deps.db, authenticate: auth.authenticate, resolver: permissions });
+  router.use(compliance);
+  const integrations = integrationsRouter({ db: deps.db, authenticate: auth.authenticate, resolver: permissions, consent: consent.service, limiter });
+  router.use(integrations);
+
+  const operations = [...authOperations, ...organizationsOperations, ...auditOperations, ...consentOperations, ...cookieOperations, ...privacyOperations, ...complianceOperations, ...integrationsOperations];
+  if (!config.isProduction) {
+    // Machine-readable API descriptions (OpenAPI 3.1). Not exposed in production.
+    const doc = buildOpenApi(operations, { version: "0.2.0" });
+    const publicDoc = {
+      ...buildOpenApi(publicConsentOperations, { version: "0.2.0" }),
+      servers: [{ url: "/public/v1" }],
+    };
+    router.get("/openapi.json", (_req, res) => void res.json(doc));
+    router.get("/openapi-public.json", (_req, res) => void res.json(publicDoc));
+  }
+
+  return {
+    router,
+    publicRouter: consent.publicRouter,
+    auth,
+    organizations: orgs.service,
+    consent: consent.service,
+    permissions,
+    email,
+    operations,
+    publicOperations: publicConsentOperations,
+    routeTable: [
+      { prefix: "/auth", router: auth.router },
+      { prefix: "", router: orgs.router },
+      { prefix: "", router: auditR },
+      { prefix: "", router: consent.router },
+      { prefix: "", router: cookies },
+      { prefix: "", router: privacy },
+      { prefix: dsrBase, router: dsrWorkflow },
+      { prefix: "", router: compliance },
+      { prefix: "", router: integrations },
+    ],
+  };
+}

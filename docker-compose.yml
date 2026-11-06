@@ -1,0 +1,33 @@
+# Local development dependencies. Not for production.
+# Passwords here are dev-only placeholders; override via .env.
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:-postgres_dev_only}
+      POSTGRES_DB: consentos
+      CONSENTOS_OWNER_PASSWORD: ${CONSENTOS_OWNER_PASSWORD:-devpass_owner}
+      CONSENTOS_APP_PASSWORD: ${CONSENTOS_APP_PASSWORD:-devpass_app}
+      CONSENTOS_PLATFORM_READER_PASSWORD: ${CONSENTOS_PLATFORM_READER_PASSWORD:-devpass_reader}
+    ports: ["127.0.0.1:5433:5432"]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./infrastructure/docker/postgres-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d consentos"]
+      interval: 5s
+      retries: 10
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    ports: ["127.0.0.1:6379:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 10
+  mailpit:
+    image: axllent/mailpit:v1.20
+    ports: ["127.0.0.1:1025:1025", "127.0.0.1:8025:8025"]
+volumes:
+  pgdata:

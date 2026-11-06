@@ -1,0 +1,5 @@
+{
+  "extends": "@consentos/tsconfig/react.json",
+  "compilerOptions": { "types": ["vite/client"] },
+  "include": ["src", "e2e", "vite.config.ts", "vitest.config.ts", "playwright.config.ts", "tailwind.config.ts"]
+}

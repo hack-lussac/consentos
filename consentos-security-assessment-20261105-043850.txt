@@ -1,0 +1,106 @@
+ConsentOS Security Assessment
+Date: Thu Nov  5 04:38:50 AM EST 2026
+Repository: /home/kali/consentos-v010
+Database integration tests are intentionally not executed.
+==================================================
+[NOT RUN] Webhook SSRF and DNS rebinding — no dedicated test file found
+[NOT RUN] IPv4 and IPv6 validation regression — no dedicated test file found
+
+==================================================
+CHECK: RLS and tenant isolation coverage
+==================================================
+[FOUND] RLS coverage integration test
+[NOT RUN] Database integration tests require a separately isolated test database.
+[FOUND] Tenant isolation integration test
+
+==================================================
+CHECK: API endpoint authorization
+==================================================
+
+[1m[30m[46m RUN [49m[39m[22m [36mv5.0.5 [39m[90m/home/kali/consentos-v010/apps/api[39m
+
+ [32m✓[39m [30m[42m unit [49m[39m tests/unit/permissions.test.ts [2m([22m[2m11 tests[22m[2m)[22m[32m 15[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m1 passed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[32m11 passed[39m[22m[90m (11)[39m
+[2m   Start at [22m 04:38:51
+[2m   Duration [22m 441ms[2m (import 68%, transform 23%, tests 7%, worker 2%)[22m
+
+[PASS] API endpoint authorization
+
+==================================================
+CHECK: Complete API unit suite
+==================================================
+
+[1m[30m[46m RUN [49m[39m[22m [36mv5.0.5 [39m[90m/home/kali/consentos-v010/apps/api[39m
+
+ [32m✓[39m [30m[42m unit [49m[39m tests/unit/uuid.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 167[2mms[22m[39m
+ [32m✓[39m [30m[42m unit [49m[39m tests/unit/app.test.ts [2m([22m[2m22 tests[22m[2m)[22m[33m 591[2mms[22m[39m
+ [32m✓[39m [30m[42m unit [49m[39m tests/unit/auth-primitives.test.ts [2m([22m[2m23 tests[22m[2m)[22m[33m 567[2mms[22m[39m
+ [32m✓[39m [30m[42m unit [49m[39m tests/unit/mfa-primitives.test.ts [2m([22m[2m32 tests[22m[2m)[22m[32m 38[2mms[22m[39m
+ [32m✓[39m [30m[42m unit [49m[39m tests/unit/consent-primitives.test.ts [2m([22m[2m17 tests[22m[2m)[22m[32m 236[2mms[22m[39m
+ [32m✓[39m [30m[42m unit [49m[39m tests/unit/config.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 61[2mms[22m[39m
+ [32m✓[39m [30m[42m unit [49m[39m tests/unit/audit-chain.test.ts [2m([22m[2m17 tests[22m[2m)[22m[32m 25[2mms[22m[39m
+ [32m✓[39m [30m[42m unit [49m[39m tests/unit/compliance-primitives.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 9[2mms[22m[39m
+ [32m✓[39m [30m[42m unit [49m[39m tests/unit/permissions.test.ts [2m([22m[2m11 tests[22m[2m)[22m[32m 22[2mms[22m[39m
+ [32m✓[39m [30m[42m unit [49m[39m tests/unit/privacy-workflow.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 12[2mms[22m[39m
+ [32m✓[39m [30m[42m unit [49m[39m tests/unit/health.test.ts [2m([22m[2m5 tests[22m[2m)[22m[33m 2164[2mms[22m[39m
+   [32m✓[39m health endpoints [2m(5)[22m
+     [33m[2m✓[22m[39m a hanging dependency times out instead of hanging the probe[33m 2018[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m11 passed[39m[22m[90m (11)[39m
+[2m      Tests [22m [1m[32m144 passed[39m[22m[90m (144)[39m
+[2m   Start at [22m 04:38:53
+[2m   Duration [22m 3.30s[2m (tests 43%, import 43%, transform 13%, worker 1%)[22m
+
+[PASS] Complete API unit suite
+
+==================================================
+CHECK: Shared types build
+==================================================
+
+> @consentos/shared-types@0.1.0 build /home/kali/consentos-v010/packages/shared-types
+> tsc -p tsconfig.json
+
+[PASS] Shared types build
+
+==================================================
+CHECK: API production build
+==================================================
+
+> @consentos/api@0.1.0 build /home/kali/consentos-v010/apps/api
+> prisma generate && tsc -p tsconfig.build.json
+
+Loaded Prisma config from prisma.config.ts.
+
+Prisma schema loaded from prisma/schema.prisma.
+
+✔ Generated Prisma Client (7.10.1) to ./src/database/generated in 643ms
+
+[PASS] API production build
+
+==================================================
+CHECK: API TypeScript validation
+==================================================
+[PASS] API TypeScript validation
+
+==================================================
+CHECK: API ESLint
+==================================================
+[PASS] API ESLint
+
+[NOT RUN] Production penetration testing
+Requires an approved scope, authorization, test environment and manual assessment.
+
+==================================================
+FINAL SECURITY ASSESSMENT
+==================================================
+Passed:   6
+Failed:   0
+Not run:  4
+Total:    10
+
+PASS means the command completed successfully.
+NOT RUN means no test was executed or the assessment requires isolation.
+This report is not a production security certification.
+RESULT: PARTIALLY VERIFIED — REVIEW NOT RUN ITEMS

@@ -1,0 +1,436 @@
+import { zodResolver } from "@hookform/resolvers/zod";
+import { forgotPasswordSchema, loginSchema, registerSchema, resetPasswordSchema } from "@consentos/validation";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useForm, type FieldValues, type Path, type UseFormSetError } from "react-hook-form";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { z } from "zod";
+import { Button, Notice, TextField } from "../components/ui";
+import { api, ApiError, tokenFromFragment, type Session } from "../lib/api";
+import { useAuth } from "../lib/auth";
+
+/** Server-side field errors land on the matching inputs; everything else becomes a form-level message. */
+function applyServerErrors<T extends FieldValues>(
+  err: unknown,
+  setError: UseFormSetError<T>,
+  fields: string[],
+): string | null {
+  if (!(err instanceof ApiError)) return "The service could not be reached. Check your connection and try again.";
+  let placed = false;
+  for (const f of fields) {
+    const m = err.field(f);
+    if (m) {
+      setError(f as Path<T>, { message: m });
+      placed = true;
+    }
+  }
+  if (err.status === 429) return `Too many attempts. Try again in ${err.retryAfter ?? 60} seconds.`;
+  return placed ? null : err.message;
+}
+
+/** Reads a single-use token from the URL fragment once, then removes it from the address bar and history. */
+function useFragmentToken(): string | null {
+  const [token] = useState(() => tokenFromFragment(window.location.hash));
+  useEffect(() => {
+    if (window.location.hash) window.history.replaceState(null, "", window.location.pathname + window.location.search);
+  }, []);
+  return token;
+}
+
+export function AuthFrame({ title, children, footer }: { title: string; children: ReactNode; footer?: ReactNode }) {
+  return (
+    <main className="mx-auto flex min-h-screen w-full max-w-md flex-col justify-center gap-8 px-6 py-12">
+      <div>
+        <p className="text-sm font-semibold text-notary">ConsentOS</p>
+        <h1 className="mt-1 text-display">{title}</h1>
+      </div>
+      {children}
+      {footer && <div className="text-sm text-muted">{footer}</div>}
+    </main>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------- sign in
+
+const mfaCodeForm = z.object({
+  code: z.string().regex(/^\d{6}$/, "Enter the 6-digit code from your authenticator app"),
+});
+const recoveryForm = z.object({
+  recoveryCode: z.string().regex(/^[A-HJ-NP-Z2-9]{5}-[A-HJ-NP-Z2-9]{5}$/i, "Use the format ABCDE-FGHJK"),
+});
+
+export function LoginPage() {
+  const navigate = useNavigate();
+  const from = (useLocation().state as { from?: string } | null)?.from ?? "/";
+  const [challenge, setChallenge] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
+  const done = (s: Session) => {
+    api.setSession(s);
+    navigate(from, { replace: true });
+  };
+
+  const form = useForm<z.input<typeof loginSchema>>({ resolver: zodResolver(loginSchema) });
+  const submit = form.handleSubmit(async (values) => {
+    setFormError(null);
+    try {
+      const r = await api.post<Session | { mfaRequired: true; challengeToken: string }>("/auth/login", values);
+      if ("mfaRequired" in r) setChallenge(r.challengeToken);
+      else done(r);
+    } catch (err) {
+      if (err instanceof ApiError && err.code === "email_not_verified")
+        setFormError("Verify your email address first. Check your inbox for the link.");
+      else setFormError(applyServerErrors(err, form.setError, ["email", "password"]));
+    }
+  });
+
+  if (challenge) return <MfaStep challengeToken={challenge} onDone={done} onRestart={() => setChallenge(null)} />;
+  return (
+    <AuthFrame
+      title="Sign in"
+      footer={
+        <>
+          New to ConsentOS?{" "}
+          <Link className="font-semibold text-notary underline" to="/register">
+            Create an account
+          </Link>
+        </>
+      }
+    >
+      <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
+        {formError && <Notice tone="error">{formError}</Notice>}
+        <TextField
+          label="Email"
+          type="email"
+          autoComplete="username"
+          {...form.register("email")}
+          error={form.formState.errors.email?.message}
+        />
+        <TextField
+          label="Password"
+          type="password"
+          autoComplete="current-password"
+          {...form.register("password")}
+          error={form.formState.errors.password?.message}
+        />
+        <Button type="submit" disabled={form.formState.isSubmitting}>
+          Sign in
+        </Button>
+        <Link to="/forgot-password" className="text-sm text-muted underline">
+          Forgot your password?
+        </Link>
+      </form>
+    </AuthFrame>
+  );
+}
+
+function MfaStep({
+  challengeToken,
+  onDone,
+  onRestart,
+}: {
+  challengeToken: string;
+  onDone: (s: Session) => void;
+  onRestart: () => void;
+}) {
+  const [useRecovery, setUseRecovery] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const codeForm = useForm<z.input<typeof mfaCodeForm>>({ resolver: zodResolver(mfaCodeForm) });
+  const recForm = useForm<z.input<typeof recoveryForm>>({ resolver: zodResolver(recoveryForm) });
+  const verify = async (proof: { code: string } | { recoveryCode: string }) => {
+    setError(null);
+    try {
+      onDone(await api.post<Session>("/auth/mfa/verify", { challengeToken, ...proof }));
+    } catch (err) {
+      if (err instanceof ApiError && /expired/.test(err.message)) {
+        setError("This sign-in attempt expired or had too many wrong codes. Sign in again.");
+      } else setError(err instanceof ApiError ? err.message : "The service could not be reached.");
+    }
+  };
+  return (
+    <AuthFrame
+      title="Confirm it’s you"
+      footer={
+        <button className="underline" onClick={onRestart}>
+          Start over
+        </button>
+      }
+    >
+      {error && <Notice tone="error">{error}</Notice>}
+      {!useRecovery ? (
+        <form
+          onSubmit={codeForm.handleSubmit((v) => verify({ code: v.code }))}
+          className="flex flex-col gap-4"
+          noValidate
+        >
+          <TextField
+            label="Authentication code"
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            maxLength={6}
+            autoFocus
+            {...codeForm.register("code")}
+            error={codeForm.formState.errors.code?.message}
+          />
+          <Button type="submit" disabled={codeForm.formState.isSubmitting}>
+            Verify
+          </Button>
+          <button type="button" className="text-left text-sm text-muted underline" onClick={() => setUseRecovery(true)}>
+            Use a recovery code instead
+          </button>
+        </form>
+      ) : (
+        <form
+          onSubmit={recForm.handleSubmit((v) => verify({ recoveryCode: v.recoveryCode.toUpperCase() }))}
+          className="flex flex-col gap-4"
+          noValidate
+        >
+          <TextField
+            label="Recovery code"
+            autoComplete="off"
+            autoFocus
+            {...recForm.register("recoveryCode")}
+            error={recForm.formState.errors.recoveryCode?.message}
+            hint="Each recovery code works once."
+          />
+          <Button type="submit" disabled={recForm.formState.isSubmitting}>
+            Verify
+          </Button>
+          <button
+            type="button"
+            className="text-left text-sm text-muted underline"
+            onClick={() => setUseRecovery(false)}
+          >
+            Use your authenticator app
+          </button>
+        </form>
+      )}
+    </AuthFrame>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------- register & verify
+
+export function RegisterPage() {
+  const [sent, setSent] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const form = useForm<z.input<typeof registerSchema>>({ resolver: zodResolver(registerSchema) });
+  const submit = form.handleSubmit(async (values) => {
+    setFormError(null);
+    try {
+      await api.post("/auth/register", values);
+      setSent(true);
+    } catch (err) {
+      setFormError(applyServerErrors(err, form.setError, ["email", "password", "displayName"]));
+    }
+  });
+  if (sent) {
+    return (
+      <AuthFrame
+        title="Check your email"
+        footer={
+          <Link className="underline" to="/login">
+            Back to sign in
+          </Link>
+        }
+      >
+        <p>
+          We sent a verification link to the address you entered. Open it to activate your account. The link works once
+          and expires in 24 hours.
+        </p>
+      </AuthFrame>
+    );
+  }
+  return (
+    <AuthFrame
+      title="Create your account"
+      footer={
+        <>
+          Already have an account?{" "}
+          <Link className="font-semibold text-notary underline" to="/login">
+            Sign in
+          </Link>
+        </>
+      }
+    >
+      <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
+        {formError && <Notice tone="error">{formError}</Notice>}
+        <TextField
+          label="Your name"
+          autoComplete="name"
+          {...form.register("displayName")}
+          error={form.formState.errors.displayName?.message}
+        />
+        <TextField
+          label="Work email"
+          type="email"
+          autoComplete="email"
+          {...form.register("email")}
+          error={form.formState.errors.email?.message}
+        />
+        <TextField
+          label="Password"
+          type="password"
+          autoComplete="new-password"
+          hint="At least 12 characters. A short phrase is easier to remember than symbols."
+          {...form.register("password")}
+          error={form.formState.errors.password?.message}
+        />
+        <Button type="submit" disabled={form.formState.isSubmitting}>
+          Create account
+        </Button>
+      </form>
+    </AuthFrame>
+  );
+}
+
+export function VerifyEmailPage() {
+  const token = useFragmentToken();
+  const [state, setState] = useState<"working" | "done" | "failed">(token ? "working" : "failed");
+  const started = useRef(false);
+  useEffect(() => {
+    if (!token || started.current) return;
+    started.current = true; // single-use token: never submit twice (React strict mode runs effects twice)
+    api.post("/auth/verify-email", { token }).then(
+      () => setState("done"),
+      () => setState("failed"),
+    );
+  }, [token]);
+  return (
+    <AuthFrame
+      title={state === "done" ? "Email verified" : state === "failed" ? "This link can’t be used" : "Verifying…"}
+      footer={
+        <Link className="underline" to="/login">
+          Go to sign in
+        </Link>
+      }
+    >
+      {state === "done" && <Notice tone="success">Your email address is verified. You can sign in now.</Notice>}
+      {state === "failed" && (
+        <Notice tone="error">The link is invalid, already used, or expired. Sign in to request a new one.</Notice>
+      )}
+    </AuthFrame>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------- password reset
+
+export function ForgotPasswordPage() {
+  const [sent, setSent] = useState(false);
+  const form = useForm<z.input<typeof forgotPasswordSchema>>({ resolver: zodResolver(forgotPasswordSchema) });
+  const [formError, setFormError] = useState<string | null>(null);
+  const submit = form.handleSubmit(async (v) => {
+    try {
+      await api.post("/auth/forgot-password", v);
+      setSent(true);
+    } catch (err) {
+      setFormError(applyServerErrors(err, form.setError, ["email"]));
+    }
+  });
+  return (
+    <AuthFrame
+      title="Reset your password"
+      footer={
+        <Link className="underline" to="/login">
+          Back to sign in
+        </Link>
+      }
+    >
+      {sent ? (
+        <p>If an account exists for that address, we sent a reset link. It works once and expires in 30 minutes.</p>
+      ) : (
+        <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
+          {formError && <Notice tone="error">{formError}</Notice>}
+          <TextField
+            label="Email"
+            type="email"
+            autoComplete="email"
+            {...form.register("email")}
+            error={form.formState.errors.email?.message}
+          />
+          <Button type="submit" disabled={form.formState.isSubmitting}>
+            Send reset link
+          </Button>
+        </form>
+      )}
+    </AuthFrame>
+  );
+}
+
+const resetForm = resetPasswordSchema.pick({ password: true });
+
+export function ResetPasswordPage() {
+  const token = useFragmentToken();
+  const [state, setState] = useState<"form" | "done">("form");
+  const [formError, setFormError] = useState<string | null>(
+    token ? null : "This reset link is incomplete. Request a new one.",
+  );
+  const form = useForm<z.input<typeof resetForm>>({ resolver: zodResolver(resetForm) });
+  const submit = form.handleSubmit(async (v) => {
+    try {
+      await api.post("/auth/reset-password", { token, password: v.password });
+      setState("done");
+    } catch (err) {
+      setFormError(applyServerErrors(err, form.setError, ["password"]));
+    }
+  });
+  return (
+    <AuthFrame
+      title={state === "done" ? "Password changed" : "Choose a new password"}
+      footer={
+        <Link className="underline" to="/login">
+          Go to sign in
+        </Link>
+      }
+    >
+      {state === "done" ? (
+        <Notice tone="success">
+          Your password is changed and every session was signed out. Sign in with the new password.
+        </Notice>
+      ) : (
+        <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
+          {formError && <Notice tone="error">{formError}</Notice>}
+          <TextField
+            label="New password"
+            type="password"
+            autoComplete="new-password"
+            hint="At least 12 characters."
+            {...form.register("password")}
+            error={form.formState.errors.password?.message}
+          />
+          <Button type="submit" disabled={!token || form.formState.isSubmitting}>
+            Change password
+          </Button>
+        </form>
+      )}
+    </AuthFrame>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------- invitations
+
+export function AcceptInvitationPage() {
+  const { user } = useAuth();
+  const navigate = useNavigate();
+  // Keep the fragment until the user is signed in: RequireAuth carries it through the login redirect.
+  const token = tokenFromFragment(window.location.hash);
+  const [error, setError] = useState<string | null>(token ? null : "This invitation link is incomplete.");
+  const accept = async () => {
+    try {
+      const r = await api.post<{ organization: { id: string } }>("/invitations/accept", { token });
+      window.history.replaceState(null, "", window.location.pathname);
+      navigate(`/o/${r.organization.id}`, { replace: true });
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "The service could not be reached.");
+    }
+  };
+  return (
+    <AuthFrame title="Join an organization">
+      {error && <Notice tone="error">{error}</Notice>}
+      <p>
+        You’re signed in as <strong>{user?.email}</strong>. Invitations only work for the address they were sent to.
+      </p>
+      <Button onClick={accept} disabled={!token}>
+        Accept invitation
+      </Button>
+    </AuthFrame>
+  );
+}

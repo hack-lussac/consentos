@@ -1,0 +1,45 @@
+import { z } from "zod";
+
+export const orgParams = z.object({
+  orgId: z.string().uuid(),
+});
+
+export const keyBody = z.object({
+  name: z.string().trim().min(2).max(100),
+  scopes: z.array(
+    z.enum(["consent:read", "consent:write", "privacy:read"]),
+  ).min(1).max(10),
+  expiresAt: z.string().datetime().optional(),
+});
+
+export const webhookBody = z.object({
+  name: z.string().trim().min(2).max(100),
+  url: z.string().url().max(2048),
+  events: z.array(
+    z.enum([
+      "consent.created",
+      "consent.updated",
+      "consent.withdrawn",
+      "privacy_request.created",
+      "privacy_request.updated",
+    ]),
+  ).min(1).max(20),
+});
+
+export const idParams = z.object({
+  orgId: z.string().uuid(),
+  id: z.string().uuid(),
+});
+
+export const machinePrivacyQuery = z.object({
+  limit: z.coerce.number().int().min(1).max(100).optional(),
+  status: z.string().max(40).optional(),
+});
+
+export const webhookActiveBody = z.object({
+  isActive: z.boolean(),
+});
+
+export const deliveryListQuery = z.object({
+  limit: z.coerce.number().int().min(1).max(100).optional(),
+});

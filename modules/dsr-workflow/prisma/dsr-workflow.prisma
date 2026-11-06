@@ -1,0 +1,452 @@
+// =============================================================================
+// ConsentOS — DSR Fulfillment & Approval Workflow
+// Merge these blocks into prisma/schema.prisma.
+//
+// ASSUMPTIONS (verify against your schema before merging):
+//   * Existing models: Organization, User, DataSubjectRequest
+//   * DataSubjectRequest has: id (String/uuid), organizationId, type, createdAt
+//   * If your existing DSR model is named differently (e.g. DsrRequest),
+//     rename the `request` relations below accordingly.
+//   * Request type is stored here as String and validated in code against
+//     ACCESS | DATA_PORTABILITY | RECTIFICATION | ERASURE | RESTRICTION |
+//     OBJECTION | GRIEVANCE, so this file never redeclares your existing enum.
+//
+// Add these back-relations to your EXISTING models:
+//
+//   model DataSubjectRequest {
+//     ...
+//     workflow        DsrWorkflow?
+//     extensions      DsrDeadlineExtension[]
+//     escalations     DsrEscalation[]
+//     reminders       DsrReminder[]
+//     approvals       DsrApproval[]
+//     tasks           DsrTask[]
+//     discoveries     DsrDiscoveryRecord[]
+//     fulfillment     DsrFulfillment?
+//     evidence        DsrEvidence[]
+//     exportGrants    DsrExportGrant[]
+//     messages        DsrMessage[]
+//     auditEvents     DsrAuditEvent[]
+//   }
+//
+//   model Organization {
+//     ...
+//     dsrSlaPolicies  DsrSlaPolicy[]
+//   }
+// =============================================================================
+
+enum DsrWorkflowStage {
+  INTAKE_VERIFIED
+  DISCOVERY
+  AWAITING_SUBJECT_INFO
+  FULFILLMENT
+  PENDING_APPROVAL
+  PENDING_REJECTION_APPROVAL
+  APPROVED
+  REJECTED
+  RESPONDED
+  CLOSED
+}
+
+enum DsrSlaStatus {
+  ON_TRACK
+  AT_RISK
+  OVERDUE
+  PAUSED
+  MET
+  BREACHED
+}
+
+enum DsrApprovalStage {
+  FINAL_RESPONSE
+  REQUEST_REJECTION
+  DEADLINE_EXTENSION
+  ERASURE_EXECUTION
+  EXPORT_RELEASE
+}
+
+enum DsrApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+enum DsrTaskType {
+  DISCOVERY
+  FULFILLMENT
+  REVIEW
+  OTHER
+}
+
+enum DsrTaskStatus {
+  OPEN
+  IN_PROGRESS
+  BLOCKED
+  COMPLETED
+  CANCELLED
+}
+
+enum DsrDiscoveryResult {
+  NO_DATA_FOUND
+  DATA_FOUND
+  PARTIAL
+  ERROR
+}
+
+enum DsrFulfillmentStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  PENDING_REVIEW
+  VERIFIED
+  COMPLETED
+  EXCEPTION
+}
+
+enum DsrExtensionStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum DsrMessageVisibility {
+  INTERNAL
+  SUBJECT_VISIBLE
+}
+
+enum DsrMessageDirection {
+  INBOUND
+  OUTBOUND
+  INTERNAL
+}
+
+enum DsrMessageKind {
+  COMMENT
+  REVIEWER_NOTE
+  SUBJECT_MESSAGE
+  INFO_REQUEST
+  STATUS_UPDATE
+  EXTENSION_NOTICE
+  COMPLETION_NOTICE
+  REJECTION_NOTICE
+}
+
+enum DsrDeliveryStatus {
+  NOT_APPLICABLE
+  QUEUED
+  SENT
+  FAILED
+  NOT_CONFIGURED
+}
+
+enum DsrEvidenceCategory {
+  APPROVAL
+  FULFILLMENT
+  EXPORT
+  DELETION
+  DISCOVERY
+  COMMUNICATION
+  OTHER
+}
+
+enum DsrReminderStatus {
+  SCHEDULED
+  SENT
+  CANCELLED
+}
+
+enum DsrActorType {
+  USER
+  SYSTEM
+  DATA_SUBJECT
+}
+
+// -----------------------------------------------------------------------------
+// SLA policies — configurable per organization, request type and jurisdiction.
+// No universal legal deadline is hardcoded anywhere.
+// -----------------------------------------------------------------------------
+model DsrSlaPolicy {
+  id                 String   @id @default(uuid()) @db.Uuid
+  organizationId     String   @db.Uuid
+  requestType        String
+  jurisdiction       String   @default("DEFAULT")
+  name               String
+  responseDays       Int
+  dayType            String   @default("CALENDAR") // CALENDAR | BUSINESS
+  atRiskThresholdPct Int      @default(80)
+  allowClockPause    Boolean  @default(false)
+  maxExtensions      Int      @default(1)
+  maxExtensionDays   Int      @default(0)
+  reminderOffsetDays Int[]    @default([7, 3, 1])
+  holidays           String[] @default([]) // ISO dates YYYY-MM-DD
+  requireSeparationOfDuties Boolean @default(true)
+  isActive           Boolean  @default(true)
+  createdById        String   @db.Uuid
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  organization Organization  @relation(fields: [organizationId], references: [id])
+  workflows    DsrWorkflow[]
+
+  @@unique([organizationId, requestType, jurisdiction])
+  @@index([organizationId, isActive])
+}
+
+// One workflow row per DSR. Extends the existing request; does not replace it.
+model DsrWorkflow {
+  id                 String           @id @default(uuid()) @db.Uuid
+  organizationId     String           @db.Uuid
+  requestId          String           @unique @db.Uuid
+  stage              DsrWorkflowStage @default(INTAKE_VERIFIED)
+  slaPolicyId        String           @db.Uuid
+  slaStartedAt       DateTime
+  dueAt              DateTime
+  originalDueAt      DateTime
+  pausedAt           DateTime?
+  pausedTotalSeconds Int              @default(0)
+  completedAt        DateTime?
+  slaStatus          DsrSlaStatus     @default(ON_TRACK)
+  escalationLevel    Int              @default(0)
+  separationOfDutiesRequired Boolean  @default(true)
+  closedReason       String?
+  version            Int              @default(1) // optimistic concurrency
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+
+  request   DataSubjectRequest @relation(fields: [requestId], references: [id])
+  slaPolicy DsrSlaPolicy       @relation(fields: [slaPolicyId], references: [id])
+
+  @@index([organizationId, stage])
+  @@index([organizationId, slaStatus, dueAt])
+}
+
+model DsrDeadlineExtension {
+  id             String             @id @default(uuid()) @db.Uuid
+  organizationId String             @db.Uuid
+  requestId      String             @db.Uuid
+  requestedById  String             @db.Uuid
+  extensionDays  Int
+  justification  String
+  status         DsrExtensionStatus @default(PENDING)
+  approvalId     String?            @unique @db.Uuid
+  previousDueAt  DateTime
+  newDueAt       DateTime?
+  subjectNotifiedAt DateTime?
+  createdAt      DateTime           @default(now())
+
+  request DataSubjectRequest @relation(fields: [requestId], references: [id])
+
+  @@index([organizationId, requestId])
+}
+
+model DsrEscalation {
+  id               String       @id @default(uuid()) @db.Uuid
+  organizationId   String       @db.Uuid
+  requestId        String       @db.Uuid
+  level            Int
+  reason           String
+  triggeredBy      DsrActorType
+  actorId          String?      @db.Uuid
+  escalatedToId    String?      @db.Uuid
+  createdAt        DateTime     @default(now())
+
+  request DataSubjectRequest @relation(fields: [requestId], references: [id])
+
+  @@index([organizationId, requestId])
+}
+
+model DsrReminder {
+  id             String            @id @default(uuid()) @db.Uuid
+  organizationId String            @db.Uuid
+  requestId      String            @db.Uuid
+  kind           String            // DEADLINE_APPROACHING | OVERDUE | TASK_DUE
+  scheduledFor   DateTime
+  status         DsrReminderStatus @default(SCHEDULED)
+  sentAt         DateTime?
+  createdAt      DateTime          @default(now())
+
+  request DataSubjectRequest @relation(fields: [requestId], references: [id])
+
+  @@index([status, scheduledFor])
+  @@index([organizationId, requestId])
+}
+
+model DsrApproval {
+  id               String            @id @default(uuid()) @db.Uuid
+  organizationId   String            @db.Uuid
+  requestId        String            @db.Uuid
+  stage            DsrApprovalStage
+  status           DsrApprovalStatus @default(PENDING)
+  requestedById    String            @db.Uuid
+  assignedApproverId String?         @db.Uuid
+  decidedById      String?           @db.Uuid
+  decisionNote     String?
+  rejectionReason  String?
+  requestedAt      DateTime          @default(now())
+  decidedAt        DateTime?
+  // ID of the entity being approved (e.g. extension id), when applicable
+  subjectEntityId  String?           @db.Uuid
+
+  request DataSubjectRequest @relation(fields: [requestId], references: [id])
+
+  @@index([organizationId, requestId])
+  @@index([organizationId, assignedApproverId, status])
+}
+
+model DsrTask {
+  id             String        @id @default(uuid()) @db.Uuid
+  organizationId String        @db.Uuid
+  requestId      String        @db.Uuid
+  type           DsrTaskType
+  title          String
+  description    String?
+  department     String?
+  systemName     String?
+  assigneeId     String?       @db.Uuid
+  status         DsrTaskStatus @default(OPEN)
+  dueAt          DateTime?
+  completedAt    DateTime?
+  completedById  String?       @db.Uuid
+  createdById    String        @db.Uuid
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  request     DataSubjectRequest   @relation(fields: [requestId], references: [id])
+  discoveries DsrDiscoveryRecord[]
+
+  @@index([organizationId, requestId, status])
+  @@index([organizationId, assigneeId, status])
+}
+
+// Records a manual (or integration-performed) search of one system.
+// `isAutomated` must only be true when a real, tested integration produced it.
+model DsrDiscoveryRecord {
+  id               String             @id @default(uuid()) @db.Uuid
+  organizationId   String             @db.Uuid
+  requestId        String             @db.Uuid
+  taskId           String?            @db.Uuid
+  systemName       String
+  systemIdentifier String?
+  // Describe criteria generically ("matched on verified email") — never the raw value.
+  searchCriteriaSummary String
+  result           DsrDiscoveryResult
+  recordCountEstimate Int?
+  notes            String?
+  isAutomated      Boolean            @default(false)
+  searchedById     String             @db.Uuid
+  searchedAt       DateTime           @default(now())
+
+  request DataSubjectRequest @relation(fields: [requestId], references: [id])
+  task    DsrTask?           @relation(fields: [taskId], references: [id])
+
+  @@index([organizationId, requestId])
+}
+
+model DsrFulfillment {
+  id                   String               @id @default(uuid()) @db.Uuid
+  organizationId       String               @db.Uuid
+  requestId            String               @unique @db.Uuid
+  requestType          String
+  status               DsrFulfillmentStatus @default(NOT_STARTED)
+  checklist            Json                 // ChecklistItem[]
+  completionNotes      String?
+  preparedById         String?              @db.Uuid
+  submittedForReviewAt DateTime?
+  verifiedById         String?              @db.Uuid
+  verifiedAt           DateTime?
+  verificationNote     String?
+  exceptionLegalBasis  String?
+  exceptionDetails     String?
+  exceptions           Json                 @default("[]") // per-system exceptions (erasure)
+  deletionConfirmedById String?             @db.Uuid
+  deletionConfirmedAt  DateTime?
+  completedAt          DateTime?
+  createdAt            DateTime             @default(now())
+  updatedAt            DateTime             @updatedAt
+
+  request DataSubjectRequest @relation(fields: [requestId], references: [id])
+}
+
+// Metadata only. File bytes live in private storage under `storageKey`.
+model DsrEvidence {
+  id             String              @id @default(uuid()) @db.Uuid
+  organizationId String              @db.Uuid
+  requestId      String              @db.Uuid
+  category       DsrEvidenceCategory
+  storageKey     String              @unique
+  fileName       String
+  mimeType       String
+  sizeBytes      Int
+  sha256         String
+  description    String?
+  isSubjectDeliverable Boolean       @default(false)
+  uploadedById   String              @db.Uuid
+  createdAt      DateTime            @default(now())
+  deletedAt      DateTime?
+  deletedById    String?             @db.Uuid
+
+  request DataSubjectRequest @relation(fields: [requestId], references: [id])
+  grants  DsrExportGrant[]
+
+  @@index([organizationId, requestId])
+}
+
+// Time-limited, single-purpose download authorization for subject exports.
+model DsrExportGrant {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @db.Uuid
+  requestId      String    @db.Uuid
+  evidenceId     String    @db.Uuid
+  tokenHash      String    @unique // sha256 of token; raw token is never stored
+  expiresAt      DateTime
+  maxDownloads   Int       @default(3)
+  downloadCount  Int       @default(0)
+  createdById    String    @db.Uuid
+  revokedAt      DateTime?
+  createdAt      DateTime  @default(now())
+
+  request  DataSubjectRequest @relation(fields: [requestId], references: [id])
+  evidence DsrEvidence        @relation(fields: [evidenceId], references: [id])
+
+  @@index([organizationId, requestId])
+}
+
+model DsrMessage {
+  id             String               @id @default(uuid()) @db.Uuid
+  organizationId String               @db.Uuid
+  requestId      String               @db.Uuid
+  visibility     DsrMessageVisibility
+  direction      DsrMessageDirection
+  kind           DsrMessageKind
+  body           String
+  authorId       String?              @db.Uuid
+  authorType     DsrActorType
+  deliveryStatus DsrDeliveryStatus    @default(NOT_APPLICABLE)
+  deliveredAt    DateTime?
+  createdAt      DateTime             @default(now())
+
+  request DataSubjectRequest @relation(fields: [requestId], references: [id])
+
+  @@index([organizationId, requestId, visibility, createdAt])
+}
+
+// Append-only, hash-chained. UPDATE/DELETE blocked by DB trigger (see migration).
+model DsrAuditEvent {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @db.Uuid
+  requestId      String?      @db.Uuid
+  actorId        String?      @db.Uuid
+  actorType      DsrActorType
+  action         String
+  entityType     String
+  entityId       String?
+  metadata       Json         @default("{}")
+  prevHash       String?
+  hash           String
+  createdAt      DateTime     @default(now())
+
+  request DataSubjectRequest? @relation(fields: [requestId], references: [id])
+
+  @@index([organizationId, requestId, createdAt])
+  @@index([organizationId, createdAt])
+}

@@ -1,0 +1,200 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Least privilege for the GITHUB_TOKEN. Jobs request more only if needed.
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: "22"
+  PNPM_VERSION: "9.15.0"
+  GITLEAKS_VERSION: "8.21.2"
+  GITLEAKS_SHA256: "5bc41815076e6ed6ef8fbecc9d9b75bcae31f39029ceb55da08086315316e3ba"
+
+jobs:
+  verify:
+    name: Lint, typecheck, build, unit tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@fe02b34f77f8bc703788d5817da081398fad5dd2 # v4.0.0
+        with:
+          version: ${{ env.PNPM_VERSION }}
+      - uses: actions/setup-node@39370e3970a6d050c480ffad4ff0ed4d3fdee5af # v4.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm format:check
+      - run: pnpm lint
+      - run: pnpm build
+      - run: pnpm typecheck
+      - run: pnpm test
+
+  integration:
+    name: Integration tests (PostgreSQL 16 + Redis 7)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    needs: verify
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci_superuser_only
+          POSTGRES_DB: consentos
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres -d consentos"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      # CI-only throwaway credentials for ephemeral service containers.
+      DATABASE_MIGRATION_URL: postgresql://consentos_owner:ci_owner@localhost:5432/consentos
+      DATABASE_URL: postgresql://consentos_app:ci_app@localhost:5432/consentos
+      DATABASE_PLATFORM_READER_URL: postgresql://consentos_platform_reader:ci_reader@localhost:5432/consentos
+      # Tests only: simulates an insider with superuser rights to prove audit tampering is detected.
+      DATABASE_SUPERUSER_URL: postgresql://postgres:ci_superuser_only@localhost:5432/consentos
+      REDIS_URL: redis://localhost:6379
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@fe02b34f77f8bc703788d5817da081398fad5dd2 # v4.0.0
+        with:
+          version: ${{ env.PNPM_VERSION }}
+      - uses: actions/setup-node@39370e3970a6d050c480ffad4ff0ed4d3fdee5af # v4.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - name: Create database roles (same SQL as Docker and local dev)
+        env:
+          PGPASSWORD: ci_superuser_only
+        run: >-
+          psql -h localhost -U postgres -d consentos -v ON_ERROR_STOP=1
+          -v owner_password=ci_owner -v app_password=ci_app -v platform_reader_password=ci_reader
+          -f infrastructure/docker/postgres-init/roles.sql.in
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      # Integration global setup migrates (in-repo runner) and seeds the database first.
+      - run: pnpm -r --if-present test:integration
+      - name: Prisma Migrate compatibility (hand-written SQL must deploy with the real Prisma engine)
+        env:
+          PGPASSWORD: ci_owner
+        run: |
+          psql -h localhost -U consentos_owner -d consentos -c "CREATE DATABASE prisma_compat"
+          DATABASE_MIGRATION_URL=postgresql://consentos_owner:ci_owner@localhost:5432/prisma_compat \
+            pnpm --filter @consentos/api exec prisma migrate deploy
+          DATABASE_MIGRATION_URL=postgresql://consentos_owner:ci_owner@localhost:5432/prisma_compat \
+            pnpm --filter @consentos/api exec prisma migrate status
+
+  e2e:
+    name: End-to-end (Chromium, full stack)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    needs: verify
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci_superuser_only
+          POSTGRES_DB: consentos
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres -d consentos"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_MIGRATION_URL: postgresql://consentos_owner:ci_owner@localhost:5432/consentos
+      DATABASE_URL: postgresql://consentos_app:ci_app@localhost:5432/consentos
+      REDIS_URL: redis://localhost:6379
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@fe02b34f77f8bc703788d5817da081398fad5dd2 # v4.0.0
+        with:
+          version: ${{ env.PNPM_VERSION }}
+      - uses: actions/setup-node@39370e3970a6d050c480ffad4ff0ed4d3fdee5af # v4.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - name: Create database roles
+        env:
+          PGPASSWORD: ci_superuser_only
+        run: >-
+          psql -h localhost -U postgres -d consentos -v ON_ERROR_STOP=1
+          -v owner_password=ci_owner -v app_password=ci_app -v platform_reader_password=ci_reader
+          -f infrastructure/docker/postgres-init/roles.sql.in
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm --filter @consentos/api db:migrate && pnpm --filter @consentos/api db:seed
+      - run: pnpm --filter @consentos/web exec playwright install --with-deps chromium
+      - run: pnpm --filter @consentos/web test:e2e
+      - if: failure()
+        uses: actions/upload-artifact@b4b15b8c7c6ac21ea08fcf65892d2ee8f75cf882 # v4.4.3
+        with:
+          name: playwright-traces
+          path: apps/web/test-results
+          retention-days: 7
+
+  security:
+    name: Secret scan & dependency audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install gitleaks (checksum-verified)
+        run: |
+          curl -sSfL -o gitleaks.tgz \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  gitleaks.tgz" | sha256sum -c -
+          tar xzf gitleaks.tgz gitleaks
+      - name: Scan full git history for secrets
+        run: ./gitleaks git --no-banner --redact --exit-code 1 .
+      - uses: pnpm/action-setup@fe02b34f77f8bc703788d5817da081398fad5dd2 # v4.0.0
+        with:
+          version: ${{ env.PNPM_VERSION }}
+      - uses: actions/setup-node@39370e3970a6d050c480ffad4ff0ed4d3fdee5af # v4.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Audit production dependencies
+        run: pnpm audit --prod --audit-level=high
+
+  workflow-lint:
+    name: Lint GitHub workflows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: actionlint
+        run: |
+          bash <(curl -sSfL https://raw.githubusercontent.com/rhysd/actionlint/5db9d9cde2f3deb5035dea3e45f0a9fff2f29448/scripts/download-actionlint.bash) 1.7.4
+          ./actionlint -color

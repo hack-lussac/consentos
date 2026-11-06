@@ -1,0 +1,16 @@
+DSR integration review snapshot
+Source: uploaded ConsentOS_Latest.zip
+Review date: 2026-11-06
+
+Current state: DSR workflow source exists; full integration is not verified.
+
+Critical blockers:
+- DSR uses standalone Prisma integration.
+- DSR tenant helper sets app.current_organization_id; ConsentOS uses app.current_org_id.
+- ConsentOS withTenant requires organizationId and userId.
+- DSR assumes DataSubjectRequest, which is not defined in its own Prisma schema.
+- ConsentOS already has PrivacyRequest and identity verification; these should be reused.
+- DSR route factory includes memory-upload evidence endpoints and public routers; these must not be enabled until secure storage/authentication controls are integrated.
+- DSR module is outside the apps/* and packages/* pnpm workspace globs and outside the API tsconfig include boundary unless explicitly included/moved.
+
+No production migration has been run. No production readiness claim is made.
