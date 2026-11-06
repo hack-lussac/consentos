@@ -40,8 +40,13 @@ export function createLogger(opts: { level: string; destination?: DestinationStr
 }
 
 /** Strip the query string: it may carry single-use tokens (verification, reset, invitation). */
+/** Bearer-style secrets that can appear in a URL path segment (e.g. DSR export download tokens). */
+const PATH_SECRET = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.[A-Za-z0-9_-]{20,}/gi;
+
+/** Path for logs: no query string, and no secret-bearing path segments. */
 export function safePath(url: string | undefined): string {
   if (!url) return "";
   const q = url.indexOf("?");
-  return q === -1 ? url : url.slice(0, q);
+  const path = q === -1 ? url : url.slice(0, q);
+  return path.replace(PATH_SECRET, "[redacted-token]");
 }
