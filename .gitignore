@@ -17,3 +17,6 @@ apps/api/src/database/generated/
 apps/web/test-results/
 apps/web/playwright-report/
 apps/api/.env.test.local
+dump.rdb
+*.rdb
+apps/web/test-results/

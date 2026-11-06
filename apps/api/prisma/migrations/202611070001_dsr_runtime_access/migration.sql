@@ -14,10 +14,15 @@
 -- ===================================================================== 0. schema alignment
 -- 202611060002 created these list columns nullable; Prisma models them as required lists and always
 -- writes a value. Backfill defensively, then enforce NOT NULL so the database matches the model.
+-- FORCE ROW LEVEL SECURITY hides every row from the owner too, so the backfill would silently update
+-- nothing and SET NOT NULL would then fail. Lift FORCE for the backfill only; this whole migration runs
+-- in one transaction, so no other session can ever observe the table without FORCE.
+ALTER TABLE dsr_sla_policies NO FORCE ROW LEVEL SECURITY;
 UPDATE dsr_sla_policies SET reminder_offset_days = ARRAY[7, 3, 1]::integer[] WHERE reminder_offset_days IS NULL;
 UPDATE dsr_sla_policies SET holidays = ARRAY[]::text[] WHERE holidays IS NULL;
 ALTER TABLE dsr_sla_policies ALTER COLUMN reminder_offset_days SET NOT NULL;
 ALTER TABLE dsr_sla_policies ALTER COLUMN holidays SET NOT NULL;
+ALTER TABLE dsr_sla_policies FORCE ROW LEVEL SECURITY;
 
 -- ===================================================================== 1. grants
 GRANT SELECT, INSERT, UPDATE ON
