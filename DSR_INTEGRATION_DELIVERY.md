@@ -1,3 +1,5 @@
+> **SUPERSEDED (2026-11-07).** This document describes the pre-integration state. The DSR module is now integrated, mounted and tested. See [`docs/dsr/README.md`](docs/dsr/README.md) for current status, and do not follow the instructions below.
+
 # ConsentOS DSR Integration Delivery
 
 ## What is included

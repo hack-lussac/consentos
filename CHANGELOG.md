@@ -1,6 +1,24 @@
 # Changelog
 All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow SemVer.
 
+## [Unreleased] — DSR module integration
+
+### Added
+- DSR workflow fully integrated: register, workspace (tasks, discovery, approvals, fulfillment, communication,
+  evidence, audit), SLA policy admin, reports + PII-free CSV, subject portal (`/portal`), SLA worker
+  (`worker:dsr-sla`), staff and subject email, OpenAPI for 52 DSR operations.
+- Migration `202611070001_dsr_runtime_access` (grants, sweep definer function, portal tokens).
+- `.env.example`.
+
+### Fixed
+- DSR tables had no grants for the app role (every DSR call failed).
+- Identity-verification review always returned 500 (row lock without UPDATE privilege).
+- Evidence upload rejected by the JSON-only middleware (415).
+- Export tokens written to logs; emails sent inside DB transactions; audit-chain ordering; approval/grant races.
+- E2E config missing required DSR variables; global preview stylesheet and external font request.
+
+See `docs/dsr/` for details.
+
 ## [Unreleased]
 
 ## [0.1.0] - 2026-11-03 (Phase 1: SaaS foundation)

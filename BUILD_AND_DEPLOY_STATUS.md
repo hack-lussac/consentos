@@ -1,3 +1,5 @@
+> **SUPERSEDED (2026-11-07).** This document describes the pre-integration state. The DSR module is now integrated, mounted and tested. See [`docs/dsr/README.md`](docs/dsr/README.md) for current status, and do not follow the instructions below.
+
 # ConsentOS — Source Bundle & Build/Deployment Status
 
 This bundle contains the ConsentOS monorepo source, including the web app, API, shared packages, SDKs, DSR workflow source, infrastructure definitions, migrations, scripts, and project documentation.
