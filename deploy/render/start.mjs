@@ -9,7 +9,7 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, chmodSync } from "node:fs";
 import http from "node:http";
 import path from "node:path";
-import { timingSafeEqual } from "node:crypto";
+import { createHash, timingSafeEqual } from "node:crypto";
 import { fullEnv } from "./compose-env.mjs";
 import { prepareDatabase } from "./prepare-database.mjs";
 
@@ -138,7 +138,12 @@ const gateway = http.createServer((req, res) => {
   const url = req.url ?? "/";
   const health = url.startsWith("/health/");
   const send = (status, body) => { res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" }); res.end(JSON.stringify(body)); };
-  if (!health && !secretOk(req.headers["x-origin-secret"])) return send(403, { title: "Forbidden", detail: "Use the ConsentOS app address, not this server's address." });
+  if (!health && !secretOk(req.headers["x-origin-secret"])) {
+    const got = req.headers["x-origin-secret"];
+    const fp = (v) => createHash("sha256").update(String(v)).digest("hex").slice(0, 8);
+    log("gateway", `refused ${req.method} ${url.split("?")[0]}: secret ${got === undefined ? "MISSING" : `received (length ${String(got).length}, fingerprint ${fp(got)})`}; expected length ${SECRET ? SECRET.length : 0}, fingerprint ${SECRET ? fp(SECRET) : "-"}; via vercel: ${req.headers["x-vercel-id"] ? "yes" : "no"}`);
+    return send(403, { title: "Forbidden", detail: "Use the ConsentOS app address, not this server's address." });
+  }
   if (!apiReady && !health) return send(503, { title: "Starting", detail: "ConsentOS is starting up. Try again in a moment." });
 
   const headers = {};
