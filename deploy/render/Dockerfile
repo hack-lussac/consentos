@@ -15,6 +15,10 @@ COPY . .
 # All dependencies, including development ones: the workers run from TypeScript through tsx when no compiled file exists.
 RUN pnpm install --frozen-lockfile
 
+# The Prisma config reads ./.env; an empty one is enough (Render supplies the real settings as
+# environment variables, which always win). Your real .env is never copied into the image.
+RUN touch .env
+
 # Build everything except the web app (Vercel builds that). Prisma generate needs a database URL shape, not a database.
 RUN DATABASE_URL=postgresql://build:build@localhost:5432/build \
     pnpm -r --if-present --filter "!@consentos/web" build
