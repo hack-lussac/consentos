@@ -20,3 +20,8 @@ apps/api/.env.test.local
 dump.rdb
 *.rdb
 apps/web/test-results/
+.env.production
+# ConsentOS hosting: never commit secrets
+deploy-secrets.txt
+.backup-*
+demo-credentials-*.txt

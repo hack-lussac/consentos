@@ -424,6 +424,23 @@ export class ConsentService {
     };
   }
 
+  /**
+   * Public cookie declaration of a website: what the cookie scanner found, with its classification.
+   * Contains no visitor or organization data; the same information a cookie policy publishes.
+   */
+  async publicCookies(orgId: string, websiteId: string) {
+    return withTenant(this.db, { organizationId: orgId, userId: null }, (tx) =>
+      tx.$queryRaw<
+        { name: string; domain: string; path: string; category: string; provider: string | null; purpose: string; duration: string | null }[]
+      >`
+        SELECT cookie_name AS name, domain, cookie_path AS path, category::text AS category, provider, purpose, duration
+        FROM cookie_inventory
+        WHERE organization_id = ${orgId}::uuid AND website_id = ${websiteId}::uuid AND archived_at IS NULL
+        ORDER BY category, cookie_name
+        LIMIT 500`,
+    );
+  }
+
   // ================================================================== recording decisions
 
   /**

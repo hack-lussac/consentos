@@ -1,0 +1,16 @@
+# ConsentOS: files never sent to Docker builds (secrets, local data, build output).
+.git
+**/node_modules
+**/dist
+logs
+.env
+.env.*
+!.env.example
+deploy-secrets.txt
+demo-credentials-*.txt
+.backup-*
+*.zip
+**/.vite
+**/coverage
+**/test-results
+**/playwright-report

@@ -38,14 +38,37 @@ function useFragmentToken(): string | null {
 
 export function AuthFrame({ title, children, footer }: { title: string; children: ReactNode; footer?: ReactNode }) {
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-md flex-col justify-center gap-8 px-6 py-12">
-      <div>
-        <p className="text-sm font-semibold text-notary">ConsentOS</p>
-        <h1 className="mt-1 text-display">{title}</h1>
-      </div>
-      {children}
-      {footer && <div className="text-sm text-muted">{footer}</div>}
-    </main>
+    <div className="grid min-h-screen lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+      <aside className="relative hidden flex-col justify-between overflow-hidden bg-navy p-12 text-white lg:flex">
+        <p className="text-lg font-bold tracking-tight">
+          Consent<span className="text-seal">OS</span>
+        </p>
+        <div className="max-w-md">
+          <span aria-hidden="true" className="mb-8 grid h-16 w-16 place-items-center rounded-full border-2 border-seal">
+            <span className="grid h-12 w-12 place-items-center rounded-full border border-dashed border-seal/60">
+              <svg viewBox="0 0 20 20" className="h-6 w-6 text-seal" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M10 3 4 5.5v4.2c0 3.6 2.5 6.3 6 7.3 3.5-1 6-3.7 6-7.3V5.5L10 3Z" /><path d="m7.5 10 1.8 1.8 3.4-3.6" />
+              </svg>
+            </span>
+          </span>
+          <h2 className="text-3xl font-bold leading-tight tracking-tight">Every consent, cookie and privacy request, on record.</h2>
+          <p className="mt-4 text-base leading-7 text-white/70">
+            Signed consent receipts, automatic cookie scans and request deadlines for the DPDP Act and GDPR, in one place.
+          </p>
+        </div>
+        <p className="text-sm text-white/50">Records are hash-chained, so any change to history is detectable.</p>
+      </aside>
+      <main className="mx-auto flex w-full max-w-md flex-col justify-center gap-8 px-6 py-12">
+        <div>
+          <p className="text-sm font-bold tracking-tight lg:hidden">
+            Consent<span className="text-seal">OS</span>
+          </p>
+          <h1 className="mt-1 text-display">{title}</h1>
+        </div>
+        {children}
+        {footer && <div className="text-sm text-muted">{footer}</div>}
+      </main>
+    </div>
   );
 }
 

@@ -22,6 +22,8 @@ const envSchema = z
       .string()
       .url()
       .refine((u) => /^rediss?:\/\//.test(u), "must be a redis:// or rediss:// URL"),
+    /** "true" when REDIS_URL is a private-network address with no TLS (e.g. Render Key Value's internal URL). */
+    REDIS_PRIVATE_NETWORK: z.enum(["true", "false"]).default("false"),
     JSON_BODY_LIMIT: z
       .string()
       .regex(/^\d+(kb|mb)$/)
@@ -106,7 +108,10 @@ const envSchema = z
     if (env.NODE_ENV === "production" && !env.PUBLIC_WEB_URL.startsWith("https://")) {
       ctx.addIssue({ code: "custom", path: ["PUBLIC_WEB_URL"], message: "must use https in production" });
     }
-    if (env.NODE_ENV === "production" && env.REDIS_URL.startsWith("redis://")) {
+    const redisPrivate = env.REDIS_PRIVATE_NETWORK === "true" && (() => {
+      try { return !new URL(env.REDIS_URL).hostname.includes("."); } catch { return false; }
+    })();
+    if (env.NODE_ENV === "production" && env.REDIS_URL.startsWith("redis://") && !redisPrivate) {
       ctx.addIssue({ code: "custom", path: ["REDIS_URL"], message: "must use TLS (rediss://) in production" });
     }
   });

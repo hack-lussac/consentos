@@ -23,7 +23,12 @@ export type EmailMessage =
   | { template: "dsr_subject_notice"; to: string; data: { name: string; orgName: string; kind: string; body: string } }
   | { template: "dsr_portal_invite"; to: string; data: { name: string; orgName: string; link: string; expiresAt: string } }
   | { template: "dsr_portal_code"; to: string; data: { name: string; orgName: string; code: string; expiresAt: string } }
-  | { template: "dsr_staff_alert"; to: string; data: { name: string; orgName: string; event: string; requestId: string; link: string } };
+  | { template: "dsr_staff_alert"; to: string; data: { name: string; orgName: string; event: string; requestId: string; link: string } }
+  | { template: "cookie_scan_alert"; to: string; data: { name: string; orgName: string; websiteName: string; severity: string; summary: string; newViolations: string; added: string; link: string } }
+  | { template: "privacy_request_attention"; to: string; data: { name: string; orgName: string; requestId: string; requestType: string; reason: "overdue" | "unassigned" | "stalled"; dueAt: string | null; waitingSince: string; link: string } }
+  | { template: "breach_deadline"; to: string; data: { name: string; orgName: string; reference: string; title: string; deadline: string; dueAt: string; overdue: boolean; link: string } }
+  | { template: "breach_notice"; to: string; data: { name: string; orgName: string; subject: string; body: string } }
+  | { template: "dpdp_notice"; to: string; data: { name: string; orgName: string; subject: string; body: string } };
 
 export interface EmailSender {
   send(message: EmailMessage): Promise<void>;
@@ -40,6 +45,8 @@ export class ConsoleEmailSender implements EmailSender {
     this.logger.info({ template: m.template }, "email sent (console transport)");
     const link = "link" in m.data ? m.data.link : "resetLink" in m.data ? m.data.resetLink : undefined;
     if (link) process.stderr.write(`[dev email] ${m.template} -> ${m.to}: ${link}\n`);
+    if (m.template === "dpdp_notice") process.stderr.write(`[dev email] dpdp_notice -> ${m.to}: ${m.data.subject}\n`);
+    if (m.template === "breach_notice") process.stderr.write(`[dev email] breach_notice -> ${m.to}: ${m.data.subject}\n`);
     if (m.template === "dsr_portal_code") process.stderr.write(`[dev email] ${m.template} -> ${m.to}: ${m.data.code}\n`);
   }
 }
@@ -64,6 +71,8 @@ function renderEmail(message: EmailMessage): { subject: string; html: string; te
   const name = "name" in message.data ? message.data.name : "there";
   let subject = "ConsentOS notification";
   let content = "You have a new notification from ConsentOS.";
+  let heading = "ConsentOS";
+  let footer = "This is an automated message from ConsentOS.";
   if (message.template === "dsr_subject_notice") {
     const KIND: Record<string, string> = { STATUS_UPDATE: "Update on your request", SUBJECT_MESSAGE: "Message about your request", INFO_REQUEST: "More information needed for your request", COMPLETION_NOTICE: "Your request has been completed", REJECTION_NOTICE: "Decision on your request", EXTENSION_NOTICE: "Your request deadline has been extended" };
     subject = `${message.data.orgName}: ${KIND[message.data.kind] ?? "Update on your privacy request"}`;
@@ -77,6 +86,43 @@ function renderEmail(message: EmailMessage): { subject: string; html: string; te
   } else if (message.template === "dsr_staff_alert") {
     subject = `ConsentOS DSR: ${message.data.event}`;
     content = `Hello ${name}, ${message.data.event} (${message.data.orgName}, request ${message.data.requestId}).${message.data.link ? ` Open: ${message.data.link}` : ""}`;
+  } else if (message.template === "cookie_scan_alert") {
+    const d = message.data;
+    subject = `${d.severity === "HIGH" ? "Action needed" : "Cookie changes"}: ${d.websiteName} (${d.orgName})`;
+    content = `Hello ${name},\n\nThe scheduled cookie scan of ${d.websiteName} found: ${d.summary}.` +
+      (d.newViolations ? `\n\nSet before the visitor gave consent: ${d.newViolations}. These must only be set after consent.` : "") +
+      (d.added ? `\n\nNew cookies: ${d.added}.` : "") +
+      `\n\nReview them in ConsentOS Cookie Management: ${d.link}`;
+  } else if (message.template === "privacy_request_attention") {
+    const d = message.data;
+    const type = d.requestType.toLowerCase().replace(/_/g, " ");
+    if (d.reason === "overdue") {
+      subject = `Overdue privacy request (${type}) – ${d.orgName}`;
+      content = `Hello ${name},\n\nPrivacy request ${d.requestId} (${type}) was due on ${d.dueAt?.slice(0, 10)} and is still open. Please complete it or record an approved extension.`;
+    } else if (d.reason === "unassigned") {
+      subject = `Unassigned privacy request due soon (${type}) – ${d.orgName}`;
+      content = `Hello ${name},\n\nPrivacy request ${d.requestId} (${type}) is due on ${d.dueAt?.slice(0, 10)} and nobody is assigned to it. Please assign an owner.`;
+    } else {
+      subject = `Privacy request waiting for action (${type}) – ${d.orgName}`;
+      content = `Hello ${name},\n\nPrivacy request ${d.requestId} (${type}) has been waiting since ${d.waitingSince.slice(0, 10)} without identity verification or a workflow. Response deadlines usually run from receipt, so please verify the requester and start the workflow.`;
+    }
+    if (d.link) content += `\n\nOpen: ${d.link}`;
+  } else if (message.template === "breach_deadline") {
+    const d = message.data;
+    subject = `${d.overdue ? "Overdue" : "Due soon"}: ${d.deadline} for breach ${d.reference} – ${d.orgName}`;
+    content = `Hello ${name},\n\n${d.deadline} for breach ${d.reference} (${d.title}) ${d.overdue ? "was due" : "is due"} on ${d.dueAt.slice(0, 16).replace("T", " ")} UTC. Send it, or record an approved extension, in ConsentOS.${d.link ? `\n\nOpen: ${d.link}` : ""}`;
+  } else if (message.template === "dpdp_notice") {
+    const d = message.data;
+    subject = d.subject;
+    heading = d.orgName;
+    footer = `Sent by ${d.orgName}.`;
+    content = `${d.name ? `Dear ${d.name},\n\n` : ""}${d.body}`;
+  } else if (message.template === "breach_notice") {
+    const d = message.data;
+    subject = d.subject;
+    heading = d.orgName;
+    footer = `Sent by ${d.orgName}.`;
+    content = `${d.name ? `Dear ${d.name},\n\n` : ""}${d.body}`;
   } else if (message.template === "privacy_deadline_reminder") {
     subject = `Privacy request deadline reminder – ${message.data.requestType}`;
     content = `Hello ${name}, privacy request ${message.data.requestId} for ${message.data.subjectName} is due at ${message.data.dueAt}. Please review it in ConsentOS.`;
@@ -101,7 +147,7 @@ function renderEmail(message: EmailMessage): { subject: string; html: string; te
     subject = "ConsentOS security alert"; content = `Hello ${name}, a security event occurred: ${message.data.reason}. If this was not you, secure your account immediately.`;
   }
   const safe = escapeHtml(content);
-  return { subject, text: content, html: `<div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;color:#172033"><h2>ConsentOS</h2><p style="white-space:pre-wrap">${safe}</p><p style="color:#64748b;font-size:12px">This is an automated message from ConsentOS.</p></div>` };
+  return { subject, text: content, html: `<div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;color:#172033"><h2>${escapeHtml(heading)}</h2><p style="white-space:pre-wrap">${safe}</p><p style="color:#64748b;font-size:12px">${escapeHtml(footer)}</p></div>` };
 }
 
 /** Resend HTTP email transport; no SMTP library is required. API key is server-side only. */

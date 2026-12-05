@@ -3,11 +3,13 @@ import { validate } from "../../middleware/validate.js";
 import { orgContext, requirePermission, type PermissionResolver } from "../permissions/index.js";
 import type { Db } from "../../database/index.js";
 import { ComplianceService } from "./compliance.service.js";
+import { CompliancePostureService } from "./compliance-posture.service.js";
 import { activityBody, assessmentBody, approvalBody, controlMapBody, dpiaBody, evidenceBody, evidenceQuery, findingBody, frameworkQuery, itemParams, listQuery, orgParams, riskBody } from "./compliance.schemas.js";
 
 export function complianceRouter(d: { db: Db; authenticate: RequestHandler; resolver: PermissionResolver }): Router {
   const r = Router();
   const svc = new ComplianceService(d.db);
+  const posture = new CompliancePostureService(d.db);
   const base = "/organizations/:orgId/compliance";
   r.use(base, d.authenticate);
   const inOrg = orgContext(d.resolver);
@@ -62,6 +64,12 @@ export function complianceRouter(d: { db: Db; authenticate: RequestHandler; reso
   });
   r.get(`${base}/due-items`, ...read, validate({ params: orgParams }), async (req, res) => {
     res.json({ data: await svc.dueItems(req.org!.orgId, req.auth!.userId) });
+  });
+  r.get(`${base}/posture`, ...read, validate({ params: orgParams }), async (req, res) => {
+    res.json(await posture.evaluate(req.org!.orgId, req.auth!.userId));
+  });
+  r.post(`${base}/assessments/:itemId/auto-evaluate`, ...manage, validate({ params: itemParams }), async (req, res) => {
+    res.json(await posture.applyToAssessment(req.org!.orgId, req.auth!.userId, req.params.itemId as string));
   });
   r.get(`${base}/export`, ...read, validate({ params: orgParams }), async (req, res) => {
     res.setHeader("Content-Disposition", 'attachment; filename="consentos-compliance-export.json"');

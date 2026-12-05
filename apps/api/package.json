@@ -20,7 +20,10 @@
     "start:env": "node --env-file=../../.env dist/server.js",
     "worker:webhooks": "node --env-file=../../.env --import tsx src/modules/integrations/worker-main.ts",
     "worker:privacy-reminders": "node --env-file=../../.env --import tsx src/modules/notifications/privacy-reminder-main.ts",
-    "worker:dsr-sla": "node --env-file=../../.env --import tsx src/modules/privacy/dsr-sla-worker-main.ts"
+    "worker:dsr-sla": "node --env-file=../../.env --import tsx src/modules/privacy/dsr-sla-worker-main.ts",
+    "worker:cookie-scans": "node --env-file=../../.env --import tsx src/modules/cookies/cookie-scan-worker-main.ts",
+    "worker:breach": "node --env-file=../../.env --import tsx src/modules/breaches/breach-worker-main.ts",
+    "worker:dpdp": "node --env-file=../../.env --import tsx src/modules/dpdp/dpdp-worker-main.ts"
   },
   "dependencies": {
     "@consentos/shared-types": "workspace:^",
@@ -39,6 +42,7 @@
     "pg": "8.23.1",
     "pino": "10.4.0",
     "pino-http": "11.0.0",
+    "playwright-core": "1.65.2",
     "zod": "4.6.7"
   },
   "devDependencies": {

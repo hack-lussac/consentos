@@ -1,0 +1,87 @@
+ConsentOS check started 2026-12-04 10:55   folder: /home/kali/Downloads/ConsentOS
+
+== 1. Database and Redis ==
+  PASS  Postgres container ready (consentos-postgres-1) 
+  PASS  Redis answers on 6379 
+
+== 2. Build and migrate ==
+  SKIP  Build and migrate (SKIP_BUILD=1)
+
+== 3. Start ConsentOS ==
+  waiting for the API...
+  PASS  API health is ok (http://localhost:4000/health/ready)
+
+== 4. Web app and workers ==
+  PASS  Web app answers at http://localhost:5173 
+  PASS  Webhook worker running 
+  PASS  DSR deadline worker running 
+  PASS  Cookie scan worker running 
+  PASS  Privacy reminder worker running 
+
+== 5. Sign in ==
+  account priya.sharma.7ca5ea@demo-consentos.in  org 01a2401f-3f6f-734c-ae0f-b65e3c93c637  (demo-credentials-7ca5ea.txt)
+  PASS  Login as demo admin 
+  PASS  Session list (21 session(s))
+
+== 6. Demo shop and cookie scanning ==
+  PASS  Demo shop started (https://realm-gather-brands-shannon.trycloudflare.com)
+  PASS  Website registered (Acme demo site)
+  PASS  Browser scanner available (66 known cookie patterns)
+  PASS  Cookie scan (browser) 
+  PASS  Auto-classify (classified 0, unclassified 0)
+  PASS  Scan found session_id (NECESSARY)
+  PASS  Scan found _ga (ANALYTICS)
+  PASS  Scan found _ga_DEMO123 (ANALYTICS)
+  PASS  Scan found _fbp (ADVERTISING)
+  PASS  Categories correct (_ga=ANALYTICS,_fbp=ADVERTISING)
+  PASS  No cookies set before consent 
+  PASS  Public cookie list (13 cookies)
+  PASS  Scan schedule readable (DAILY, on)
+  PASS  Cookie alerts readable (0 open)
+  PASS  Cookie scan worker log clean 
+
+== 7. Banner in a real browser ==
+  PASS  Banner shows on first visit (Accept all button visible)
+  PASS  No trackers before consent (cookies: session_id)
+  PASS  Map blocked before consent (placeholder shown)
+  PASS  Accept all loads trackers (_ga, _ga_DEMO123, _fbp)
+  PASS  Google Consent Mode updated (update: analytics_storage=granted, ad_storage=granted, functionality_storage=granted)
+  PASS  Map loads after consent (iframe src set)
+  PASS  Withdraw removes trackers (tracker cookies removed)
+  PASS  Cookie policy table (15 rows)
+  PASS  No JavaScript errors on the shop 
+
+== 8. Consent records and webhooks ==
+  PASS  Consent choices recorded in ConsentOS (grant+withdraw events 60 -> 66)
+  PASS  Consent record chain valid 
+  waiting up to 2 min for webhooks (a new tunnel address can take a minute to resolve)...
+  PASS  Test webhook received by the shop 
+  PASS  Consent webhooks received and signature valid (6 event(s))
+  PASS  Delivery log shows DELIVERED (demo webhook: 13 delivered, 0 failed)
+
+== 9. Privacy requests, compliance posture, audit log ==
+  PASS  Privacy requests list (17 requests)
+  PASS  Reminder worker log clean (4 lines)
+  PASS  Compliance posture (score 68, 12 checks: 6 pass, 3 warn, 2 fail)
+  PASS  Posture has 12 checks 
+  PASS  Audit log chain valid (28 entries checked)
+  PASS  Bad audit cursor refused (400) 
+
+== 10. Leak test (cookie set before consent) ==
+  PASS  Leaked _ga flagged as VIOLATION 
+  putting the shop back to normal...
+  PASS  Shop back to normal, violation cleared 
+
+== 11. Login protection ==
+  PASS  6 wrong passwords refused (HTTP 401 401 401 401 401 401)
+  PASS  Real owner from this machine still signs in (known-network rule)
+
+== 12. Go-live check ==
+  PASS  Go-live check (11 blocker(s), 2 warning(s), 12 passed. (blockers are expected on a local machine))
+
+== Result ==
+  50 passed, 0 failed, 0 warnings, 1 skipped
+
+  Still to check by hand (need a person): MFA sign-in, role escalation as a Viewer,
+  moving a privacy request between stages, Auto-evaluate on an assessment.
+  Shop: http://localhost:8080   App: http://localhost:5173   Report: /home/kali/Downloads/ConsentOS/logs/verify-20261204-105551.txt

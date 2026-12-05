@@ -110,4 +110,18 @@ export const complianceOperations: ApiOperation[] = [
     auth: "bearer", permission: "compliance:read",
     responses: { 200: "Compliance summary JSON", ...scoped },
   },
+  {
+    method: "get",
+    path: `${base}/posture`,
+    tag, summary: "Automated compliance posture checks evaluated from live ConsentOS data",
+    auth: "bearer", permission: "compliance:read",
+    responses: { 200: "Posture score and checks", ...scoped },
+  },
+  {
+    method: "post",
+    path: `${base}/assessments/{itemId}/auto-evaluate`,
+    tag, summary: "Apply the automated checks to an assessment's controls and attach evidence",
+    auth: "bearer", permission: "compliance:manage",
+    responses: { 200: "Controls updated", 400: "Assessment completed", ...scoped },
+  },
 ];

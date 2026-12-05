@@ -1,0 +1,60 @@
+import { loadConfig } from "../../config/env.js";
+import { createDb, type Db } from "../../database/index.js";
+import { AuditService } from "../audit/audit.service.js";
+import { ConsoleEmailSender, ResendEmailSender } from "../notifications/index.js";
+import { ContactProtector } from "./breach.crypto.js";
+import { BreachService } from "./breach.service.js";
+
+/**
+ * Breach deadline worker: reminders (24 h left, 6 h left, daily when overdue), continues large people
+ * notices, and removes contact details 90 days after closure.
+ *   pnpm --filter @consentos/api worker:breach               # checks every 5 minutes
+ *   BREACH_WORKER_ONCE=1 pnpm --filter @consentos/api worker:breach   # single run (cron)
+ */
+const config = loadConfig();
+if (config.email.transport === "capture") throw new Error("Capture email transport cannot be used by the breach worker.");
+const db: Db = createDb(config.databaseUrl, { maxConnections: 2 });
+const email = config.email.transport === "resend"
+  ? new ResendEmailSender(config.email.from, config.email.resendApiKey ?? "")
+  : new ConsoleEmailSender({ info: () => undefined } as never);
+const service = new BreachService(db, new AuditService(db), email,
+  new ContactProtector(config.consent.subjectRefKey, config.dsrEvidence.encryptionKeyBase64), { publicWebUrl: config.publicWebUrl });
+const log = (msg: string) => process.stdout.write(`${new Date().toISOString()} breach-worker ${msg}\n`);
+
+let busy = false;
+async function run() {
+  if (busy) return;
+  busy = true;
+  try {
+    const now = new Date();
+    const orgs = (await db.$queryRaw<{ organization_id: string }[]>`SELECT organization_id FROM breach_worker_organization_ids(${now})`).map((r) => r.organization_id);
+    let reminded = 0, emails = 0, notified = 0, purged = 0;
+    for (const orgId of new Set(orgs)) {
+      try {
+        const r = await service.sendDeadlineReminders(orgId, now);
+        reminded += r.reminded; emails += r.emails;
+        notified += (await service.continueSending(orgId)).sent;
+        purged += (await service.purgeContacts(orgId, now)).people;
+      } catch (error) {
+        log(`organization ${orgId} failed: ${error instanceof Error ? error.message : "unknown error"}`);
+      }
+    }
+    log(`run: ${orgs.length} organizations, ${reminded} deadline reminders (${emails} emails), ${notified} people notified, ${purged} contacts removed`);
+  } catch (error) {
+    log(`run failed: ${error instanceof Error ? error.message : "unknown error"}`);
+  } finally {
+    busy = false;
+  }
+}
+
+if (process.env.BREACH_WORKER_ONCE === "1") {
+  try { await run(); } finally { await db.$disconnect(); }
+} else {
+  const seconds = Math.min(Math.max(Number(process.env.BREACH_WORKER_INTERVAL_SECONDS ?? 300) || 300, 60), 3600);
+  const timer = setInterval(() => void run(), seconds * 1000);
+  log(`worker started (every ${seconds} seconds)`);
+  void run();
+  const stop = async () => { clearInterval(timer); while (busy) await new Promise((r) => setTimeout(r, 500)); await db.$disconnect(); process.exit(0); };
+  process.on("SIGINT", () => void stop());
+  process.on("SIGTERM", () => void stop());
+}

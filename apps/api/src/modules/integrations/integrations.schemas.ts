@@ -22,6 +22,12 @@ export const webhookBody = z.object({
       "consent.withdrawn",
       "privacy_request.created",
       "privacy_request.updated",
+      "breach.created",
+      "breach.updated",
+      "breach.notified",
+      "dpdp.erasure_notice",
+      "dpdp.erasure_due",
+      "dpdp.guardian_consent",
     ]),
   ).min(1).max(20),
 });

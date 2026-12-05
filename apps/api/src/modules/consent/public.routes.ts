@@ -98,6 +98,22 @@ export function publicConsentRouter(d: { svc: ConsentService; limiter: RateLimit
         .json(await d.svc.publicConfig(req.site!.organizationId, req.site!.websiteId));
     },
   );
+  /** The website's cookie list (from the cookie scanner), for cookie policies and SDK cookie cleanup. */
+  r.get(
+    "/w/:publicKey/cookies",
+    validate({ params: keyParam }),
+    limit("cookies", 60),
+    resolve,
+    cors,
+    async (req, res) => {
+      res
+        .set("Cache-Control", "public, max-age=300")
+        .json({
+          website: { name: req.site!.name },
+          cookies: await d.svc.publicCookies(req.site!.organizationId, req.site!.websiteId),
+        });
+    },
+  );
   r.post(
     "/w/:publicKey/consents",
     express.json({ limit: "16kb", strict: true }),

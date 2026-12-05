@@ -1,4 +1,4 @@
-import { NotFoundError } from "../../common/errors.js";
+import { BadRequestError, NotFoundError } from "../../common/errors.js";
 import { withTenant, type Db, type Prisma, type TenantTx } from "../../database/index.js";
 import { uuidv7 } from "../../utils/uuid.js";
 import { computeAuditHash, verifyChain, type ChainVerdict } from "./chain.js";
@@ -62,6 +62,11 @@ export class AuditService {
       // Millisecond precision so the stored value round-trips exactly into the hash input.
       createdAt: new Date(Math.floor(this.now().getTime())),
     };
+    if (row.sourceIp) {
+      // Hash the address exactly as Postgres stores and returns it (inet normalises IPv6, e.g. 0:0:0:: -> ::).
+      const [canon] = await tx.$queryRaw<{ ip: string | null }[]>`SELECT host(${row.sourceIp}::inet) AS ip`;
+      row.sourceIp = canon?.ip ?? row.sourceIp;
+    }
     const hash = computeAuditHash(prevHash, row);
     await tx.auditLog.create({
       data: {
@@ -85,7 +90,12 @@ export class AuditService {
   }
 
   async list(orgId: string, userId: string, q: AuditQuery) {
-    const before = q.cursor ? BigInt(Buffer.from(q.cursor, "base64url").toString()) : undefined;
+    let before: bigint | undefined;
+    if (q.cursor) {
+      const decoded = Buffer.from(q.cursor, "base64url").toString();
+      if (!/^[1-9][0-9]{0,18}$/.test(decoded)) throw new BadRequestError("Invalid page cursor.");
+      before = BigInt(decoded);
+    }
     const rows = await withTenant(this.db, { organizationId: orgId, userId }, (tx) =>
       tx.auditLog.findMany({
         where: {

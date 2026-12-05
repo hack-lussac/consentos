@@ -6,7 +6,7 @@ import {
   type Permission,
   type SystemOrgRole,
 } from "@consentos/shared-types";
-import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from "../../common/errors.js";
+import { BadRequestError, ConflictError, ForbiddenError, NotFoundError, RateLimitedError } from "../../common/errors.js";
 import { Prisma, withTenant, withUser, type Db, type TenantTx } from "../../database/index.js";
 import { generateOpaqueToken, hashToken } from "../auth/index.js";
 import type { EmailSender } from "../notifications/index.js";
@@ -15,6 +15,8 @@ import { uuidv7 } from "../../utils/uuid.js";
 import type { AuditEntry, AuditService } from "../audit/index.js";
 
 const INVITATION_TTL_MS = 7 * 86_400_000;
+/** Invitations send email to arbitrary addresses: cap them per organization to protect sender reputation. */
+const INVITATIONS_PER_HOUR = 20;
 const ROLE_NAMES: Record<SystemOrgRole, string> = {
   org_admin: "Organization Admin",
   privacy_officer: "Privacy Officer",
@@ -291,6 +293,9 @@ export class OrganizationsService {
     const token = `${ctx.orgId}.${generateOpaqueToken()}`;
     const { orgName, roleName, id } = await this.tx(ctx, actor, async (tx) => {
       const role = await this.findGrantableRole(tx, ctx, input.roleKey);
+      const hourAgo = new Date(this.now().getTime() - 3_600_000);
+      const recent = await tx.invitation.count({ where: { organizationId: ctx.orgId, createdAt: { gt: hourAgo } } });
+      if (recent >= INVITATIONS_PER_HOUR) throw new RateLimitedError(3600);
       const existingMember = await tx.membership.findFirst({
         where: { organizationId: ctx.orgId, user: { email: input.email } },
         select: { id: true },

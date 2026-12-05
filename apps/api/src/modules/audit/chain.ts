@@ -85,10 +85,35 @@ export function verifyChain(rows: readonly StoredAuditRow[]): ChainVerdict {
     if ((storedPrev === null) !== (prev === null) || (storedPrev && prev && !storedPrev.equals(prev))) {
       return { valid: false, checked: i, brokenAtSeq: at, reason: "prev_hash_mismatch" };
     }
-    if (!computeAuditHash(prev, r).equals(r.hash))
-      return { valid: false, checked: i, brokenAtSeq: at, reason: "hash_mismatch" };
+    const ip = storedIp(r.sourceIp);
+    const legacy = legacyTruncatedIpv6(ip);
+    const matches =
+      computeAuditHash(prev, { ...r, sourceIp: ip }).equals(r.hash) ||
+      (legacy !== null && computeAuditHash(prev, { ...r, sourceIp: legacy }).equals(r.hash));
+    if (!matches) return { valid: false, checked: i, brokenAtSeq: at, reason: "hash_mismatch" };
     prev = r.hash;
     expectedSeq += 1n;
   }
   return { valid: true, checked: rows.length, headSeq: rows.length ? rows[rows.length - 1]!.seq.toString() : null };
+}
+
+/** The address as text without a full-length mask ("::/128" -> "::"), matching what the writer hashes. */
+function storedIp(ip: string | null): string | null {
+  if (!ip) return ip;
+  return ip.replace(/\/(32|128)$/, "");
+}
+
+/**
+ * Rows written before the inet fix hashed a truncated IPv6 address the way truncateIp() spelled it
+ * (first three groups + "::", e.g. "0:0:0::"), while Postgres stores it compressed ("::"). Rebuild that
+ * spelling from the stored value so those rows still verify. Any other edit still breaks the chain.
+ */
+function legacyTruncatedIpv6(ip: string | null): string | null {
+  if (!ip || !ip.includes(":") || ip.includes(".")) return null;
+  const [head, tail] = ip.split("::") as [string, string | undefined];
+  const h = head ? head.split(":") : [];
+  const t = tail ? tail.split(":") : [];
+  const groups = tail === undefined ? h : [...h, ...Array(8 - h.length - t.length).fill("0"), ...t];
+  if (groups.length !== 8) return null;
+  return `${groups.slice(0, 3).map((g) => parseInt(g || "0", 16).toString(16)).join(":")}::`;
 }

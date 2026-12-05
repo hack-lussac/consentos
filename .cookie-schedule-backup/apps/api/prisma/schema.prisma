@@ -1,0 +1,1622 @@
+// ConsentOS - Prisma schema (Phase 1: platform, identity, RBAC, audit, outbox, subscriptions stub).
+//
+// SOURCE OF TRUTH SPLIT (see docs/adr/0006-sql-first-migrations.md):
+//   * This file defines the data model used to generate the Prisma client.
+//   * prisma/migrations/*/migration.sql is the authoritative DDL, hand-written, and additionally
+//     contains what Prisma cannot express: RLS policies, triggers, helper functions, grants, partial indexes.
+//   * tests/integration/schema-drift.test.ts fails if the two disagree on tables/columns/types/nullability.
+//
+// Conventions: UUIDv7 primary keys generated client-side; timestamptz(6); snake_case in the database.
+// Tenant-owned models carry organization_id and @@unique([organizationId, id]) as a composite-FK target.
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/database/generated"
+  moduleFormat = "esm"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ---------------------------------------------------------------- enums
+
+enum PlatformRole {
+  super_admin
+  platform_support
+
+  @@map("platform_role")
+}
+
+enum UserStatus {
+  active
+  suspended
+  disabled
+
+  @@map("user_status")
+}
+
+enum OrganizationStatus {
+  active
+  suspended
+
+  @@map("organization_status")
+}
+
+enum DataRegion {
+  in
+  eu
+  us
+
+  @@map("data_region")
+}
+
+enum MembershipStatus {
+  active
+  suspended
+
+  @@map("membership_status")
+}
+
+enum AuthTokenPurpose {
+  email_verify
+  password_reset
+  mfa_challenge
+
+  @@map("auth_token_purpose")
+}
+
+enum LoginResult {
+  success
+  bad_credentials
+  locked
+  mfa_required
+  mfa_failed
+  suspended
+
+  @@map("login_result")
+}
+
+enum ActorType {
+  user
+  api_key
+  system
+  support
+
+  @@map("actor_type")
+}
+
+enum SubscriptionStatus {
+  trialing
+  active
+  past_due
+  grace
+  canceled
+
+  @@map("subscription_status")
+}
+
+enum PrivacyRequestType {
+  ACCESS
+  RECTIFICATION
+  ERASURE
+  DATA_PORTABILITY
+  RESTRICTION
+  OBJECTION
+  GRIEVANCE
+  NOMINATION
+  OTHER
+  @@map("privacy_request_type")
+}
+
+enum PrivacyRequestStatus {
+  SUBMITTED
+  IDENTITY_VERIFICATION
+  UNDER_REVIEW
+  IN_PROGRESS
+  AWAITING_INFORMATION
+  APPROVAL_PENDING
+  COMPLETED
+  REJECTED
+  CANCELLED
+  @@map("privacy_request_status")
+}
+
+enum CookieCategory {
+  NECESSARY
+  FUNCTIONAL
+  ANALYTICS
+  ADVERTISING
+  UNCLASSIFIED
+
+  @@map("cookie_category")
+}
+
+enum CookieScanStatus {
+  COMPLETED
+  FAILED
+
+  @@map("cookie_scan_status")
+}
+
+enum PrivacyCommentVisibility {
+  INTERNAL
+  SUBJECT_VISIBLE
+  @@map("privacy_comment_visibility")
+}
+
+// ---------------------------------------------------------------- global (non-tenant) identity
+
+model User {
+  id               String        @id @default(uuid(7)) @db.Uuid
+  email            String        @unique @db.Citext
+  emailVerifiedAt  DateTime?     @map("email_verified_at") @db.Timestamptz(6)
+  passwordHash     String        @map("password_hash")
+  displayName      String        @map("display_name")
+  platformRole     PlatformRole? @map("platform_role")
+  status           UserStatus    @default(active)
+  mfaSecretEnc     Bytes?        @map("mfa_secret_enc")
+  mfaEnabledAt     DateTime?     @map("mfa_enabled_at") @db.Timestamptz(6)
+  /// Last accepted TOTP time-step; rejects code replay within the same window.
+  mfaLastUsedStep  BigInt?       @map("mfa_last_used_step")
+  failedLoginCount Int           @default(0) @map("failed_login_count")
+  lockedUntil      DateTime?     @map("locked_until") @db.Timestamptz(6)
+  createdAt        DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  memberships          Membership[]
+  sessions             Session[]
+  authTokens           AuthToken[]
+  recoveryCodes        MfaRecoveryCode[]
+  loginEvents          LoginEvent[]
+  createdOrganizations Organization[]    @relation("OrganizationCreatedBy")
+  sentInvitations      Invitation[]      @relation("InvitationInvitedBy")
+  createdPrivacyRequests PrivacyRequest[] @relation("PrivacyRequestCreatedBy")
+  privacyRequestEvents PrivacyRequestEvent[] @relation("PrivacyRequestEventActor")
+  privacyRequestComments PrivacyRequestComment[]
+  createdApiKeys ApiKey[]
+  createdWebhookEndpoints WebhookEndpoint[]
+  privacyIdentityVerificationAttempts PrivacyIdentityVerificationAttempt[] @relation("PrivacyIdentitySubmittedBy")
+  privacyIdentityVerificationDecisions PrivacyIdentityVerificationDecision[] @relation("PrivacyIdentityReviewedBy")
+
+  @@map("users")
+  dsrPortalTokensCreated DsrSubjectPortalToken[] @relation("DsrPortalTokenCreator")
+}
+
+model Session {
+  id               String    @id @default(uuid(7)) @db.Uuid
+  userId           String    @map("user_id") @db.Uuid
+  userAgentSummary String?   @map("user_agent_summary")
+  ipTruncated      String?   @map("ip_truncated") @db.Inet
+  lastSeenAt       DateTime  @default(now()) @map("last_seen_at") @db.Timestamptz(6)
+  /// Absolute cap: no refresh extends a session beyond this.
+  expiresAt        DateTime  @map("expires_at") @db.Timestamptz(6)
+  revokedAt        DateTime? @map("revoked_at") @db.Timestamptz(6)
+  revokedReason    String?   @map("revoked_reason")
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  refreshTokens RefreshToken[]
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+model RefreshToken {
+  id           String    @id @default(uuid(7)) @db.Uuid
+  sessionId    String    @map("session_id") @db.Uuid
+  familyId     String    @map("family_id") @db.Uuid
+  /// SHA-256 of the opaque token. The token itself is never stored.
+  tokenHash    Bytes     @unique @map("token_hash")
+  replacedById String?   @unique @map("replaced_by_id") @db.Uuid
+  expiresAt    DateTime  @map("expires_at") @db.Timestamptz(6)
+  usedAt       DateTime? @map("used_at") @db.Timestamptz(6)
+  revokedAt    DateTime? @map("revoked_at") @db.Timestamptz(6)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  session    Session       @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  replacedBy RefreshToken? @relation("RefreshTokenRotation", fields: [replacedById], references: [id])
+  replaces   RefreshToken? @relation("RefreshTokenRotation")
+
+  @@index([familyId])
+  @@index([sessionId])
+  @@map("refresh_tokens")
+}
+
+model AuthToken {
+  id         String           @id @default(uuid(7)) @db.Uuid
+  userId     String           @map("user_id") @db.Uuid
+  purpose    AuthTokenPurpose
+  tokenHash  Bytes            @unique @map("token_hash")
+  expiresAt  DateTime         @map("expires_at") @db.Timestamptz(6)
+  consumedAt DateTime?        @map("consumed_at") @db.Timestamptz(6)
+  createdAt  DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, purpose])
+  @@map("auth_tokens")
+}
+
+model MfaRecoveryCode {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  codeHash  String    @map("code_hash")
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("mfa_recovery_codes")
+}
+
+/// Append-only (DB trigger + grants).
+model LoginEvent {
+  id               String      @id @default(uuid(7)) @db.Uuid
+  userId           String?     @map("user_id") @db.Uuid
+  result           LoginResult
+  ipTruncated      String?     @map("ip_truncated") @db.Inet
+  userAgentSummary String?     @map("user_agent_summary")
+  createdAt        DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("login_events")
+}
+
+model Permission {
+  key         String @id
+  description String
+
+  rolePermissions RolePermission[]
+
+  @@map("permissions")
+}
+
+model Plan {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  key       String
+  version   Int      @default(1)
+  name      String
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  subscriptions Subscription[]
+
+  @@unique([key, version])
+  @@map("plans")
+}
+
+// ---------------------------------------------------------------- tenant-owned (RLS)
+
+/// RLS: visible when it is the current org or the current user is an active member.
+model Organization {
+  id         String             @id @default(uuid(7)) @db.Uuid
+  name       String
+  slug       String             @unique @db.Citext
+  /// Immutable after creation (ADR-0005); enforced by trigger.
+  dataRegion DataRegion         @map("data_region")
+  status     OrganizationStatus @default(active)
+  branding   Json               @default("{}")
+  createdBy  String             @map("created_by") @db.Uuid
+  createdAt  DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  creator        User            @relation("OrganizationCreatedBy", fields: [createdBy], references: [id])
+  memberships    Membership[]
+  roles          Role[]
+  invitations    Invitation[]
+  auditLogs      AuditLog[]
+  securityEvents SecurityEvent[]
+  outboxEvents   OutboxEvent[]
+  subscriptions  Subscription[]
+  websites        Website[]
+  consentPurposes ConsentPurpose[]
+  dataSubjects    DataSubject[]
+  privacyRequests PrivacyRequest[]
+  dsrSlaPolicies DsrSlaPolicy[]
+  apiKeys ApiKey[]
+  webhookEndpoints WebhookEndpoint[]
+  webhookDeliveries WebhookDelivery[]
+
+  @@map("organizations")
+}
+
+model Role {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  /// System roles use the SystemOrgRole key; custom roles use "custom:<slug>".
+  key            String
+  name           String
+  description    String?
+  isSystem       Boolean  @default(false) @map("is_system")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization    Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  memberships     Membership[]
+  permissions     RolePermission[]
+  invitations     Invitation[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, key])
+  @@map("roles")
+}
+
+model RolePermission {
+  organizationId String @map("organization_id") @db.Uuid
+  roleId         String @map("role_id") @db.Uuid
+  permissionKey  String @map("permission_key")
+
+  role       Role       @relation(fields: [organizationId, roleId], references: [organizationId, id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionKey], references: [key])
+
+  @@id([roleId, permissionKey])
+  @@index([organizationId])
+  @@map("role_permissions")
+}
+
+/// RLS: visible within the current org, or the current user's own memberships (org switcher).
+model Membership {
+  id             String           @id @default(uuid(7)) @db.Uuid
+  organizationId String           @map("organization_id") @db.Uuid
+  userId         String           @map("user_id") @db.Uuid
+  roleId         String           @map("role_id") @db.Uuid
+  status         MembershipStatus @default(active)
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Composite FK: a membership cannot reference another organization's role.
+  role         Role         @relation(fields: [organizationId, roleId], references: [organizationId, id])
+  assignedPrivacyRequests PrivacyRequest[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, userId])
+  @@index([userId])
+  @@map("memberships")
+}
+
+model Invitation {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  email          String    @db.Citext
+  roleId         String    @map("role_id") @db.Uuid
+  tokenHash      Bytes     @unique @map("token_hash")
+  invitedBy      String    @map("invited_by") @db.Uuid
+  expiresAt      DateTime  @map("expires_at") @db.Timestamptz(6)
+  acceptedAt     DateTime? @map("accepted_at") @db.Timestamptz(6)
+  revokedAt      DateTime? @map("revoked_at") @db.Timestamptz(6)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  role         Role         @relation(fields: [organizationId, roleId], references: [organizationId, id])
+  inviter      User         @relation("InvitationInvitedBy", fields: [invitedBy], references: [id])
+
+  @@unique([organizationId, id])
+  @@index([organizationId, email])
+  @@map("invitations")
+}
+
+model Subscription {
+  id               String             @id @default(uuid(7)) @db.Uuid
+  organizationId   String             @map("organization_id") @db.Uuid
+  planId           String             @map("plan_id") @db.Uuid
+  status           SubscriptionStatus @default(active)
+  provider         String             @default("manual")
+  providerRef      String?            @map("provider_ref")
+  currentPeriodEnd DateTime?          @map("current_period_end") @db.Timestamptz(6)
+  createdAt        DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  plan         Plan         @relation(fields: [planId], references: [id])
+
+  @@unique([organizationId, id])
+  @@index([organizationId])
+  @@map("subscriptions")
+}
+
+/// Append-only, hash-chained per organization (chain populated by AuditWriter, Step 1.7).
+model AuditLog {
+  id                String    @id @default(uuid(7)) @db.Uuid
+  organizationId    String?   @map("organization_id") @db.Uuid
+  seq               BigInt
+  actorUserId       String?   @map("actor_user_id") @db.Uuid
+  actorType         ActorType @map("actor_type")
+  action            String
+  resourceType      String    @map("resource_type")
+  resourceId        String?   @map("resource_id")
+  result            String
+  requestId         String?   @map("request_id")
+  sourceIpTruncated String?   @map("source_ip_truncated") @db.Inet
+  metadata          Json      @default("{}")
+  prevHash          Bytes?    @map("prev_hash")
+  hash              Bytes
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  /// Restrict: audit history blocks hard deletion of an organization (offboarding is a supervised workflow).
+  organization Organization? @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@unique([organizationId, seq])
+  @@index([organizationId, createdAt(sort: Desc)])
+  @@map("audit_logs")
+}
+
+/// Append-only.
+model SecurityEvent {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String?  @map("organization_id") @db.Uuid
+  userId         String?  @map("user_id") @db.Uuid
+  type           String
+  severity       String
+  details        Json     @default("{}")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organization Organization? @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, createdAt(sort: Desc)])
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("security_events")
+}
+
+/// Transactional outbox (ADR-0001): written in the same transaction as the domain change.
+model OutboxEvent {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  type           String
+  payload        Json
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  dispatchedAt   DateTime? @map("dispatched_at") @db.Timestamptz(6)
+  attempts       Int       @default(0)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([dispatchedAt, createdAt])
+  @@map("outbox_events")
+}
+
+// ---------------------------------------------------------------- Phase 2: consent engine (migration 0004)
+
+enum WebsiteStatus {
+  active
+  disabled
+
+  @@map("website_status")
+}
+
+enum PurposeStatus {
+  active
+  archived
+
+  @@map("purpose_status")
+}
+
+/// GDPR Art. 6 bases plus DPDP "legitimate uses" (s.7). Which apply is a legal decision for the customer.
+enum LegalBasis {
+  consent
+  contract
+  legal_obligation
+  vital_interests
+  public_task
+  legitimate_interests
+  dpdp_legitimate_use
+
+  @@map("legal_basis")
+}
+
+enum ConsentAction {
+  grant
+  deny
+  withdraw
+
+  @@map("consent_action")
+}
+
+enum ConsentMethod {
+  banner
+  preference_center
+  api
+  import
+
+  @@map("consent_method")
+}
+
+enum ConsentStatus {
+  granted
+  denied
+  withdrawn
+
+  @@map("consent_status")
+}
+
+/// A website or app that collects consent. The public key is NOT a secret: it is embedded in pages.
+model Website {
+  id             String        @id @default(uuid(7)) @db.Uuid
+  organizationId String        @map("organization_id") @db.Uuid
+  name           String
+  publicKey      String        @unique @map("public_key")
+  status         WebsiteStatus @default(active)
+  /// Data minimisation: store a keyed hash of the truncated IP with each event only if enabled.
+  collectIpHash  Boolean       @default(false) @map("collect_ip_hash")
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization Organization    @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  origins      WebsiteOrigin[]
+  events       ConsentEvent[]
+
+  @@unique([organizationId, id])
+  @@map("websites")
+  cookieScans CookieScan[]
+  cookieInventory CookieInventory[]
+}
+
+/// Exact origins (scheme://host[:port]) allowed to submit consent for a website.
+model WebsiteOrigin {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  websiteId      String   @map("website_id") @db.Uuid
+  origin         String
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  website Website @relation(fields: [organizationId, websiteId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([organizationId, websiteId, origin])
+  @@map("website_origins")
+}
+
+model ConsentPurpose {
+  id               String        @id @default(uuid(7)) @db.Uuid
+  organizationId   String        @map("organization_id") @db.Uuid
+  key              String
+  name             String
+  description      String
+  legalBasis       LegalBasis    @map("legal_basis")
+  /// Strictly necessary: always on, never asked; still versioned and shown for transparency.
+  isEssential      Boolean       @default(false) @map("is_essential")
+  /// Consent expires this many days after it was given (re-consent required). Null: no expiry.
+  expiresAfterDays Int?          @map("expires_after_days")
+  status           PurposeStatus @default(active)
+  createdAt        DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  versions     ConsentVersion[]
+  events       ConsentEvent[]
+  records      ConsentRecord[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, key])
+  @@map("consent_purposes")
+}
+
+/// Immutable (append-only): new wording = new version. Events record the exact version shown.
+model ConsentVersion {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  purposeId      String   @map("purpose_id") @db.Uuid
+  version        Int
+  text           String
+  textHash       Bytes    @map("text_hash")
+  noticeUrl      String?  @map("notice_url")
+  createdBy      String?  @map("created_by") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  purpose ConsentPurpose @relation(fields: [organizationId, purposeId], references: [organizationId, id], onDelete: Restrict)
+  events  ConsentEvent[]
+  records ConsentRecord[]
+
+  @@unique([organizationId, id])
+  @@unique([purposeId, version])
+  @@map("consent_versions")
+}
+
+/// Pseudonymous person: only a keyed HMAC of the customer's identifier is stored.
+model DataSubject {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  subjectRefHmac Bytes    @map("subject_ref_hmac")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organization Organization    @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  events       ConsentEvent[]
+  records      ConsentRecord[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, subjectRefHmac])
+  @@map("data_subjects")
+}
+
+/// Append-only, hash-chained per website (ADR-0004). The legal evidence of every consent decision.
+model ConsentEvent {
+  id               String        @id @default(uuid(7)) @db.Uuid
+  organizationId   String        @map("organization_id") @db.Uuid
+  websiteId        String        @map("website_id") @db.Uuid
+  seq              BigInt
+  dataSubjectId    String        @map("data_subject_id") @db.Uuid
+  purposeId        String        @map("purpose_id") @db.Uuid
+  consentVersionId String        @map("consent_version_id") @db.Uuid
+  action           ConsentAction
+  method           ConsentMethod
+  jurisdiction     String?
+  sdkVersion       String?       @map("sdk_version")
+  ipHash           Bytes?        @map("ip_hash")
+  actorUserId      String?       @map("actor_user_id") @db.Uuid
+  occurredAt       DateTime      @map("occurred_at") @db.Timestamptz(6)
+  prevHash         Bytes?        @map("prev_hash")
+  hash             Bytes
+
+  website Website        @relation(fields: [organizationId, websiteId], references: [organizationId, id], onDelete: Restrict)
+  subject DataSubject    @relation(fields: [organizationId, dataSubjectId], references: [organizationId, id], onDelete: Restrict)
+  purpose ConsentPurpose @relation(fields: [organizationId, purposeId], references: [organizationId, id], onDelete: Restrict)
+  version ConsentVersion @relation(fields: [organizationId, consentVersionId], references: [organizationId, id], onDelete: Restrict)
+
+  @@unique([organizationId, id])
+  @@unique([websiteId, seq])
+  @@index([organizationId, dataSubjectId, occurredAt])
+  @@index([organizationId, purposeId, occurredAt])
+  @@map("consent_events")
+}
+
+/// Current state per (person, purpose): a projection updated in the same transaction as each event.
+model ConsentRecord {
+  organizationId   String        @map("organization_id") @db.Uuid
+  dataSubjectId    String        @map("data_subject_id") @db.Uuid
+  purposeId        String        @map("purpose_id") @db.Uuid
+  status           ConsentStatus
+  consentVersionId String        @map("consent_version_id") @db.Uuid
+  lastEventId      String        @map("last_event_id") @db.Uuid
+  expiresAt        DateTime?     @map("expires_at") @db.Timestamptz(6)
+  updatedAt        DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  subject DataSubject    @relation(fields: [organizationId, dataSubjectId], references: [organizationId, id], onDelete: Restrict)
+  purpose ConsentPurpose @relation(fields: [organizationId, purposeId], references: [organizationId, id], onDelete: Restrict)
+  version ConsentVersion @relation(fields: [organizationId, consentVersionId], references: [organizationId, id], onDelete: Restrict)
+
+  @@id([dataSubjectId, purposeId])
+  @@index([organizationId, purposeId, status])
+  @@map("consent_records")
+}
+
+
+model PrivacyRequest {
+  id             String               @id @default(uuid(7)) @db.Uuid
+  organizationId String               @map("organization_id") @db.Uuid
+  requestType    PrivacyRequestType   @map("request_type")
+  status         PrivacyRequestStatus @default(SUBMITTED)
+  subjectName    String               @map("subject_name")
+  subjectEmail   String               @map("subject_email") @db.Citext
+  description    String
+  jurisdiction   String?
+  createdBy      String               @map("created_by") @db.Uuid
+  assignedTo     String?              @map("assigned_to") @db.Uuid
+  dueAt          DateTime?            @map("due_at") @db.Timestamptz(6)
+  resolutionNote String?              @map("resolution_note")
+  identityVerificationRequired Boolean @default(false) @map("identity_verification_required")
+  completedAt    DateTime?            @map("completed_at") @db.Timestamptz(6)
+  createdAt      DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  creator User @relation("PrivacyRequestCreatedBy", fields: [createdBy], references: [id], onDelete: Restrict)
+  assignee Membership? @relation(fields: [organizationId, assignedTo], references: [organizationId, userId], onDelete: NoAction)
+  events PrivacyRequestEvent[]
+  comments PrivacyRequestComment[]
+  identityVerificationAttempts PrivacyIdentityVerificationAttempt[]
+  dsrWorkflow DsrWorkflow?
+  dsrExtensions DsrDeadlineExtension[]
+  dsrEscalations DsrEscalation[]
+  dsrReminders DsrReminder[]
+  dsrApprovals DsrApproval[]
+  dsrTasks DsrTask[]
+  dsrDiscoveries DsrDiscoveryRecord[]
+  dsrFulfillment DsrFulfillment?
+  dsrEvidence DsrEvidence[]
+  dsrExportGrants DsrExportGrant[]
+  dsrMessages DsrMessage[]
+  dsrAuditEvents DsrAuditEvent[]
+  dsrPortalTokens DsrSubjectPortalToken[]
+
+  @@unique([organizationId, id])
+  @@index([organizationId, status, createdAt(sort: Desc)])
+  @@map("privacy_requests")
+}
+
+model PrivacyRequestEvent {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  organizationId String  @map("organization_id") @db.Uuid
+  requestId     String   @map("request_id") @db.Uuid
+  actorUserId   String?  @map("actor_user_id") @db.Uuid
+  eventType     String   @map("event_type")
+  eventData     Json     @default("{}") @map("event_data")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  request PrivacyRequest @relation(fields: [organizationId, requestId], references: [organizationId, id], onDelete: Cascade)
+  actor User? @relation("PrivacyRequestEventActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, requestId, createdAt])
+  @@map("privacy_request_events")
+}
+
+model PrivacyRequestComment {
+  id            String                  @id @default(uuid(7)) @db.Uuid
+  organizationId String                 @map("organization_id") @db.Uuid
+  requestId     String                  @map("request_id") @db.Uuid
+  authorUserId  String                  @map("author_user_id") @db.Uuid
+  body          String
+  visibility    PrivacyCommentVisibility @default(INTERNAL)
+  createdAt     DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  request PrivacyRequest @relation(fields: [organizationId, requestId], references: [organizationId, id], onDelete: Cascade)
+  author User @relation(fields: [authorUserId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, requestId, createdAt])
+  @@map("privacy_request_comments")
+}
+
+/// Phase 5: organization-owned privacy processing records.
+model ProcessingActivity {
+  id              String   @id @default(uuid(7)) @db.Uuid
+  organizationId  String   @map("organization_id") @db.Uuid
+  name            String   @db.VarChar(180)
+  purpose         String
+  lawfulBasis     String   @map("lawful_basis") @db.VarChar(40)
+  dataSubjects    Json     @default("[]") @map("data_subjects")
+  personalData    Json     @default("[]") @map("personal_data")
+  recipients      Json     @default("[]")
+  transfers       String?
+  retention       String?
+  securityMeasures Json   @default("[]") @map("security_measures")
+  ownerUserId     String?  @map("owner_user_id") @db.Uuid
+  status          String   @default("DRAFT") @db.VarChar(24)
+  createdBy       String   @map("created_by") @db.Uuid
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  @@unique([organizationId, id])
+  @@index([organizationId, status, updatedAt(sort: Desc)])
+  @@map("processing_activities")
+}
+
+model DpiaAssessment {
+  id              String   @id @default(uuid(7)) @db.Uuid
+  organizationId  String   @map("organization_id") @db.Uuid
+  title           String   @db.VarChar(180)
+  activityId      String?  @map("activity_id") @db.Uuid
+  description     String
+  necessity       String   @default("")
+  proportionality String   @default("")
+  risks           Json     @default("[]")
+  status          String   @default("DRAFT") @db.VarChar(24)
+  createdBy       String   @map("created_by") @db.Uuid
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  @@unique([organizationId, id])
+  @@index([organizationId, status, updatedAt(sort: Desc)])
+  @@map("dpia_assessments")
+}
+
+model PrivacyRisk {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  title          String   @db.VarChar(180)
+  description    String
+  category       String   @db.VarChar(40)
+  likelihood     Int      @db.SmallInt
+  impact         Int      @db.SmallInt
+  riskScore      Int      @map("risk_score") @db.SmallInt
+  treatment      String   @db.VarChar(16)
+  mitigation     String   @default("")
+  ownerUserId    String?  @map("owner_user_id") @db.Uuid
+  status         String   @default("OPEN") @db.VarChar(20)
+  createdBy      String   @map("created_by") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  @@unique([organizationId, id])
+  @@index([organizationId, riskScore(sort: Desc), status])
+  @@map("privacy_risks")
+}
+
+model ComplianceAssessment {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  name           String   @db.VarChar(180)
+  framework      String   @db.VarChar(24)
+  scope          String
+  dueAt          DateTime? @map("due_at") @db.Timestamptz(6)
+  status         String   @default("DRAFT") @db.VarChar(24)
+  approvedBy     String?  @map("approved_by") @db.Uuid
+  approvedAt     DateTime? @map("approved_at") @db.Timestamptz(6)
+  createdBy      String   @map("created_by") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  @@unique([organizationId, id])
+  @@index([organizationId, status, dueAt])
+  @@map("compliance_assessments")
+}
+
+model ComplianceFinding {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  assessmentId   String   @map("assessment_id") @db.Uuid
+  title          String   @db.VarChar(180)
+  description    String
+  severity       String   @db.VarChar(16)
+  recommendation String   @default("")
+  ownerUserId    String?  @map("owner_user_id") @db.Uuid
+  dueAt          DateTime? @map("due_at") @db.Timestamptz(6)
+  status         String   @default("OPEN") @db.VarChar(20)
+  createdBy      String   @map("created_by") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  @@unique([organizationId, id])
+  @@index([organizationId, assessmentId, status])
+  @@map("compliance_findings")
+}
+
+model ComplianceActivityEvent {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  organizationId String  @map("organization_id") @db.Uuid
+  entityType    String   @map("entity_type") @db.VarChar(32)
+  entityId      String   @map("entity_id") @db.Uuid
+  actorUserId   String?  @map("actor_user_id") @db.Uuid
+  action        String   @db.VarChar(32)
+  eventData     Json     @default("{}") @map("event_data")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  @@index([organizationId, entityType, entityId, createdAt])
+  @@map("compliance_activity_events")
+}
+
+model PrivacyFrameworkControl {
+  framework  String  @db.VarChar(24)
+  controlCode String @map("control_code") @db.VarChar(80)
+  domain     String  @db.VarChar(100)
+  title      String  @db.VarChar(180)
+  guidance   String
+  isStarter  Boolean @default(true) @map("is_starter")
+  @@id([framework, controlCode])
+  @@map("privacy_framework_controls")
+}
+
+model ComplianceAssessmentControl {
+  organizationId String   @map("organization_id") @db.Uuid
+  assessmentId   String   @map("assessment_id") @db.Uuid
+  controlCode    String   @map("control_code") @db.VarChar(80)
+  status         String   @default("NOT_ASSESSED") @db.VarChar(32)
+  notes          String   @default("")
+  ownerUserId    String?  @map("owner_user_id") @db.Uuid
+  dueAt          DateTime? @map("due_at") @db.Timestamptz(6)
+  updatedBy      String   @map("updated_by") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  @@id([organizationId, assessmentId, controlCode])
+  @@map("compliance_assessment_controls")
+}
+
+model ComplianceEvidence {
+  id                String   @id @default(uuid(7)) @db.Uuid
+  organizationId    String   @map("organization_id") @db.Uuid
+  title             String   @db.VarChar(180)
+  description       String   @default("")
+  evidenceType      String   @map("evidence_type") @db.VarChar(32)
+  externalReference String?  @map("external_reference")
+  sha256            String?  @db.Char(64)
+  capturedAt        DateTime? @map("captured_at") @db.Timestamptz(6)
+  entityType        String?  @map("entity_type") @db.VarChar(24)
+  entityId          String?  @map("entity_id") @db.Uuid
+  uploadedBy        String   @map("uploaded_by") @db.Uuid
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  @@unique([organizationId, id])
+  @@index([organizationId, entityType, entityId, createdAt(sort: Desc)])
+  @@map("compliance_evidence")
+}
+
+model ComplianceAssessmentApproval {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  assessmentId   String   @map("assessment_id") @db.Uuid
+  decidedBy      String   @map("decided_by") @db.Uuid
+  decision       String   @db.VarChar(12)
+  comment        String
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  @@index([organizationId, assessmentId, createdAt(sort: Desc)])
+  @@map("compliance_assessment_approvals")
+}
+
+
+// Phase 6: tenant-scoped integration credentials and webhook registry.
+model ApiKey {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  name           String    @db.VarChar(100)
+  keyPrefix      String    @map("key_prefix") @db.VarChar(24)
+  keyHash        String    @unique @map("key_hash") @db.Char(64)
+  scopes         String[]  @default([])
+  expiresAt      DateTime? @map("expires_at") @db.Timestamptz(6)
+  lastUsedAt     DateTime? @map("last_used_at") @db.Timestamptz(6)
+  revokedAt      DateTime? @map("revoked_at") @db.Timestamptz(6)
+  createdBy      String    @map("created_by") @db.Uuid
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  creator        User @relation(fields: [createdBy], references: [id], onDelete: Restrict)
+  @@unique([organizationId, id])
+  @@index([organizationId, createdAt(sort: Desc)])
+  @@map("api_keys")
+}
+
+model WebhookEndpoint {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  name           String    @db.VarChar(100)
+  url            String    @db.VarChar(2048)
+  secretHash     String    @map("secret_hash") @db.Char(64)
+  secretEncrypted String?  @map("secret_encrypted") @db.Text
+  secretPrefix   String    @map("secret_prefix") @db.VarChar(24)
+  events         String[]  @default([])
+  isActive       Boolean   @default(true) @map("is_active")
+  createdBy      String    @map("created_by") @db.Uuid
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  creator        User @relation(fields: [createdBy], references: [id], onDelete: Restrict)
+  deliveries     WebhookDelivery[]
+  @@unique([organizationId, id])
+  @@index([organizationId, isActive])
+  @@map("webhook_endpoints")
+}
+
+model WebhookDelivery {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  endpointId     String   @map("endpoint_id") @db.Uuid
+  eventType      String   @map("event_type") @db.VarChar(100)
+  payload        Json
+  status         String   @default("PENDING") @db.VarChar(20)
+  attempts       Int      @default(0)
+  nextAttemptAt  DateTime @default(now()) @map("next_attempt_at") @db.Timestamptz(6)
+  lastError      String?  @map("last_error")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  endpoint       WebhookEndpoint @relation(fields: [organizationId, endpointId], references: [organizationId, id], onDelete: Cascade)
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  @@index([organizationId, status, nextAttemptAt])
+  @@map("webhook_deliveries")
+}
+
+
+// DSR workflow extension — tenant-safe links to existing PrivacyRequest.
+enum DsrWorkflowStage {
+  INTAKE_VERIFIED
+  DISCOVERY
+  AWAITING_SUBJECT_INFO
+  FULFILLMENT
+  PENDING_APPROVAL
+  PENDING_REJECTION_APPROVAL
+  APPROVED
+  REJECTED
+  RESPONDED
+  CLOSED
+
+  @@map("dsr_workflow_stage")
+}
+
+enum DsrSlaStatus {
+  ON_TRACK
+  AT_RISK
+  OVERDUE
+  PAUSED
+  MET
+  BREACHED
+
+  @@map("dsr_sla_status")
+}
+
+enum DsrApprovalStage {
+  FINAL_RESPONSE
+  REQUEST_REJECTION
+  DEADLINE_EXTENSION
+  ERASURE_EXECUTION
+  EXPORT_RELEASE
+
+  @@map("dsr_approval_stage")
+}
+
+enum DsrApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+
+  @@map("dsr_approval_status")
+}
+
+enum DsrTaskType {
+  DISCOVERY
+  FULFILLMENT
+  REVIEW
+  OTHER
+
+  @@map("dsr_task_type")
+}
+
+enum DsrTaskStatus {
+  OPEN
+  IN_PROGRESS
+  BLOCKED
+  COMPLETED
+  CANCELLED
+
+  @@map("dsr_task_status")
+}
+
+enum DsrDiscoveryResult {
+  NO_DATA_FOUND
+  DATA_FOUND
+  PARTIAL
+  ERROR
+
+  @@map("dsr_discovery_result")
+}
+
+enum DsrFulfillmentStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  PENDING_REVIEW
+  VERIFIED
+  COMPLETED
+  EXCEPTION
+
+  @@map("dsr_fulfillment_status")
+}
+
+enum DsrExtensionStatus {
+  PENDING
+  APPROVED
+  REJECTED
+
+  @@map("dsr_extension_status")
+}
+
+enum DsrMessageVisibility {
+  INTERNAL
+  SUBJECT_VISIBLE
+
+  @@map("dsr_message_visibility")
+}
+
+enum DsrMessageDirection {
+  INBOUND
+  OUTBOUND
+  INTERNAL
+
+  @@map("dsr_message_direction")
+}
+
+enum DsrMessageKind {
+  COMMENT
+  REVIEWER_NOTE
+  SUBJECT_MESSAGE
+  INFO_REQUEST
+  STATUS_UPDATE
+  EXTENSION_NOTICE
+  COMPLETION_NOTICE
+  REJECTION_NOTICE
+
+  @@map("dsr_message_kind")
+}
+
+enum DsrDeliveryStatus {
+  NOT_APPLICABLE
+  QUEUED
+  SENT
+  FAILED
+  NOT_CONFIGURED
+
+  @@map("dsr_delivery_status")
+}
+
+enum DsrEvidenceCategory {
+  APPROVAL
+  FULFILLMENT
+  EXPORT
+  DELETION
+  DISCOVERY
+  COMMUNICATION
+  OTHER
+
+  @@map("dsr_evidence_category")
+}
+
+enum DsrReminderStatus {
+  SCHEDULED
+  SENT
+  CANCELLED
+
+  @@map("dsr_reminder_status")
+}
+
+enum DsrActorType {
+  USER
+  SYSTEM
+  DATA_SUBJECT
+
+  @@map("dsr_actor_type")
+}
+
+model DsrSlaPolicy {
+  id                 String   @id @default(uuid()) @db.Uuid
+  organizationId     String   @db.Uuid @map("organization_id")
+  requestType        String @map("request_type")
+  jurisdiction       String   @default("DEFAULT") @map("jurisdiction")
+  name               String @map("name")
+  responseDays       Int @map("response_days")
+  dayType            String   @default("CALENDAR")  @map("day_type") // CALENDAR | BUSINESS
+  atRiskThresholdPct Int      @default(80) @map("at_risk_threshold_pct")
+  allowClockPause    Boolean  @default(false) @map("allow_clock_pause")
+  maxExtensions      Int      @default(1) @map("max_extensions")
+  maxExtensionDays   Int      @default(0) @map("max_extension_days")
+  reminderOffsetDays Int[]    @default([7, 3, 1]) @map("reminder_offset_days")
+  holidays           String[] @default([])  @map("holidays") // ISO dates YYYY-MM-DD
+  requireSeparationOfDuties Boolean @default(true) @map("require_separation_of_duties")
+  isActive           Boolean  @default(true) @map("is_active")
+  createdById        String   @db.Uuid @map("created_by_id")
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization Organization  @relation(fields: [organizationId], references: [id])
+  workflows    DsrWorkflow[]
+
+  @@unique([organizationId, requestType, jurisdiction])
+  @@index([organizationId, isActive])
+
+  @@unique([organizationId, id])
+
+  @@map("dsr_sla_policies")
+}
+
+model DsrWorkflow {
+  id                 String           @id @default(uuid()) @db.Uuid
+  organizationId     String           @db.Uuid @map("organization_id")
+  requestId          String   @db.Uuid @map("request_id")
+  stage              DsrWorkflowStage @default(INTAKE_VERIFIED) @map("stage")
+  slaPolicyId        String           @db.Uuid @map("sla_policy_id")
+  slaStartedAt       DateTime @map("sla_started_at") @db.Timestamptz(6)
+  dueAt              DateTime @map("due_at") @db.Timestamptz(6)
+  originalDueAt      DateTime @map("original_due_at") @db.Timestamptz(6)
+  pausedAt           DateTime? @map("paused_at") @db.Timestamptz(6)
+  pausedTotalSeconds Int              @default(0) @map("paused_total_seconds")
+  completedAt        DateTime? @map("completed_at") @db.Timestamptz(6)
+  slaStatus          DsrSlaStatus     @default(ON_TRACK) @map("sla_status")
+  escalationLevel    Int              @default(0) @map("escalation_level")
+  separationOfDutiesRequired Boolean  @default(true) @map("separation_of_duties_required")
+  closedReason       String? @map("closed_reason")
+  version            Int              @default(1)  @map("version") // optimistic concurrency
+  createdAt          DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  request   PrivacyRequest @relation(fields: [organizationId, requestId], references: [organizationId, id])
+  slaPolicy DsrSlaPolicy       @relation(fields: [organizationId, slaPolicyId], references: [organizationId, id])
+
+  @@index([organizationId, stage])
+  @@index([organizationId, slaStatus, dueAt])
+
+  @@unique([organizationId, requestId])
+  @@unique([organizationId, id])
+
+  @@map("dsr_workflows")
+}
+
+model DsrDeadlineExtension {
+  id             String             @id @default(uuid()) @db.Uuid
+  organizationId String             @db.Uuid @map("organization_id")
+  requestId      String             @db.Uuid @map("request_id")
+  requestedById  String             @db.Uuid @map("requested_by_id")
+  extensionDays  Int @map("extension_days")
+  justification  String @map("justification")
+  status         DsrExtensionStatus @default(PENDING) @map("status")
+  approvalId     String?            @unique @db.Uuid @map("approval_id")
+  previousDueAt  DateTime @map("previous_due_at") @db.Timestamptz(6)
+  newDueAt       DateTime? @map("new_due_at") @db.Timestamptz(6)
+  subjectNotifiedAt DateTime? @map("subject_notified_at") @db.Timestamptz(6)
+  createdAt      DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  request PrivacyRequest @relation(fields: [organizationId, requestId], references: [organizationId, id])
+
+  @@index([organizationId, requestId])
+
+  @@unique([organizationId, id])
+
+  @@map("dsr_deadline_extensions")
+}
+
+model DsrEscalation {
+  id               String       @id @default(uuid()) @db.Uuid
+  organizationId   String       @db.Uuid @map("organization_id")
+  requestId        String       @db.Uuid @map("request_id")
+  level            Int @map("level")
+  reason           String @map("reason")
+  triggeredBy      DsrActorType @map("triggered_by")
+  actorId          String?      @db.Uuid @map("actor_id")
+  escalatedToId    String?      @db.Uuid @map("escalated_to_id")
+  createdAt        DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  request PrivacyRequest @relation(fields: [organizationId, requestId], references: [organizationId, id])
+
+  @@index([organizationId, requestId])
+
+  @@unique([organizationId, id])
+
+  @@map("dsr_escalations")
+}
+
+model DsrReminder {
+  id             String            @id @default(uuid()) @db.Uuid
+  organizationId String            @db.Uuid @map("organization_id")
+  requestId      String            @db.Uuid @map("request_id")
+  kind           String             @map("kind") // DEADLINE_APPROACHING | OVERDUE | TASK_DUE
+  scheduledFor   DateTime @map("scheduled_for") @db.Timestamptz(6)
+  status         DsrReminderStatus @default(SCHEDULED) @map("status")
+  sentAt         DateTime? @map("sent_at") @db.Timestamptz(6)
+  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  request PrivacyRequest @relation(fields: [organizationId, requestId], references: [organizationId, id])
+
+  @@index([status, scheduledFor])
+  @@index([organizationId, requestId])
+
+  @@unique([organizationId, id])
+
+  @@map("dsr_reminders")
+}
+
+model DsrApproval {
+  id               String            @id @default(uuid()) @db.Uuid
+  organizationId   String            @db.Uuid @map("organization_id")
+  requestId        String            @db.Uuid @map("request_id")
+  stage            DsrApprovalStage @map("stage")
+  status           DsrApprovalStatus @default(PENDING) @map("status")
+  requestedById    String            @db.Uuid @map("requested_by_id")
+  assignedApproverId String?         @db.Uuid @map("assigned_approver_id")
+  decidedById      String?           @db.Uuid @map("decided_by_id")
+  decisionNote     String? @map("decision_note")
+  rejectionReason  String? @map("rejection_reason")
+  requestedAt      DateTime          @default(now()) @map("requested_at") @db.Timestamptz(6)
+  decidedAt        DateTime? @map("decided_at") @db.Timestamptz(6)
+  // ID of the entity being approved (e.g. extension id), when applicable
+  subjectEntityId  String?           @db.Uuid @map("subject_entity_id")
+
+  request PrivacyRequest @relation(fields: [organizationId, requestId], references: [organizationId, id])
+
+  @@index([organizationId, requestId])
+  @@index([organizationId, assignedApproverId, status])
+
+  @@unique([organizationId, id])
+
+  @@map("dsr_approvals")
+}
+
+model DsrTask {
+  id             String        @id @default(uuid()) @db.Uuid
+  organizationId String        @db.Uuid @map("organization_id")
+  requestId      String        @db.Uuid @map("request_id")
+  type           DsrTaskType @map("type")
+  title          String @map("title")
+  description    String? @map("description")
+  department     String? @map("department")
+  systemName     String? @map("system_name")
+  assigneeId     String?       @db.Uuid @map("assignee_id")
+  status         DsrTaskStatus @default(OPEN) @map("status")
+  dueAt          DateTime? @map("due_at") @db.Timestamptz(6)
+  completedAt    DateTime? @map("completed_at") @db.Timestamptz(6)
+  completedById  String?       @db.Uuid @map("completed_by_id")
+  createdById    String        @db.Uuid @map("created_by_id")
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  request     PrivacyRequest   @relation(fields: [organizationId, requestId], references: [organizationId, id])
+  discoveries DsrDiscoveryRecord[]
+
+  @@index([organizationId, requestId, status])
+  @@index([organizationId, assigneeId, status])
+
+  @@unique([organizationId, id])
+
+  @@map("dsr_tasks")
+}
+
+model DsrDiscoveryRecord {
+  id               String             @id @default(uuid()) @db.Uuid
+  organizationId   String             @db.Uuid @map("organization_id")
+  requestId        String             @db.Uuid @map("request_id")
+  taskId           String?            @db.Uuid @map("task_id")
+  systemName       String @map("system_name")
+  systemIdentifier String? @map("system_identifier")
+  // Describe criteria generically ("matched on verified email") — never the raw value.
+  searchCriteriaSummary String @map("search_criteria_summary")
+  result           DsrDiscoveryResult @map("result")
+  recordCountEstimate Int? @map("record_count_estimate")
+  notes            String? @map("notes")
+  isAutomated      Boolean            @default(false) @map("is_automated")
+  searchedById     String             @db.Uuid @map("searched_by_id")
+  searchedAt       DateTime           @default(now()) @map("searched_at") @db.Timestamptz(6)
+
+  request PrivacyRequest @relation(fields: [organizationId, requestId], references: [organizationId, id])
+  task    DsrTask?           @relation(fields: [organizationId, taskId], references: [organizationId, id], onDelete: Restrict)
+
+  @@index([organizationId, requestId])
+
+  @@unique([organizationId, id])
+
+  @@map("dsr_discovery_records")
+}
+
+model DsrFulfillment {
+  id                   String               @id @default(uuid()) @db.Uuid
+  organizationId       String               @db.Uuid @map("organization_id")
+  requestId          String   @db.Uuid @map("request_id")
+  requestType          String @map("request_type")
+  status               DsrFulfillmentStatus @default(NOT_STARTED) @map("status")
+  checklist            Json                  @map("checklist") // ChecklistItem[]
+  completionNotes      String? @map("completion_notes")
+  preparedById         String?              @db.Uuid @map("prepared_by_id")
+  submittedForReviewAt DateTime? @map("submitted_for_review_at") @db.Timestamptz(6)
+  verifiedById         String?              @db.Uuid @map("verified_by_id")
+  verifiedAt           DateTime? @map("verified_at") @db.Timestamptz(6)
+  verificationNote     String? @map("verification_note")
+  exceptionLegalBasis  String? @map("exception_legal_basis")
+  exceptionDetails     String? @map("exception_details")
+  exceptions           Json                 @default("[]")  @map("exceptions") // per-system exceptions (erasure)
+  deletionConfirmedById String?             @db.Uuid @map("deletion_confirmed_by_id")
+  deletionConfirmedAt  DateTime? @map("deletion_confirmed_at") @db.Timestamptz(6)
+  completedAt          DateTime? @map("completed_at") @db.Timestamptz(6)
+  createdAt            DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  request PrivacyRequest @relation(fields: [organizationId, requestId], references: [organizationId, id])
+
+  @@unique([organizationId, requestId])
+  @@unique([organizationId, id])
+
+  @@map("dsr_fulfillments")
+}
+
+model DsrEvidence {
+  id             String              @id @default(uuid()) @db.Uuid
+  organizationId String              @db.Uuid @map("organization_id")
+  requestId      String              @db.Uuid @map("request_id")
+  category       DsrEvidenceCategory @map("category")
+  storageKey     String              @unique @map("storage_key")
+  fileName       String @map("file_name")
+  mimeType       String @map("mime_type")
+  sizeBytes      Int @map("size_bytes")
+  sha256         String @map("sha256")
+  description    String? @map("description")
+  isSubjectDeliverable Boolean       @default(false) @map("is_subject_deliverable")
+  uploadedById   String              @db.Uuid @map("uploaded_by_id")
+  createdAt      DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  deletedAt      DateTime? @map("deleted_at") @db.Timestamptz(6)
+  deletedById    String?             @db.Uuid @map("deleted_by_id")
+
+  request PrivacyRequest @relation(fields: [organizationId, requestId], references: [organizationId, id])
+  grants  DsrExportGrant[]
+
+  @@index([organizationId, requestId])
+
+  @@unique([organizationId, id])
+
+  @@map("dsr_evidence")
+}
+
+model DsrExportGrant {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @db.Uuid @map("organization_id")
+  requestId      String    @db.Uuid @map("request_id")
+  evidenceId     String    @db.Uuid @map("evidence_id")
+  tokenHash      String    @unique  @map("token_hash") // sha256 of token; raw token is never stored
+  expiresAt      DateTime @map("expires_at") @db.Timestamptz(6)
+  maxDownloads   Int       @default(3) @map("max_downloads")
+  downloadCount  Int       @default(0) @map("download_count")
+  createdById    String    @db.Uuid @map("created_by_id")
+  revokedAt      DateTime? @map("revoked_at") @db.Timestamptz(6)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  request  PrivacyRequest @relation(fields: [organizationId, requestId], references: [organizationId, id])
+  evidence DsrEvidence        @relation(fields: [organizationId, evidenceId], references: [organizationId, id])
+
+  @@index([organizationId, requestId])
+
+  @@unique([organizationId, id])
+
+  @@map("dsr_export_grants")
+}
+
+model DsrMessage {
+  id             String               @id @default(uuid()) @db.Uuid
+  organizationId String               @db.Uuid @map("organization_id")
+  requestId      String               @db.Uuid @map("request_id")
+  visibility     DsrMessageVisibility @map("visibility")
+  direction      DsrMessageDirection @map("direction")
+  kind           DsrMessageKind @map("kind")
+  body           String @map("body")
+  authorId       String?              @db.Uuid @map("author_id")
+  authorType     DsrActorType @map("author_type")
+  deliveryStatus DsrDeliveryStatus    @default(NOT_APPLICABLE) @map("delivery_status")
+  deliveredAt    DateTime? @map("delivered_at") @db.Timestamptz(6)
+  createdAt      DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  request PrivacyRequest @relation(fields: [organizationId, requestId], references: [organizationId, id])
+
+  @@index([organizationId, requestId, visibility, createdAt])
+
+  @@unique([organizationId, id])
+
+  @@map("dsr_messages")
+}
+
+model DsrAuditEvent {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @db.Uuid @map("organization_id")
+  requestId      String?      @db.Uuid @map("request_id")
+  actorId        String?      @db.Uuid @map("actor_id")
+  actorType      DsrActorType @map("actor_type")
+  action         String @map("action")
+  entityType     String @map("entity_type")
+  entityId       String? @map("entity_id")
+  metadata       Json         @default("{}") @map("metadata")
+  prevHash       String? @map("prev_hash")
+  hash           String @map("hash")
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  request PrivacyRequest? @relation(fields: [organizationId, requestId], references: [organizationId, id], onDelete: Restrict)
+
+  @@index([organizationId, requestId, createdAt])
+  @@index([organizationId, createdAt])
+
+  @@unique([organizationId, id])
+
+  @@map("dsr_audit_events")
+}
+
+
+
+/// Subject-portal credentials (migration 202611070001). Only SHA-256 hashes are stored.
+model DsrSubjectPortalToken {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  requestId      String    @map("request_id") @db.Uuid
+  kind           String    @db.VarChar(12) // INVITE | CHALLENGE | SESSION
+  tokenHash      String    @unique(map: "dsr_portal_tokens_hash_unique") @map("token_hash") @db.Char(64)
+  codeHash       String?   @map("code_hash") @db.Char(64)
+  parentId       String?   @map("parent_id") @db.Uuid
+  attempts       Int       @default(0)
+  maxAttempts    Int       @default(5) @map("max_attempts")
+  expiresAt      DateTime  @map("expires_at") @db.Timestamptz(6)
+  consumedAt     DateTime? @map("consumed_at") @db.Timestamptz(6)
+  revokedAt      DateTime? @map("revoked_at") @db.Timestamptz(6)
+  createdBy      String?   @map("created_by") @db.Uuid
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  request  PrivacyRequest          @relation(fields: [organizationId, requestId], references: [organizationId, id], onDelete: Cascade, map: "dsr_portal_tokens_request_fk")
+  creator  User?                   @relation("DsrPortalTokenCreator", fields: [createdBy], references: [id], onDelete: Restrict)
+  parent   DsrSubjectPortalToken?  @relation("PortalTokenParent", fields: [organizationId, parentId], references: [organizationId, id], onDelete: Cascade, map: "dsr_portal_tokens_parent_fk")
+  children DsrSubjectPortalToken[] @relation("PortalTokenParent")
+
+  @@unique([organizationId, id], map: "dsr_portal_tokens_org_id_unique")
+  @@index([organizationId, requestId, kind, createdAt(sort: Desc)], map: "dsr_portal_tokens_request_idx")
+  @@map("dsr_subject_portal_tokens")
+}
+
+// Existing cookie-management tables from migration 202611040001_phase3_cookie_management.
+// RLS policies and the partial index remain defined by SQL migrations.
+model CookieScan {
+  id             String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String          @map("organization_id") @db.Uuid
+  websiteId      String          @map("website_id") @db.Uuid
+  status         CookieScanStatus
+  targetOrigin   String          @map("target_origin")
+  startedAt      DateTime        @default(now()) @map("started_at") @db.Timestamptz(6)
+  completedAt    DateTime?       @map("completed_at") @db.Timestamptz(6)
+  errorCode      String?         @map("error_code")
+  cookieCount    Int             @default(0) @map("cookie_count")
+  scanMode       String          @default("HTTP") @map("scan_mode")
+  violationCount Int             @default(0) @map("violation_count")
+  reviewCount    Int             @default(0) @map("review_count")
+  consentAction  String?         @map("consent_action")
+
+  website Website @relation(fields: [organizationId, websiteId], references: [organizationId, id], onDelete: Cascade)
+  inventoryLastScans CookieInventory[]
+  results CookieScanResult[]
+
+  @@unique([organizationId, id], map: "cookie_scans_org_id_id_unique")
+  @@index([organizationId, websiteId, startedAt(sort: Desc)], map: "cookie_scans_org_website_started_idx")
+  @@map("cookie_scans")
+}
+
+model CookieInventory {
+  id                 String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId     String         @map("organization_id") @db.Uuid
+  websiteId          String         @map("website_id") @db.Uuid
+  cookieName         String         @map("cookie_name")
+  domain             String
+  cookiePath         String         @default("/") @map("cookie_path")
+  category           CookieCategory @default(UNCLASSIFIED)
+  purpose            String         @default("")
+  provider           String?
+  duration           String?
+  isFirstParty       Boolean        @default(true) @map("is_first_party")
+  secure             Boolean        @default(false)
+  httpOnly           Boolean        @default(false) @map("http_only")
+  sameSite           String?        @map("same_site")
+  classificationSource String       @default("manual") @map("classification_source")
+  lastScanId         String?        @map("last_scan_id") @db.Uuid
+  firstDetectedAt    DateTime       @default(now()) @map("first_detected_at") @db.Timestamptz(6)
+  lastDetectedAt     DateTime       @default(now()) @map("last_detected_at") @db.Timestamptz(6)
+  archivedAt         DateTime?      @map("archived_at") @db.Timestamptz(6)
+  setBeforeConsent   Boolean        @default(false) @map("set_before_consent")
+
+  website Website @relation(fields: [organizationId, websiteId], references: [organizationId, id], onDelete: Cascade)
+  lastScan CookieScan? @relation(fields: [lastScanId], references: [id], onDelete: SetNull)
+  scanResults CookieScanResult[]
+
+  @@unique([organizationId, websiteId, cookieName, domain, cookiePath], map: "cookie_inventory_unique")
+  @@map("cookie_inventory")
+}
+
+model CookieScanResult {
+  id             String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String         @map("organization_id") @db.Uuid
+  scanId         String         @map("scan_id") @db.Uuid
+  cookieId       String?        @map("cookie_id") @db.Uuid
+  cookieName     String         @map("cookie_name")
+  domain         String
+  category       CookieCategory @default(UNCLASSIFIED)
+  observedAt     DateTime       @default(now()) @map("observed_at") @db.Timestamptz(6)
+  phase          String         @default("PRE_CONSENT")
+  setBeforeConsent Boolean      @default(false) @map("set_before_consent")
+
+  scan CookieScan @relation(fields: [organizationId, scanId], references: [organizationId, id], onDelete: Cascade)
+  cookie CookieInventory? @relation(fields: [cookieId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, scanId], map: "cookie_scan_results_scan_idx")
+  @@map("cookie_scan_results")
+}
+
+// Existing identity-verification tables from migration 202611050001_privacy_identity_verification.
+// CHECK constraints, immutability triggers, RLS, and grants remain SQL-managed.
+model PrivacyIdentityVerificationAttempt {
+  id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId   String    @map("organization_id") @db.Uuid
+  requestId        String    @map("request_id") @db.Uuid
+  method           String    @db.VarChar(40)
+  evidenceReference String?  @map("evidence_reference") @db.VarChar(500)
+  submittedBy      String    @map("submitted_by") @db.Uuid
+  expiresAt        DateTime? @map("expires_at") @db.Timestamptz(6)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  request PrivacyRequest @relation(fields: [organizationId, requestId], references: [organizationId, id], onDelete: Cascade)
+  submitter User @relation("PrivacyIdentitySubmittedBy", fields: [submittedBy], references: [id], onDelete: Restrict)
+  decision PrivacyIdentityVerificationDecision?
+
+  @@unique([organizationId, id], map: "privacy_identity_attempt_org_id_unique")
+  @@index([organizationId, requestId, createdAt(sort: Desc)], map: "privacy_identity_attempt_request_idx")
+  @@map("privacy_identity_verification_attempts")
+}
+
+model PrivacyIdentityVerificationDecision {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  verificationId String   @map("verification_id") @db.Uuid
+  decision       String   @db.VarChar(12)
+  reviewerUserId String   @map("reviewer_user_id") @db.Uuid
+  reviewerNote   String   @map("reviewer_note") @db.VarChar(3000)
+  decidedAt      DateTime @default(now()) @map("decided_at") @db.Timestamptz(6)
+
+  verification PrivacyIdentityVerificationAttempt @relation(fields: [organizationId, verificationId], references: [organizationId, id], onDelete: Cascade)
+  reviewer User @relation("PrivacyIdentityReviewedBy", fields: [reviewerUserId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, verificationId, decidedAt(sort: Desc)], map: "privacy_identity_decisions_attempt_idx")
+  @@map("privacy_identity_verification_decisions")
+  @@unique([organizationId, verificationId], map: "privacy_identity_decision_attempt_unique")
+}

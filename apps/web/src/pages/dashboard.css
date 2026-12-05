@@ -1,0 +1,39 @@
+/* Dashboard charts: series colours (validated for colour-blind separation, light and dark) and print layout. */
+.viz {
+  --s1: #257de0; /* accepted, granted, received */
+  --s2: #f47230; /* rejected, denied, completed */
+  --s3: #00b894; /* chose some, withdrawn */
+  --s0: rgb(var(--muted) / 0.35); /* no choice */
+  --grid: rgb(var(--rule));
+  --mag: #2370cd; /* single-hue magnitude bars */
+}
+@media (prefers-color-scheme: dark) {
+  .viz {
+    --s1: #338ced;
+    --s2: #e76624;
+    --s3: #00a888;
+    --mag: #519ced;
+  }
+}
+.viz .f-s1 { fill: var(--s1); }
+.viz .f-s2 { fill: var(--s2); }
+.viz .f-s3 { fill: var(--s3); }
+.viz .f-s0 { fill: var(--s0); }
+.viz .k-s1 { stroke: var(--s1); }
+.viz .k-s2 { stroke: var(--s2); }
+.viz .k-s3 { stroke: var(--s3); }
+.viz .f-mag { fill: var(--mag); }
+.viz .b-s1 { background-color: var(--s1); }
+.viz .b-s2 { background-color: var(--s2); }
+.viz .b-s3 { background-color: var(--s3); }
+.viz .b-s0 { background-color: var(--s0); }
+.viz .b-mag { background-color: var(--mag); }
+.viz .grid-line { stroke: var(--grid); stroke-width: 1; }
+.viz .surface-ring { stroke: rgb(var(--surface)); }
+
+@media print {
+  body { background: #fff; }
+  #main ~ *, aside, .no-print, nav[aria-label="Breadcrumb"] { display: none !important; }
+  #main { padding: 0 !important; }
+  .print-break { break-inside: avoid; }
+}

@@ -61,3 +61,56 @@ const requests = await client.listPrivacyRequests({ limit: 50 });
 ```
 
 Required scopes: `consent:read` for lookup/receipt, `consent:write` for record/withdraw, and `privacy:read` for the privacy request list. The privacy request list omits email addresses and free-text descriptions by design. Consent record/withdraw require a website ID belonging to the API key's organization.
+
+
+## Version 0.4.0: blocking, cookie cleanup, Google Consent Mode, cookie policy
+
+### Block scripts and iframes without code
+
+```html
+<!-- Runs only after the visitor allows Analytics -->
+<script type="text/plain" data-consentos-category="ANALYTICS" src="https://www.googletagmanager.com/gtag/js?id=G-XXXX"></script>
+<script type="text/plain" data-consentos-category="ANALYTICS">
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date()); gtag('config', 'G-XXXX');
+</script>
+
+<!-- Shows an "Allow advertising cookies and load" placeholder until allowed -->
+<iframe data-consentos-src="https://www.youtube-nocookie.com/embed/VIDEO_ID"
+        data-consentos-category="ADVERTISING" width="560" height="315"></iframe>
+```
+Categories: `FUNCTIONAL`, `ANALYTICS`, `ADVERTISING`. Elements added later (single-page apps) are picked up automatically. Use `data-consentos-type="module"` to run a blocked script as a module.
+
+### Cookie cleanup (on by default)
+
+When a category is refused or withdrawn, the SDK deletes that category's cookies on the current domain and its parent domains. It uses the website's cookie inventory from the ConsentOS cookie scanner (`GET /public/v1/w/{key}/cookies`). Add your own patterns if needed:
+
+```ts
+await ConsentOS.init({ /* ... */ cookiePatterns: { ANALYTICS: [/^_ga/, /^_hj/] } });
+```
+Scripts cannot delete `HttpOnly` cookies. Those must be removed by the server that set them.
+
+### Google Consent Mode v2
+
+```ts
+await ConsentOS.init({ /* ... */ googleConsentMode: true });
+```
+Load the ConsentOS SDK **before** Google tags. It sends `gtag('consent', 'default', ...)` with everything optional denied, then `update` after each choice:
+
+| ConsentOS | Google signals |
+|---|---|
+| ANALYTICS | `analytics_storage` |
+| ADVERTISING | `ad_storage`, `ad_user_data`, `ad_personalization` |
+| FUNCTIONAL | `functionality_storage`, `personalization_storage` |
+
+### Cookie policy table
+
+```ts
+await ConsentOS.renderCookieTable("#cookie-policy");
+```
+
+### Other changes
+- Turning off a category that was allowed is recorded as a **withdrawal** (previously a "deny").
+- When the text of a mapped purpose is republished in ConsentOS, returning visitors are asked again.
+- New: `hasConsent(category)`, `allowCategory(category)`, `getCookies()`.

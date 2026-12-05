@@ -1520,6 +1520,10 @@ model CookieScan {
   completedAt    DateTime?       @map("completed_at") @db.Timestamptz(6)
   errorCode      String?         @map("error_code")
   cookieCount    Int             @default(0) @map("cookie_count")
+  scanMode       String          @default("HTTP") @map("scan_mode")
+  violationCount Int             @default(0) @map("violation_count")
+  reviewCount    Int             @default(0) @map("review_count")
+  consentAction  String?         @map("consent_action")
 
   website Website @relation(fields: [organizationId, websiteId], references: [organizationId, id], onDelete: Cascade)
   inventoryLastScans CookieInventory[]
@@ -1550,6 +1554,7 @@ model CookieInventory {
   firstDetectedAt    DateTime       @default(now()) @map("first_detected_at") @db.Timestamptz(6)
   lastDetectedAt     DateTime       @default(now()) @map("last_detected_at") @db.Timestamptz(6)
   archivedAt         DateTime?      @map("archived_at") @db.Timestamptz(6)
+  setBeforeConsent   Boolean        @default(false) @map("set_before_consent")
 
   website Website @relation(fields: [organizationId, websiteId], references: [organizationId, id], onDelete: Cascade)
   lastScan CookieScan? @relation(fields: [lastScanId], references: [id], onDelete: SetNull)
@@ -1568,6 +1573,8 @@ model CookieScanResult {
   domain         String
   category       CookieCategory @default(UNCLASSIFIED)
   observedAt     DateTime       @default(now()) @map("observed_at") @db.Timestamptz(6)
+  phase          String         @default("PRE_CONSENT")
+  setBeforeConsent Boolean      @default(false) @map("set_before_consent")
 
   scan CookieScan @relation(fields: [organizationId, scanId], references: [organizationId, id], onDelete: Cascade)
   cookie CookieInventory? @relation(fields: [cookieId], references: [id], onDelete: SetNull)
@@ -1612,4 +1619,41 @@ model PrivacyIdentityVerificationDecision {
   @@index([organizationId, verificationId, decidedAt(sort: Desc)], map: "privacy_identity_decisions_attempt_idx")
   @@map("privacy_identity_verification_decisions")
   @@unique([organizationId, verificationId], map: "privacy_identity_decision_attempt_unique")
+}
+
+// Scheduled cookie scans and alerts (migration 202612040002_cookie_scheduled_scans).
+// Foreign keys, CHECK constraints, RLS and the due-organizations function are SQL-managed.
+model CookieScanSchedule {
+  organizationId String    @map("organization_id") @db.Uuid
+  websiteId      String    @map("website_id") @db.Uuid
+  origin         String
+  frequency      String
+  enabled        Boolean   @default(true)
+  notifyEmails   Boolean   @default(true) @map("notify_emails")
+  nextRunAt      DateTime  @default(now()) @map("next_run_at") @db.Timestamptz(6)
+  lastRunAt      DateTime? @map("last_run_at") @db.Timestamptz(6)
+  lastScanId     String?   @map("last_scan_id") @db.Uuid
+  lastError      String?   @map("last_error")
+  createdBy      String?   @map("created_by") @db.Uuid
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  @@id([organizationId, websiteId])
+  @@map("cookie_scan_schedules")
+}
+
+model CookieScanAlert {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  websiteId      String    @map("website_id") @db.Uuid
+  scanId         String    @map("scan_id") @db.Uuid
+  severity       String
+  summary        String
+  details        Json      @default("{}")
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  acknowledgedAt DateTime? @map("acknowledged_at") @db.Timestamptz(6)
+  acknowledgedBy String?   @map("acknowledged_by") @db.Uuid
+
+  @@index([organizationId, websiteId, createdAt(sort: Desc)], map: "cookie_scan_alerts_open_idx")
+  @@map("cookie_scan_alerts")
 }

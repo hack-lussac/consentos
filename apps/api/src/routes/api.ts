@@ -25,7 +25,13 @@ import {
   type OrganizationsService,
 } from "../modules/organizations/index.js";
 import { orgContext, PermissionResolver } from "../modules/permissions/index.js";
-import { cookieRouter, cookieOperations } from "../modules/cookies/index.js";
+import { cookieRouter, cookieOperations, cookieAuditRouter, cookieGovernanceRouter } from "../modules/cookies/index.js";
+import { bannerRouter } from "../modules/banner/index.js";
+import { iabRouter, iabPublicRouter } from "../modules/iab/index.js";
+import { DpdpProtector, DpdpService, GuardianService, RetentionService, dpdpMachineRouter, dpdpPublicRouter, dpdpRouter } from "../modules/dpdp/index.js";
+import { BreachService, ContactProtector, breachRouter } from "../modules/breaches/index.js";
+import { quickSetupRouter } from "../modules/consent/quick-setup.routes.js";
+import { loaderRouter } from "../modules/consent/loader.routes.js";
 import {
   privacyRouter,
   privacyOperations,
@@ -36,7 +42,9 @@ import {
   dsrPublicOperations,
   configureDsrRuntime,
 } from "../modules/privacy/index.js";
-import { complianceRouter, complianceOperations } from "../modules/compliance/index.js";
+import { complianceRouter, complianceOperations, CompliancePostureService } from "../modules/compliance/index.js";
+import { RecordsService, recordsRouter } from "../modules/records/index.js";
+import { AnalyticsService, analyticsRouter } from "../modules/analytics/index.js";
 import { integrationsRouter, integrationsOperations } from "../modules/integrations/index.js";
 import { buildOpenApi } from "../openapi/build.js";
 import type { ApiOperation } from "../openapi/types.js";
@@ -128,8 +136,26 @@ export function buildApi(deps: ApiDeps): Api {
   router.use(orgs.router);
   router.use(auditR);
   router.use(consent.router);
+  router.use(breachRouter({
+    service: new BreachService(deps.db, audit, email,
+      new ContactProtector(config.consent.subjectRefKey, config.dsrEvidence.encryptionKeyBase64), { publicWebUrl: config.publicWebUrl }),
+    authenticate: auth.authenticate,
+    resolver: permissions,
+  }));
+  router.use(quickSetupRouter({ db: deps.db, consent: consent.service, authenticate: auth.authenticate, resolver: permissions }));
   const cookies = cookieRouter({ db: deps.db, authenticate: auth.authenticate, resolver: permissions });
   router.use(cookies);
+  router.use(cookieAuditRouter({ db: deps.db, authenticate: auth.authenticate, resolver: permissions }));
+  router.use(bannerRouter({ db: deps.db, audit, authenticate: auth.authenticate, resolver: permissions }));
+  router.use(cookieGovernanceRouter({ db: deps.db, audit, consent: consent.service, authenticate: auth.authenticate, resolver: permissions }));
+  router.use(iabRouter({ db: deps.db, audit, authenticate: auth.authenticate, resolver: permissions }));
+  // India DPDP: notices, retention and erasure, parental / guardian consent, readiness.
+  const dpdpProtect = new DpdpProtector(config.consent.subjectRefKey, config.dsrEvidence.encryptionKeyBase64);
+  const dpdp = new DpdpService(deps.db, audit, consent.service, { publicWebUrl: config.publicWebUrl });
+  const dpdpRetention = new RetentionService(deps.db, audit, email, dpdpProtect);
+  const dpdpGuardians = new GuardianService(deps.db, audit, email, dpdpProtect, dpdp, { publicWebUrl: config.publicWebUrl });
+  router.use(dpdpRouter({ dpdp, retention: dpdpRetention, guardians: dpdpGuardians, authenticate: auth.authenticate, resolver: permissions }));
+  router.use(dpdpMachineRouter({ db: deps.db, limiter, retention: dpdpRetention, guardians: dpdpGuardians }));
   const privacy = privacyRouter({ db: deps.db, authenticate: auth.authenticate, resolver: permissions });
   router.use(privacy);
 
@@ -139,6 +165,18 @@ export function buildApi(deps: ApiDeps): Api {
   router.use(dsrBase, auth.authenticate, orgContext(permissions), dsrWorkflow);
   const compliance = complianceRouter({ db: deps.db, authenticate: auth.authenticate, resolver: permissions });
   router.use(compliance);
+  // Records & Risks 2.0: data list, risk register, guided DPIA, law checklist (reads the posture and DPDP readiness checks).
+  const recordsPosture = new CompliancePostureService(deps.db);
+  router.use(recordsRouter({
+    service: new RecordsService(deps.db, audit, {
+      posture: (orgId, userId) => recordsPosture.evaluate(orgId, userId),
+      readiness: (orgId, userId) => dpdp.readiness(orgId, { userId }),
+    }),
+    authenticate: auth.authenticate,
+    resolver: permissions,
+  }));
+  // Dashboard analytics: the overall report and the overview of what needs attention today.
+  router.use(analyticsRouter({ service: new AnalyticsService(deps.db, recordsPosture), authenticate: auth.authenticate, resolver: permissions }));
   const integrations = integrationsRouter({ db: deps.db, authenticate: auth.authenticate, resolver: permissions, consent: consent.service, limiter });
   router.use(integrations);
 
@@ -150,6 +188,9 @@ export function buildApi(deps: ApiDeps): Api {
   publicRouter.use("/dsr-portal", buildSubjectPortalRouter(limiter));
   publicRouter.use("/dsr-exports", buildExportDownloadRouter(limiter));
   publicRouter.use(consent.publicRouter);
+  publicRouter.use(loaderRouter({ svc: consent.service, db: deps.db, limiter, log: (msg, err) => deps.logger.error({ err }, msg) }));
+  publicRouter.use(iabPublicRouter({ db: deps.db, svc: consent.service }));
+  publicRouter.use(dpdpPublicRouter({ db: deps.db, limiter, dpdp, guardians: dpdpGuardians, svc: consent.service }));
   if (!config.isProduction) {
     // Machine-readable API descriptions (OpenAPI 3.1). Not exposed in production.
     const doc = buildOpenApi(operations, { version: "0.2.0" });

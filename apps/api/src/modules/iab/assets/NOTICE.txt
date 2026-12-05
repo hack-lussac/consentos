@@ -1,0 +1,4 @@
+consentos-iab.js bundles IAB Tech Lab libraries @iabtechlabtcf/core, @iabtechlabtcf/cmpapi (1.5.22) and @iabgpp/cmpapi (3.2.0);
+tcf-stub.js is @iabtechlabtcf/stub, gpp-stub.js is @iabgpp/stub; vendor-list-fallback.json is a Global Vendor List snapshot
+from IAB Europe (v172) used only until the live list can be downloaded. All under the Apache License 2.0 (see IAB-LIBRARIES-LICENSE.txt).
+Built with: esbuild src/iab-entry.ts --bundle --minify --format=iife --target=es2018 (source: iab-entry.ts).

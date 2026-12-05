@@ -1,0 +1,62 @@
+ConsentOS check started 2026-12-04 11:40   folder: /home/kali/Downloads/ConsentOS
+
+== 1. Database and Redis ==
+  PASS  Postgres container ready (consentos-postgres-1) 
+  PASS  Redis answers on 6379 
+
+== 2. Build and migrate ==
+  SKIP  Build and migrate (SKIP_BUILD=1)
+
+== 3. Start ConsentOS ==
+  waiting for the API...
+  PASS  API health is ok (http://localhost:4000/health/ready)
+
+== 4. Web app and workers ==
+  PASS  Web app answers at http://localhost:5173 
+  PASS  Webhook worker running 
+  PASS  DSR deadline worker running 
+  PASS  Cookie scan worker running 
+  PASS  Privacy reminder worker running 
+
+== 5. Sign in ==
+  account priya.sharma.7ca5ea@demo-consentos.in  org 01a2401f-3f6f-734c-ae0f-b65e3c93c637  (demo-credentials-7ca5ea.txt)
+  PASS  Login as demo admin 
+  PASS  Session list (31 session(s))
+
+== 5b. Web app pages (real browser) ==
+  FAIL  Web app pages — page.goto: Timeout 30000ms exceeded. Call log:  - navigating to "http://localhost:5173/login", waiting until "networkidle" 
+  screenshots: /home/kali/Downloads/ConsentOS/logs/ui/
+
+== 6. Demo shop and cookie scanning ==
+  FAIL  Demo shop started — see logs/verify-demo.log
+        
+        ==> Checking the ConsentOS snippet
+            ok
+        
+        ==> Starting public HTTPS tunnel
+        [x] Tunnel did not start; see /home/kali/Downloads/acme-demo-site/.run/tunnel.log
+
+== 9. Privacy requests, compliance posture, audit log ==
+  PASS  Privacy requests list (17 requests)
+  PASS  Reminder worker log clean (4 lines)
+  PASS  Compliance posture (score 68, 12 checks: 6 pass, 3 warn, 2 fail)
+  PASS  Posture has 12 checks 
+  PASS  Audit log chain valid (33 entries checked)
+  PASS  Bad audit cursor refused (400) 
+
+== 11. Login protection ==
+  PASS  6 wrong passwords refused (HTTP 401 401 401 401 401 401)
+  PASS  Real owner from this machine still signs in (known-network rule)
+
+== 12. Go-live check ==
+  PASS  Go-live check (11 blocker(s), 2 warning(s), 12 passed. (blockers are expected on a local machine))
+
+== Result ==
+  19 passed, 2 failed, 0 warnings, 1 skipped
+  Failed:
+   - Web app pages
+   - Demo shop started
+
+  Still to check by hand (need a person): MFA sign-in, role escalation as a Viewer,
+  moving a privacy request between stages, Auto-evaluate on an assessment.
+  Shop: http://localhost:8080   App: http://localhost:5173   Report: /home/kali/Downloads/ConsentOS/logs/verify-20261204-114050.txt

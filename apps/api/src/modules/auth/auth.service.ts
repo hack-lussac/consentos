@@ -47,6 +47,8 @@ export interface IssuedSession {
 const VERIFY_TTL_MS = 24 * 3600_000;
 const RESET_TTL_MS = 30 * 60_000;
 const DAY_MS = 86_400_000;
+/** A network counts as "known" for lockout purposes if the user signed in successfully from it this recently. */
+const KNOWN_NETWORK_DAYS = 90;
 
 /** Generic messages: never reveal whether an account exists. */
 const INVALID_CREDENTIALS = "Invalid email or password.";
@@ -84,6 +86,8 @@ export class AuthService {
   /** Always resolves the same way whether or not the email is already registered. */
   async register(input: { email: string; password: string; displayName: string }, client: ClientInfo): Promise<void> {
     await this.enforce(rateKey("register-ip", client.ip ?? "unknown"), this.s.loginMaxPerIp);
+    // Per address too: registering an existing email mails its owner, so this caps inbox flooding.
+    await this.enforce(rateKey("register-email", input.email), 3);
     const passwordHash = await this.passwords.hash(input.password); // hash first: equal timing on both paths
     try {
       const user = await this.db.user.create({
@@ -136,8 +140,15 @@ export class AuthService {
     const now = this.now();
     const ok = await this.passwords.verify(user.passwordHash, input.password); // verify even when locked: equal timing
     if (user.lockedUntil && user.lockedUntil > now) {
-      await this.recordLogin(user.id, "locked", client);
-      throw new UnauthorizedError(INVALID_CREDENTIALS); // same response as a wrong password
+      // Lockout must not become a way to keep a real user out: anyone who knows the email can trigger it.
+      // While locked, the CORRECT password is still accepted from a network this user has successfully
+      // signed in from before (a second factor, if enabled, is still required). Everyone else stays locked.
+      const trusted = ok && (await this.isKnownNetwork(user.id, client.ip, now));
+      if (!trusted) {
+        await this.recordLogin(user.id, "locked", client);
+        throw new UnauthorizedError(INVALID_CREDENTIALS); // same response as a wrong password
+      }
+      await this.securityEvent(user.id, "login_during_lockout", "low", { network: client.ip });
     }
     if (!ok) {
       await this.registerFailure(user.id, user.email, user.displayName, user.failedLoginCount + 1);
@@ -179,6 +190,16 @@ export class AuthService {
   /** Records a failed second factor in the login history. Module-internal. */
   async recordMfaFailure(userId: string | null, client: ClientInfo): Promise<void> {
     await this.recordLogin(userId, "mfa_failed", client);
+  }
+
+  /** A previous successful sign-in (full, incl. any second factor) from the same truncated network. */
+  private async isKnownNetwork(userId: string, ip: string | null, now: Date): Promise<boolean> {
+    if (!ip) return false;
+    const seen = await this.db.loginEvent.findFirst({
+      where: { userId, result: "success", ipTruncated: ip, createdAt: { gte: new Date(now.getTime() - KNOWN_NETWORK_DAYS * DAY_MS) } },
+      select: { id: true },
+    });
+    return !!seen;
   }
 
   /** Progressive lockout: after the threshold, 15 min doubling per further failure, capped at 24 h. */

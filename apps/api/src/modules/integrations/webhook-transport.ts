@@ -43,7 +43,14 @@ export async function sendSignedWebhook(input: { url: string; secret: string; ev
   if (url.protocol !== "https:" || url.username || url.password || (url.port && url.port !== "443")) throw new Error("Webhook URL must use HTTPS on port 443 without embedded credentials.");
   const addresses = await resolvePublic(url.hostname);
   const selected = addresses[0]!;
-  const lookupPinned = ((_: string, __: unknown, cb: (error: NodeJS.ErrnoException | null, address: string, family: number) => void) => cb(null, selected.address, selected.family)) as unknown as LookupFunction;
+  // lookupPinned honours options.all: Node 20+ asks for a list (autoSelectFamily); answering with one
+  // address left it undefined ("Invalid IP address: undefined"). Always the pre-checked public address.
+  const lookupPinned = ((_host: string, options: unknown, cb: (...args: unknown[]) => void) => {
+    const callback = typeof options === "function" ? (options as typeof cb) : cb;
+    const all = typeof options === "object" && options !== null && (options as { all?: boolean }).all;
+    if (all) callback(null, [{ address: selected.address, family: selected.family }]);
+    else callback(null, selected.address, selected.family);
+  }) as unknown as LookupFunction;
   const timestamp = Math.floor(Date.now() / 1000).toString();
   const body = JSON.stringify({ id: input.eventId, type: input.eventType, created_at: new Date().toISOString(), data: input.payload });
   const signature = createHmac("sha256", input.secret).update(`${timestamp}.${body}`).digest("hex");
@@ -60,6 +67,7 @@ export async function sendSignedWebhook(input: { url: string; secret: string; ev
       let tooLarge = false;
 
       res.setEncoding("utf8");
+      res.on("error", reject);
 
       res.on("data", (chunk: string) => {
         if (tooLarge) return;

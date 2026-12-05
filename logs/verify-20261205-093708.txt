@@ -1,0 +1,189 @@
+ConsentOS check started 2026-12-05 09:37   folder: /home/kali/Downloads/ConsentOS
+
+== 1. Database and Redis ==
+  PASS  Postgres container ready (consentos-postgres-1) 
+  PASS  Redis answers on 6379 (consentos-redis-1)
+
+== 2. Build and migrate ==
+  SKIP  Build and migrate (SKIP_BUILD=1)
+
+== 3. Start ConsentOS ==
+  SKIP  Restart (NO_RESTART=1)
+  PASS  API health is ok (http://localhost:4000/health/ready)
+
+== 4. Web app and workers ==
+  PASS  Web app answers at http://localhost:5173 
+  PASS  Webhook worker running 
+  PASS  DSR deadline worker running 
+  PASS  Cookie scan worker running 
+  PASS  Privacy reminder worker running 
+  PASS  Breach deadline worker running 
+
+== 5. Sign in ==
+  account priya.sharma.7ca5ea@demo-consentos.in  org 01a2401f-3f6f-734c-ae0f-b65e3c93c637  (demo-credentials-7ca5ea.txt)
+  PASS  Login as demo admin 
+  PASS  Session list (113 session(s))
+
+== 5b. Web app pages (real browser) ==
+  PASS  Sign in through the web app (/)
+  PASS  Page: Dashboard (Dashboard)
+  PASS  Page: Overview (Acme Retail India (Demo 7ca5ea))
+  PASS  Page: Websites (Websites)
+  PASS  Page: Consent Center (Consent Center)
+  PASS  Page: Cookie Management (Cookie Management)
+  PASS  Page: Site audit (Site audit)
+  PASS  Page: Banner (Banner)
+  PASS  Page: Banner analytics (Banner analytics)
+  PASS  Page: Cookie policy (Cookie policy)
+  PASS  Page: Vendor directory (Vendor directory)
+  PASS  Page: Privacy Operations (Privacy rights management)
+  PASS  Page: DSR Management (DSR Management)
+  PASS  Page: Compliance (Records and risks)
+  PASS  Page: Compliance posture (Compliance posture)
+  PASS  Page: Breaches (Breaches)
+  PASS  Page: Audit log (Audit log)
+  PASS  Page: Integrations (Integrations & automation)
+  PASS  Page: Developer Portal (Developer portal)
+  PASS  Page: Members (Members)
+  PASS  Page: Roles (Roles)
+  PASS  Page: Customer onboarding (Customer onboarding)
+  PASS  Page: Security settings (Security)
+  PASS  Page: All organizations (Your organizations)
+  PASS  Phone layout renders (sign-in form fits a 390 px screen)
+  screenshots: /home/kali/Downloads/ConsentOS/logs/ui/
+
+== 6. Demo shop and cookie scanning ==
+  PASS  Demo shop started (https://complex-creek-trainers-heard.trycloudflare.com)
+  PASS  Website registered (Acme demo site)
+
+== 6a. One-line snippet ==
+  PASS  Snippet served by ConsentOS (95130 bytes, /public/v1/c/<key>.js)
+  PASS  Snippet loadable from other websites (Cross-Origin-Resource-Policy: cross-origin)
+  PASS  Snippet is valid JavaScript 
+  PASS  Shop uses only the one-line snippet (plus Google's and Meta's tags as pasted)
+  PASS  One-step setup reuses the website (Automatic scans were already on; nothing changed.)
+  PASS  Browser scanner available (2354 known cookie patterns)
+  PASS  Cookie scan (browser) 
+  PASS  Auto-classify (classified 0, unclassified 0)
+  PASS  Scan found session_id (NECESSARY)
+  PASS  Scan found _ga (ANALYTICS)
+  PASS  Scan found _ga_DEMO123 (ANALYTICS)
+  PASS  Scan found _fbp (ADVERTISING)
+  PASS  Categories correct (_ga=ANALYTICS,_fbp=ADVERTISING)
+  PASS  No cookies set before consent 
+  PASS  Public cookie list (169 cookies)
+  PASS  Scan schedule readable (DAILY, on)
+  PASS  Cookie alerts readable (0 open)
+  PASS  Cookie scan worker log clean 
+
+== 7. Banner in a real browser ==
+  PASS  Banner shows on first visit (Accept all button visible)
+  PASS  No trackers before consent (cookies: session_id)
+  PASS  Map blocked before consent (placeholder shown)
+  PASS  Accept all loads trackers (_ga, _ga_DEMO123, _fbp)
+  PASS  Google Consent Mode updated (update: analytics_storage=granted, ad_storage=granted, functionality_storage=granted)
+  PASS  Map loads after consent (iframe src set)
+  PASS  Choice remembered on the next page (no banner, tags ran)
+  PASS  Withdraw removes trackers (tracker cookies removed)
+  PASS  Cookie policy table (171 rows)
+  PASS  No JavaScript errors on the shop 
+
+== 8. Consent records and webhooks ==
+  PASS  Install detected (snippet ping) (INSTALLED http://localhost:8080 late: 0 seen 0 min ago)
+  PASS  Consent choices recorded in ConsentOS (grant+withdraw events 404 -> 410)
+  PASS  Consent record chain valid 
+  waiting up to 2 min for webhooks (a new tunnel address can take a minute to resolve)...
+  PASS  Test webhook received by the shop 
+  PASS  Consent webhooks received and signature valid (6 event(s))
+  PASS  Delivery log shows DELIVERED (demo webhook: 10 delivered, 0 failed)
+
+== 8a. Site audit (crawl + Reject / GPC / Accept tests) ==
+  PASS  Site audit started 
+  auditing up to 5 pages, four times each (2-5 minutes)...
+  PASS  Site audit finished (3 pages, 0 violations, 7 to review)
+  PASS  Nothing tracks before any choice (1 tag file(s) downloaded but blocked from running; Site audit shows the one-line fix)
+  PASS  Nothing tracks after Reject all (1 tag file(s) downloaded but blocked from running; Site audit shows the one-line fix)
+  PASS  No advertising with the GPC signal (1 tag file(s) downloaded but blocked from running; Site audit shows the one-line fix)
+  PASS  Trackers found after Accept all (Google Analytics,Meta Pixel)
+  PASS  Audit findings readable (0 violation(s))
+  PASS  Audit CSV export (13 lines)
+
+== 8c. Banner: regions, languages, design ==
+  PASS  Banner settings readable (live version 32)
+  PASS  Opt-out refused for India (DPDP) 
+  PASS  Draft saved 
+  PASS  Snippet includes region rules and languages 
+  PASS  Draft is not live before publishing 
+  PASS  Published settings reach the snippet (version 33)
+  PASS  Banner restored 
+
+== 8d. Banner analytics and A/B tests ==
+  PASS  Banner counters accepted (anonymous, no-cors)
+  PASS  Analytics counts views and choices (+3 views, +1 accept; unknown event ignored)
+  PASS  Page paths keep no ids (/verify/123456 stored as /verify/:id)
+  PASS  A/B test reaches the snippet (v1796481650)
+  PASS  A/B results per version (no winner called on 2 views each)
+  PASS  Banner restored after A/B check 
+
+== 8e. Cookie database, policy versions, reviews ==
+  PASS  Cookie database loaded (2354 known cookies and patterns)
+  PASS  Vendor directory (13 companies match google)
+  PASS  Companies on your sites recognised (Google, Hotjar, Facebook, Google Analytics, DoubleClick/Google Marketing)
+  PASS  Snippet sent compressed (25158 bytes)
+  PASS  Cookie policy readable (live version 6, changes to publish: True)
+  PASS  Policy version published (version 7, visitors not asked again)
+  PASS  Policy version CSV (170 lines)
+  PASS  Change waits for review (202) 
+  PASS  Can't approve your own change (403) 
+  PASS  Rejected change not applied 
+
+== 8b. Breach management ==
+  PASS  Breach summary (0 open, 0 missed deadlines)
+  PASS  Report a breach (BR-2026-0013)
+  PASS  Deadlines set from awareness time (Board: 24 h first notice, 72 h report)
+  PASS  Can't skip the assessment (409) 
+  PASS  Assessment (reportable, low severity)
+  PASS  Add affected people (2 added, duplicate skipped)
+  PASS  People list hides full emails 
+  PASS  Import from privacy requests (0 found)
+  PASS  Notices drafted from the breach facts (3 drafts)
+  PASS  Four-eyes approval (author blocked, approved by rahul.verma.7ca5ea@demo-consentos.in)
+  PASS  Board notice needs a filing reference (400) 
+  PASS  Email notice to affected people (2 sent)
+  PASS  Deadlines marked met 
+  PASS  Evidence upload (SHA-256 recorded)
+  PASS  Evidence download matches 
+  PASS  Breach report CSV (25 lines)
+  PASS  Can't close without a root cause (409) 
+  PASS  Close breach (BR-2026-0013 closed)
+  PASS  Breach timeline (22 entries)
+  PASS  Breach email in the dev email log (logs/api.log)
+  PASS  Breach worker log clean 
+
+== 9. Privacy requests, compliance posture, audit log ==
+  PASS  Privacy requests list (17 requests)
+  PASS  Reminder worker log clean (4 lines)
+  PASS  Compliance posture (score 71, 13 checks: 7 pass, 3 warn, 2 fail)
+  PASS  Posture has all checks (13)
+  PASS  Posture includes breach reporting 
+  PASS  Audit log chain valid (426 entries checked)
+  PASS  Bad audit cursor refused (400) 
+
+== 10. Leak test (cookie set before consent) ==
+  PASS  Leaked _ga flagged as VIOLATION 
+  putting the shop back to normal...
+  PASS  Shop back to normal, violation cleared 
+
+== 11. Login protection ==
+  PASS  6 wrong passwords refused (HTTP 401 401 401 401 401 401)
+  PASS  Real owner from this machine still signs in (known-network rule)
+
+== 12. Go-live check ==
+  PASS  Go-live check (11 blocker(s), 2 warning(s), 12 passed. (blockers are expected on a local machine))
+
+== Result ==
+  136 passed, 0 failed, 0 warnings, 2 skipped
+
+  Still to check by hand (need a person): MFA sign-in, role escalation as a Viewer,
+  moving a privacy request between stages, Auto-evaluate on an assessment.
+  Shop: http://localhost:8080   App: http://localhost:5173   Report: /home/kali/Downloads/ConsentOS/logs/verify-20261205-093708.txt

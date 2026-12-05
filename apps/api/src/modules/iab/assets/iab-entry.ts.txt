@@ -1,0 +1,280 @@
+/**
+ * ConsentOS IAB module: TCF v2.2 (EU/UK) and GPP (US) for websites that switch them on.
+ * Loaded by the one-line snippet after it has installed the official IAB stubs, so ad tags can queue calls early.
+ * Built with IAB Tech Lab's open-source libraries (Apache License 2.0): @iabtechlabtcf/core, @iabtechlabtcf/cmpapi, @iabgpp/cmpapi.
+ */
+import { GVL, TCModel, TCString } from "@iabtechlabtcf/core";
+import { CmpApi as TcfApi } from "@iabtechlabtcf/cmpapi";
+import { CmpApi as GppApi, CmpStatus, SignalStatus } from "@iabgpp/cmpapi";
+
+type Cat = "FUNCTIONAL" | "ANALYTICS" | "ADVERTISING";
+type Cats = Record<Cat, boolean>;
+interface ConsentOSLike {
+  acceptAll(): Promise<void>; rejectAll(): Promise<void>; updatePreferences(c: Cats): Promise<void>;
+  getConsent(): { categories: Cats } | null; hasConsent(c: Cat): boolean;
+  on(e: "consentChanged", cb: (s: { categories: Cats } | null) => void): () => void;
+  getRegion(): { region: string; mode: string; language: string };
+  openPreferences(): void;
+}
+interface IabConfig {
+  apiBase: string; websiteKey: string; cmpId: number; cmpVersion: number; tcf: boolean; gpp: boolean;
+  tcfApplies: boolean; gppStateSections: boolean; siteName: string; privacyUrl?: string;
+  design: { background: string; text: string; accent: string; accentText: string; border: string; radius: number };
+}
+type Win = Window & { ConsentOS?: ConsentOSLike; __consentosIab?: IabConfig; __consentosIabLoaded?: boolean; ConsentOSIab?: unknown };
+const w = window as Win;
+const COOKIE = "euconsent-v2";
+const STORE_DAYS = 390; // TCF: re-ask at least every 13 months
+
+// --------------------------------------------------------------------------- storage
+function readStored(): string | null {
+  const m = document.cookie.match(/(?:^|;\s*)euconsent-v2=([^;]+)/);
+  if (m) return decodeURIComponent(m[1]!);
+  try { return localStorage.getItem(COOKIE); } catch { return null; }
+}
+function writeStored(tc: string) {
+  const secure = location.protocol === "https:" ? "; Secure" : "";
+  document.cookie = `${COOKIE}=${encodeURIComponent(tc)}; Max-Age=${STORE_DAYS * 86400}; Path=/; SameSite=Lax${secure}`;
+  try { localStorage.setItem(COOKIE, tc); } catch { /* cookie is enough */ }
+}
+
+/** ConsentOS categories from TCF choices: nothing without purpose 1 (storing / reading on the device). */
+function categoriesFrom(m: TCModel): Cats {
+  const p = (id: number) => m.purposeConsents.has(id);
+  const store = p(1);
+  return { ADVERTISING: store && (p(2) || p(3) || p(4) || p(7)), ANALYTICS: store && (p(8) || p(9) || p(10)), FUNCTIONAL: store && (p(5) || p(6) || p(11)) };
+}
+
+// --------------------------------------------------------------------------- GPP (US)
+function startGpp(cfg: IabConfig, C: ConsentOSLike): GppApi {
+  const gpp = new GppApi(cfg.cmpId, cfg.cmpVersion);
+  gpp.setSupportedAPIs(["2:tcfeuv2", "7:usnat", ...(cfg.gppStateSections ? ["8:usca"] : [])]);
+  const apply = () => {
+    const { region, mode } = C.getRegion();
+    const us = region === "US" || region === "US-CA";
+    const sections: number[] = [];
+    const gpc = (navigator as Navigator & { globalPrivacyControl?: boolean }).globalPrivacyControl === true;
+    if (us) {
+      const ads = C.hasConsent("ADVERTISING");
+      // 1 = opted out, 2 = did not opt out; notices: 1 = given
+      const optOut = ads ? 2 : 1;
+      const names = cfg.gppStateSections && region === "US-CA" ? ["usnat", "usca"] : ["usnat"];
+      for (const s of names) {
+        gpp.setFieldValue(s, "SaleOptOutNotice", 1);
+        gpp.setFieldValue(s, "SharingOptOutNotice", 1);
+        if (s === "usnat") gpp.setFieldValue(s, "TargetedAdvertisingOptOutNotice", 1);
+        gpp.setFieldValue(s, "SaleOptOut", optOut);
+        gpp.setFieldValue(s, "SharingOptOut", optOut);
+        if (s === "usnat") gpp.setFieldValue(s, "TargetedAdvertisingOptOut", optOut);
+        gpp.setFieldValue(s, "MspaCoveredTransaction", 2);
+        gpp.setFieldValue(s, "MspaOptOutOptionMode", 0);
+        gpp.setFieldValue(s, "MspaServiceProviderMode", 0);
+        gpp.setFieldValue(s, "Gpc", gpc);
+      }
+      sections.push(...(names.includes("usca") ? [7, 8] : [7]));
+      gpp.fireSectionChange("usnat");
+    }
+    if (cfg.tcfApplies) sections.push(2);
+    gpp.setApplicableSections(sections.length ? sections : [-1]);
+    void mode;
+  };
+  apply();
+  gpp.setCmpStatus(CmpStatus.LOADED);
+  gpp.setSignalStatus(SignalStatus.READY);
+  C.on("consentChanged", () => apply());
+  return gpp;
+}
+
+// --------------------------------------------------------------------------- TCF (EU / UK)
+async function startTcf(cfg: IabConfig, C: ConsentOSLike, gpp: GppApi | null) {
+  const tcf = new TcfApi(cfg.cmpId, cfg.cmpVersion, true);
+  if (!cfg.tcfApplies) { tcf.update(null); return null; }
+  const res = await fetch(`${cfg.apiBase}/w/${encodeURIComponent(cfg.websiteKey)}/tcf.json`, { credentials: "omit" });
+  if (!res.ok) throw new Error(`TCF settings could not be loaded (${res.status}).`);
+  const data = await res.json() as { gvl: object; publisherCountryCode: string; siteName?: string };
+  if (data.siteName) cfg.siteName = data.siteName;
+  const gvl = new GVL(data.gvl as never);
+  await gvl.readyPromise;
+  const fresh = () => {
+    const m = new TCModel(gvl);
+    m.cmpId = cfg.cmpId; m.cmpVersion = cfg.cmpVersion; m.isServiceSpecific = true; m.consentLanguage = "EN";
+    m.publisherCountryCode = data.publisherCountryCode || "AA";
+    m.vendorsDisclosed.set(Object.keys(gvl.vendors).map(Number));
+    return m;
+  };
+  const publish = (m: TCModel) => {
+    const tc = TCString.encode(m);
+    writeStored(tc);
+    tcf.update(tc, false);
+    if (gpp) { try { gpp.setSectionString("tcfeuv2", tc); gpp.fireSectionChange("tcfeuv2"); } catch { /* GPP keeps its other sections */ } }
+    return tc;
+  };
+  let model = fresh();
+  const stored = readStored();
+  let valid = false;
+  if (stored) {
+    try {
+      const old = TCString.decode(stored);
+      // Re-ask when the vendor list's policy changed or new vendors were added since the choice.
+      const known = new Set<number>(); old.vendorsDisclosed.forEach((on, id) => { if (on) known.add(id); });
+      valid = old.policyVersion === gvl.tcfPolicyVersion && Object.keys(gvl.vendors).every((id) => known.has(Number(id)));
+      if (valid) { model = old; model.gvl = gvl; tcf.update(stored, false); if (gpp) gpp.setSectionString("tcfeuv2", stored); }
+    } catch { valid = false; }
+  }
+  const ui = new TcfBanner(cfg, gvl, () => model, async (action, m) => {
+    if (action === "accept") { model = fresh(); model.setAll(); }
+    else if (action === "reject") { model = fresh(); model.unsetAll(); }
+    else if (m) { model = m; }
+    publish(model);
+    if (action === "accept") await C.acceptAll();
+    else if (action === "reject") await C.rejectAll();
+    else await C.updatePreferences(categoriesFrom(model));
+  });
+  if (!valid) { tcf.update("", true); ui.showFirstLayer(); }
+  // The site's "Cookie settings" link opens the TCF preferences.
+  C.openPreferences = () => ui.showSecondLayer();
+  return { tcf, ui };
+}
+
+// --------------------------------------------------------------------------- banner (TCF policy Appendix B)
+type Action = "accept" | "reject" | "save";
+class TcfBanner {
+  private root: HTMLElement | null = null;
+  constructor(private cfg: IabConfig, private gvl: GVL, private model: () => TCModel, private done: (a: Action, m?: TCModel) => Promise<void>) {}
+
+  private el<K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, css?: string): HTMLElementTagNameMap[K] {
+    const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (css) e.style.cssText = css; return e;
+  }
+  private btn(label: string, primary: boolean, fn: () => void) {
+    const d = this.cfg.design;
+    const b = this.el("button", label, primary
+      ? `padding:9px 14px;border-radius:${Math.min(d.radius, 12)}px;border:1px solid ${d.accent};background:${d.accent};color:${d.accentText};cursor:pointer;font:inherit;font-weight:600`
+      : `padding:9px 14px;border-radius:${Math.min(d.radius, 12)}px;border:1px solid ${d.border};background:transparent;color:${d.text};cursor:pointer;font:inherit`);
+    b.type = "button"; b.addEventListener("click", fn); return b;
+  }
+  private frame(): HTMLElement {
+    this.close();
+    const d = this.cfg.design;
+    const root = this.el("section", undefined, `position:fixed;z-index:2147483001;left:50%;bottom:16px;transform:translateX(-50%);width:min(760px,calc(100vw - 24px));max-height:85vh;overflow:auto;box-sizing:border-box;background:${d.background};color:${d.text};border:1px solid ${d.border};border-radius:${d.radius}px;padding:22px;box-shadow:0 18px 60px #0006;font:14px/1.5 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif`);
+    root.setAttribute("role", "dialog"); root.setAttribute("aria-label", "Privacy choices"); root.dataset.consentosTcf = "";
+    document.body.append(root); this.root = root; return root;
+  }
+  close() { this.root?.remove(); this.root = null; }
+
+  showFirstLayer() {
+    const g = this.gvl, root = this.frame();
+    const vendorCount = Object.keys(g.vendors).length;
+    root.append(this.el("h2", `${this.cfg.siteName} and our ${vendorCount} partners value your privacy`, "font-size:18px;font-weight:700;margin:0 0 8px;color:inherit"));
+    root.append(this.el("p", `We and our partners store and/or access information on a device, such as cookies, and process personal data such as unique identifiers and standard information sent by a device, for personalised advertising and content, advertising and content measurement, audience research and services development. With your permission we and our partners may use precise geolocation data and identification through device scanning. Some partners process your data on the basis of legitimate interest, which you can object to in the settings. Your choices apply to this website only, and you can change them or withdraw consent at any time with the "Cookie settings" link.`, "margin:0 0 10px;opacity:.9"));
+    const list = this.el("ul", undefined, "margin:0 0 14px;padding-left:18px;opacity:.9");
+    for (const p of Object.values(g.purposes)) list.append(this.el("li", p.name));
+    for (const f of Object.values(g.specialFeatures)) list.append(this.el("li", `${f.name} (only with your permission)`));
+    root.append(list);
+    const actions = this.el("div", undefined, "display:flex;flex-wrap:wrap;gap:8px");
+    actions.append(this.btn("Accept all", true, () => void this.finish("accept")), this.btn("Reject all", true, () => void this.finish("reject")),
+      this.btn("Manage options", false, () => this.showSecondLayer()), this.btn(`Partners (${vendorCount})`, false, () => this.showSecondLayer(true)));
+    root.append(actions);
+    if (this.cfg.privacyUrl) { const a = this.el("a", "Privacy policy", `display:inline-block;margin-top:10px;color:${this.cfg.design.text}`) as HTMLAnchorElement; a.href = this.cfg.privacyUrl; root.append(a); }
+  }
+
+  showSecondLayer(vendorsFirst = false) {
+    const g = this.gvl, d = this.cfg.design, cur = this.model();
+    const m = new TCModel(g); m.cmpId = cur.cmpId; m.cmpVersion = cur.cmpVersion; m.isServiceSpecific = true; m.consentLanguage = "EN";
+    m.publisherCountryCode = cur.publisherCountryCode; m.vendorsDisclosed.set(Object.keys(g.vendors).map(Number));
+    const hasChoice = !!readStored();
+    // Defaults: consent off until given; legitimate interest on (not objected) as TCF allows.
+    for (const id of Object.keys(g.purposes).map(Number)) {
+      if (hasChoice ? cur.purposeConsents.has(id) : false) m.purposeConsents.set(id);
+      if (hasChoice ? cur.purposeLegitimateInterests.has(id) : id !== 1) m.purposeLegitimateInterests.set(id);
+    }
+    for (const id of Object.keys(g.specialFeatures).map(Number)) if (hasChoice && cur.specialFeatureOptins.has(id)) m.specialFeatureOptins.set(id);
+    for (const v of Object.values(g.vendors)) {
+      if (hasChoice ? cur.vendorConsents.has(v.id) : false) m.vendorConsents.set(v.id);
+      if ((hasChoice ? cur.vendorLegitimateInterests.has(v.id) : true) && v.legIntPurposes.length) m.vendorLegitimateInterests.set(v.id);
+    }
+    const root = this.frame();
+    root.append(this.el("h2", "Privacy choices", "font-size:18px;font-weight:700;margin:0 0 6px;color:inherit"));
+    root.append(this.el("p", "Turn each purpose on or off. Where partners rely on legitimate interest you can object by switching it off.", "margin:0 0 12px;opacity:.85"));
+    const toggle = (label: string, checked: boolean, on: (v: boolean) => void) => {
+      const l = this.el("label", undefined, "display:inline-flex;gap:6px;align-items:center;margin-right:14px;font-size:13px");
+      const i = this.el("input") as HTMLInputElement; i.type = "checkbox"; i.checked = checked; i.style.accentColor = d.accent;
+      i.addEventListener("change", () => on(i.checked)); l.append(i, document.createTextNode(label)); return l;
+    };
+    const section = (title: string) => { const h = this.el("h3", title, `font-size:15px;margin:16px 0 6px;padding-top:10px;border-top:1px solid ${d.border}`); root.append(h); };
+    const purposesBox = this.el("div");
+    const vendorsBox = this.el("div");
+    section("Purposes"); root.append(purposesBox);
+    for (const p of Object.values(g.purposes)) {
+      const row = this.el("div", undefined, "padding:6px 0");
+      row.append(this.el("strong", `${p.id}. ${p.name}`));
+      const details = this.el("details", undefined, "opacity:.85;font-size:13px");
+      details.append(this.el("summary", "Details", "cursor:pointer"), this.el("p", p.description, "margin:4px 0"));
+      for (const ill of ((p as unknown as { illustrations?: string[] }).illustrations ?? [])) details.append(this.el("p", `Example: ${ill}`, "margin:4px 0"));
+      const controls = this.el("div");
+      controls.append(toggle("Consent", m.purposeConsents.has(p.id), (v) => (v ? m.purposeConsents.set(p.id) : m.purposeConsents.unset(p.id))));
+      if (p.id !== 1 && Object.values(g.vendors).some((v) => v.legIntPurposes.includes(p.id)))
+        controls.append(toggle("Legitimate interest", m.purposeLegitimateInterests.has(p.id), (v) => (v ? m.purposeLegitimateInterests.set(p.id) : m.purposeLegitimateInterests.unset(p.id))));
+      row.append(controls, details); purposesBox.append(row);
+    }
+    section("Special features (only with your permission)");
+    for (const f of Object.values(g.specialFeatures)) {
+      const row = this.el("div", undefined, "padding:6px 0"); row.append(this.el("strong", f.name), this.el("p", f.description, "margin:2px 0;opacity:.85;font-size:13px"));
+      row.append(toggle("Allow", m.specialFeatureOptins.has(f.id), (v) => (v ? m.specialFeatureOptins.set(f.id) : m.specialFeatureOptins.unset(f.id)))); root.append(row);
+    }
+    section("Special purposes and features (always on, needed to deliver and secure ads)");
+    const always = this.el("ul", undefined, "margin:0;padding-left:18px;opacity:.85;font-size:13px");
+    for (const p of [...Object.values(g.specialPurposes), ...Object.values(g.features)]) always.append(this.el("li", p.name));
+    root.append(always);
+    section(`Partners (${Object.keys(g.vendors).length})`); root.append(vendorsBox);
+    for (const v of Object.values(g.vendors).sort((a, b) => a.name.localeCompare(b.name))) {
+      const row = this.el("details", undefined, `padding:6px 0;border-bottom:1px solid ${d.border}`);
+      const sum = this.el("summary", undefined, "cursor:pointer"); sum.append(this.el("strong", v.name)); row.append(sum);
+      const info = this.el("div", undefined, "font-size:13px;opacity:.9;padding:4px 0 4px 14px");
+      const names = (ids: number[], src: Record<string, { name: string }>) => ids.map((i) => src[i]?.name).filter(Boolean).join("; ") || "–";
+      info.append(this.el("p", `Consent: ${names(v.purposes, g.purposes as never)}`, "margin:2px 0"));
+      info.append(this.el("p", `Legitimate interest: ${names(v.legIntPurposes, g.purposes as never)}`, "margin:2px 0"));
+      const days = (v as unknown as { dataRetention?: { stdRetention?: number } }).dataRetention?.stdRetention;
+      if (days) info.append(this.el("p", `Keeps data for ${days} days`, "margin:2px 0"));
+      const max = (v as unknown as { cookieMaxAgeSeconds?: number }).cookieMaxAgeSeconds;
+      if (max) info.append(this.el("p", `Cookies last up to ${Math.round(max / 86400)} days`, "margin:2px 0"));
+      const url = ((v as unknown as { urls?: { privacy?: string }[] }).urls ?? [])[0]?.privacy;
+      if (url && /^https?:\/\//.test(url)) { const a = this.el("a", "Privacy policy", `color:${d.text}`) as HTMLAnchorElement; a.href = url; a.target = "_blank"; a.rel = "noopener noreferrer"; info.append(a); }
+      const controls = this.el("div", undefined, "margin-top:4px");
+      if (v.purposes.length) controls.append(toggle("Consent", m.vendorConsents.has(v.id), (on) => (on ? m.vendorConsents.set(v.id) : m.vendorConsents.unset(v.id))));
+      if (v.legIntPurposes.length) controls.append(toggle("Legitimate interest", m.vendorLegitimateInterests.has(v.id), (on) => (on ? m.vendorLegitimateInterests.set(v.id) : m.vendorLegitimateInterests.unset(v.id))));
+      info.append(controls); row.append(info); vendorsBox.append(row);
+    }
+    const actions = this.el("div", undefined, `display:flex;flex-wrap:wrap;gap:8px;position:sticky;bottom:-22px;background:${d.background};padding:12px 0;margin-top:12px`);
+    actions.append(this.btn("Save choices", true, () => void this.finish("save", m)), this.btn("Accept all", false, () => void this.finish("accept")), this.btn("Reject all", false, () => void this.finish("reject")));
+    root.append(actions);
+    if (vendorsFirst) vendorsBox.scrollIntoView();
+  }
+
+  private async finish(a: Action, m?: TCModel) {
+    this.close();
+    try { await this.done(a, m); } catch (e) { console.warn("ConsentOS:", e); }
+  }
+}
+
+// --------------------------------------------------------------------------- start
+async function start() {
+  if (w.__consentosIabLoaded) return;
+  w.__consentosIabLoaded = true;
+  const cfg = w.__consentosIab;
+  if (!cfg) return;
+  for (let i = 0; i < 100 && !w.ConsentOS?.getRegion; i++) await new Promise((r) => setTimeout(r, 50));
+  const C = w.ConsentOS;
+  if (!C) return;
+  const gpp = cfg.gpp ? startGpp(cfg, C) : null;
+  if (cfg.tcf) {
+    try { w.ConsentOSIab = await startTcf(cfg, C, gpp); }
+    catch (e) {
+      console.warn("ConsentOS: TCF could not start, showing the standard choices instead.", e);
+      // ConsentOS may still be loading its settings: retry until its banner is on the page (up to 10 s).
+      if (cfg.tcfApplies && !C.getConsent()) {
+        for (let i = 0; i < 20 && !document.querySelector("[data-consentos-banner]"); i++) { C.openPreferences(); await new Promise((r) => setTimeout(r, 500)); }
+      }
+    }
+  }
+}
+void start();

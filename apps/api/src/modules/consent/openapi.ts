@@ -191,6 +191,14 @@ export const publicConsentOperations: ApiOperation[] = [
     responses: { 200: "Purposes and current texts", 404: "Unknown or disabled key", 429: "Rate limited" },
   },
   {
+    method: "get",
+    path: "/w/{publicKey}/cookies",
+    tag: PUB,
+    summary: "Website cookie list (from the cookie scanner) for cookie policies and SDK cleanup",
+    auth: "none",
+    responses: { 200: "Cookies grouped by category", 404: "Unknown or disabled key", 429: "Rate limited" },
+  },
+  {
     method: "post",
     path: "/w/{publicKey}/consents",
     tag: PUB,

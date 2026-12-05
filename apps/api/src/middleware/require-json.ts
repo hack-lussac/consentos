@@ -9,6 +9,8 @@ const BODY_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
  * enforces a single file, size limit and field count after authentication and permission checks.
  */
 const MULTIPART_ROUTES = [
+  /^\/api\/v1\/organizations\/[0-9a-f-]{36}\/records\/files$/i,
+  /^\/api\/v1\/organizations\/[0-9a-f-]{36}\/breaches\/[0-9a-f-]{36}\/evidence$/i,
   /^\/api\/v1\/organizations\/[0-9a-f-]{36}\/privacy-workflow\/dsrs\/[0-9a-f-]{36}\/evidence$/i,
 ];
 export const isMultipartAllowed = (method: string, path: string) =>

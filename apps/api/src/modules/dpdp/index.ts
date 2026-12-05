@@ -1,0 +1,7 @@
+// Public API of the India DPDP module (DPDP Act 2023, DPDP Rules 2025).
+export { DpdpService, type Actor } from "./dpdp.service.js";
+export { RetentionService } from "./retention.service.js";
+export { GuardianService } from "./guardian.service.js";
+export { DpdpProtector } from "./dpdp.crypto.js";
+export { dpdpRouter, dpdpMachineRouter, dpdpPublicRouter } from "./dpdp.routes.js";
+export * from "./dpdp.rules.js";

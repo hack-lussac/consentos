@@ -5,43 +5,84 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ConsentOS theme. Pages use the colour names (bg-surface, border-rule, text-muted, bg-notary ...), so
+   changing these values restyles every page at once. */
 :root {
-  --paper: 247 248 250;
+  --paper: 243 245 248;
   --surface: 255 255 255;
-  --ink: 23 32 51;
-  --muted: 88 99 120;
-  --rule: 217 222 231;
-  --notary: 15 110 90;
-  --caution: 180 84 26;
-  --danger: 180 35 24;
+  --ink: 17 27 45;
+  --muted: 88 100 121;
+  --rule: 221 226 234;
+  --notary: 11 104 92;
+  --caution: 168 88 16;
+  --danger: 180 35 30;
+  --navy: 15 30 54;
+  --seal: 196 152 74;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --paper: 14 20 32;
-    --surface: 21 29 44;
-    --ink: 230 234 242;
-    --muted: 150 160 180;
-    --rule: 44 55 75;
-    --notary: 60 184 154;
-    --caution: 230 150 90;
-    --danger: 240 110 100;
+    --paper: 10 16 27;
+    --surface: 17 25 40;
+    --ink: 228 233 241;
+    --muted: 148 160 182;
+    --rule: 39 51 72;
+    --notary: 62 186 160;
+    --caution: 232 160 96;
+    --danger: 240 112 102;
+    --navy: 7 13 24;
+    --seal: 214 176 102;
     color-scheme: dark;
   }
 }
-html {
-  font-feature-settings: "tnum" 0;
-}
-.tabular {
-  font-variant-numeric: tabular-nums;
-}
-:focus-visible {
-  outline: 2px solid rgb(var(--notary));
-  outline-offset: 2px;
-}
-@media (prefers-reduced-motion: reduce) {
-  * {
-    animation: none !important;
-    transition: none !important;
+
+@layer base {
+  html { font-feature-settings: "tnum" 0; -webkit-text-size-adjust: 100%; }
+  body { @apply bg-paper text-ink antialiased; }
+  ::selection { background: rgb(var(--notary) / 0.18); }
+  h1, h2, h3 { letter-spacing: -0.01em; }
+
+  /* One page-title style everywhere, whatever size a page asked for. */
+  #main header h1 { font-size: 1.75rem; line-height: 2.25rem; font-weight: 700; letter-spacing: -0.02em; }
+  @media (max-width: 640px) { #main header h1 { font-size: 1.5rem; line-height: 2rem; } }
+  /* Upper-case kicker labels above page titles are replaced by the sidebar's grouping. */
+  #main header > p.uppercase:first-child, #main header p.uppercase:first-child:has(+ h1) { display: none; }
+  #main header p.uppercase:first-child + h1 { margin-top: 0; }
+
+  /* Tables: quiet headers, row hover, aligned cells. */
+  thead th { font-size: 0.75rem; line-height: 1rem; font-weight: 600; color: rgb(var(--muted)); white-space: nowrap; }
+  tbody tr { transition: background-color 120ms ease; }
+  tbody tr:hover { background-color: rgb(var(--paper) / 0.8); }
+  td { vertical-align: middle; }
+
+  /* Form controls. */
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]), select, textarea {
+    border-radius: 0.5rem;
+    transition: border-color 120ms ease, box-shadow 120ms ease;
   }
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus, select:focus, textarea:focus {
+    outline: none;
+    border-color: rgb(var(--notary));
+    box-shadow: 0 0 0 3px rgb(var(--notary) / 0.16);
+  }
+  input[type="checkbox"], input[type="radio"] { accent-color: rgb(var(--notary)); width: 1rem; height: 1rem; }
+  ::placeholder { color: rgb(var(--muted) / 0.75); }
+
+  button, a { transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease, opacity 120ms ease; }
+  button:disabled { cursor: not-allowed; }
+  .underline { text-underline-offset: 3px; text-decoration-thickness: 1px; }
+
+  pre { border-radius: 0.625rem; font-size: 0.78rem; line-height: 1.6; }
+  :not(pre) > code { background: rgb(var(--rule) / 0.55); padding: 0.1em 0.35em; border-radius: 0.3em; font-size: 0.88em; }
+
+  /* Panels across the app get the same quiet edge. */
+  .rounded-xl.border.bg-surface, .rounded-lg.border.bg-surface { box-shadow: 0 1px 0 rgb(var(--rule) / 0.7); }
+}
+
+.tabular { font-variant-numeric: tabular-nums; }
+:focus-visible { outline: 2px solid rgb(var(--notary)); outline-offset: 2px; }
+.nav-scroll { scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / 0.18) transparent; }
+
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; }
 }

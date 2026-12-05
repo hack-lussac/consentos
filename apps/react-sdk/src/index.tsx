@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ConsentOSClient, type ConsentOSOptions, type CookieCategory } from "@consentos/sdk";
 
 type ConsentState = ReturnType<ConsentOSClient["getConsent"]>;
@@ -24,7 +24,7 @@ export function ConsentProvider({ options, children, client: supplied }: Consent
 export function useConsent() {
   const value = useContext(ConsentContext);
   if (!value) throw new Error("useConsent must be used inside ConsentProvider.");
-  return { ...value, acceptAll: () => value.client.acceptAll(), rejectAll: () => value.client.rejectAll(), withdraw: () => value.client.withdrawConsent(), openPreferences: () => value.client.openPreferences() };
+  return { ...value, acceptAll: () => value.client.acceptAll(), rejectAll: () => value.client.rejectAll(), withdraw: () => value.client.withdrawConsent(), openPreferences: () => value.client.openPreferences(), allowCategory: (category: CookieCategory) => value.client.allowCategory(category) };
 }
 export function useConsentPreferences() {
   const { consent, client } = useConsent();
@@ -33,4 +33,16 @@ export function useConsentPreferences() {
 export function useConsentStatus(category: CookieCategory) {
   const { consent, ready } = useConsent();
   return { ready, granted: consent?.categories[category] === true, denied: consent?.categories[category] === false };
+}
+
+/** Renders the website's cookie list (from the ConsentOS cookie scanner), grouped by category, for a cookie policy page. */
+export function CookiePolicyTable({ className }: { className?: string }) {
+  const { client, ready } = useConsent();
+  const ref = useRef<HTMLDivElement>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!ready || !ref.current) return;
+    void client.renderCookieTable(ref.current).catch((reason: unknown) => setError(reason instanceof Error ? reason.message : "Cookie list unavailable"));
+  }, [client, ready]);
+  return <div className={className}>{error ? <p role="alert">{error}</p> : <div ref={ref} />}</div>;
 }

@@ -17,14 +17,33 @@ import {
 import { HomePage } from "./pages/home";
 import { ConsentCenterPage } from "./pages/consent";
 import { CookieManagementPage } from "./pages/cookies";
+import { CookieAuditPage } from "./pages/cookie-audit";
+import { BannerPage } from "./pages/banner";
+import { BannerAnalyticsPage } from "./pages/banner-analytics";
+import { CookiePolicyPage } from "./pages/cookie-policy";
+import { CookieVendorsPage } from "./pages/cookie-vendors";
+import { IabPage } from "./pages/iab";
+import { WebsitesPage } from "./pages/websites";
 import { PrivacyRequestsPage } from "./pages/privacy";
 import { DsrPage } from "./pages/dsr";
 import { AuditPage, MembersPage, OrgOverviewPage, RolesPage } from "./pages/org";
 import { SecurityPage } from "./pages/security";
 import { AdminDashboardPage } from "./pages/admin-dashboard";
+import { DashboardPage } from "./pages/dashboard";
+import { OverviewPage } from "./pages/overview";
 import { IntegrationsPage } from "./pages/integrations";
 import { DeveloperPortalPage } from "./pages/developer";
 import { CompliancePage } from "./pages/compliance";
+import { RecordsPage } from "./pages/records";
+import { CompliancePosturePage } from "./pages/compliance-posture";
+import { BreachesPage } from "./pages/breaches";
+import { BreachDetailPage } from "./pages/breach-detail";
+import { DpdpReadinessPage } from "./pages/dpdp-readiness";
+import { StartHerePage } from "./pages/start";
+import { DpdpNoticePage } from "./pages/dpdp-notice";
+import { DpdpRetentionPage } from "./pages/dpdp-retention";
+import { DpdpGuardiansPage } from "./pages/dpdp-guardians";
+import { GuardianPage } from "./pages/guardian";
 import { OnboardingPage } from "./pages/onboarding";
 import { SubjectPortalPage } from "./pages/portal";
 
@@ -49,6 +68,7 @@ const router = createBrowserRouter([
   { path: "/reset-password", element: <ResetPasswordPage /> },
   // Public data-subject portal: no staff session; authenticated by invite link + one-time code.
   { path: "/portal", element: <SubjectPortalPage /> },
+  { path: "/guardian", element: <GuardianPage /> },
   {
     path: "/accept-invitation",
     element: (
@@ -67,15 +87,33 @@ const router = createBrowserRouter([
       { path: "/ui-preview", element: <Suspense fallback={<p className="text-muted">Loading…</p>}><ConsentOSPreview /></Suspense> },
       { path: "/", element: <HomePage /> },
       { path: "/settings/security", element: <SecurityPage /> },
-      { path: "/o/:orgId/dashboard", element: <AdminDashboardPage /> },
-      { path: "/o/:orgId", element: <OrgOverviewPage /> },
+      { path: "/o/:orgId/dashboard", element: <DashboardPage /> },
+      { path: "/o/:orgId/dashboard/classic", element: <AdminDashboardPage /> },
+      { path: "/o/:orgId", element: <OverviewPage /> },
+      { path: "/o/:orgId/overview/classic", element: <OrgOverviewPage /> },
       { path: "/o/:orgId/consent", element: <ConsentCenterPage /> },
+      { path: "/o/:orgId/websites", element: <WebsitesPage /> },
       { path: "/o/:orgId/cookies", element: <CookieManagementPage /> },
+      { path: "/o/:orgId/cookie-audit", element: <CookieAuditPage /> },
+      { path: "/o/:orgId/banner", element: <BannerPage /> },
+      { path: "/o/:orgId/banner-analytics", element: <BannerAnalyticsPage /> },
+      { path: "/o/:orgId/cookie-policy", element: <CookiePolicyPage /> },
+      { path: "/o/:orgId/cookie-vendors", element: <CookieVendorsPage /> },
+      { path: "/o/:orgId/iab", element: <IabPage /> },
       { path: "/o/:orgId/privacy", element: <PrivacyRequestsPage /> },
       { path: "/o/:orgId/dsr", element: <DsrPage /> },
       { path: "/o/:orgId/integrations", element: <IntegrationsPage /> },
       { path: "/o/:orgId/developer", element: <DeveloperPortalPage /> },
-      { path: "/o/:orgId/compliance", element: <CompliancePage /> },
+      { path: "/o/:orgId/compliance", element: <RecordsPage /> },
+      { path: "/o/:orgId/compliance/classic", element: <CompliancePage /> },
+      { path: "/o/:orgId/compliance/posture", element: <CompliancePosturePage /> },
+      { path: "/o/:orgId/breaches", element: <BreachesPage /> },
+      { path: "/o/:orgId/breaches/:breachId", element: <BreachDetailPage /> },
+      { path: "/o/:orgId/start", element: <StartHerePage /> },
+      { path: "/o/:orgId/dpdp", element: <DpdpReadinessPage /> },
+      { path: "/o/:orgId/dpdp/notice", element: <DpdpNoticePage /> },
+      { path: "/o/:orgId/dpdp/retention", element: <DpdpRetentionPage /> },
+      { path: "/o/:orgId/dpdp/guardians", element: <DpdpGuardiansPage /> },
       { path: "/onboarding", element: <OnboardingPage /> },
       { path: "/o/:orgId/onboarding", element: <OnboardingPage /> },
       { path: "/o/:orgId/members", element: <MembersPage /> },
