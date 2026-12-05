@@ -25,3 +25,9 @@ apps/web/test-results/
 deploy-secrets.txt
 .backup-*
 demo-credentials-*.txt
+
+# never commit SSH keys
+Hacker*
+id_*
+*.pem
+*.key
