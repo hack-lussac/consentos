@@ -2,6 +2,7 @@
 //  1. As Render's default database user, creates the three ConsentOS roles (or resets their passwords to the
 //     values Render generated), and lets consentos_owner create tables.
 //  2. Runs the ConsentOS migrations as consentos_owner.
+//  3. Adds the reference data (permissions, plans) the app needs.
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import path from "node:path";
@@ -58,6 +59,18 @@ export function runMigrations(env = fullEnv()) {
   log("migrations done");
 }
 
+// Reference data the app cannot run without: permissions and plans (creating an organization needs the "free" plan).
+// The seed only adds what is missing, so it is safe on every start.
+export function runSeed(env = fullEnv()) {
+  log("adding reference data (permissions, plans)");
+  const r = spawnSync("node", ["--import", "tsx", "prisma/seed.ts"], {
+    cwd: API, stdio: "inherit",
+    env: { ...env, DATABASE_URL: env.DATABASE_MIGRATION_URL },
+  });
+  if (r.status !== 0) throw new Error(`reference data failed (exit ${r.status ?? r.signal})`);
+  log("reference data ready");
+}
+
 export async function prepareDatabase(env = fullEnv(), { attempts = 10 } = {}) {
   for (let i = 1; ; i++) {
     try { await bootstrapRoles(env); break; }
@@ -69,6 +82,7 @@ export async function prepareDatabase(env = fullEnv(), { attempts = 10 } = {}) {
     }
   }
   runMigrations(env);
+  runSeed(env);
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

@@ -90,7 +90,7 @@ function CreateOrganization() {
           <TextField label="Company or brand name" required minLength={2} maxLength={120} value={form.name}
             onChange={(e) => setForm((f) => ({ ...f, name: e.target.value, slug: slugTouched ? f.slug : slugFrom(e.target.value) }))} />
           <TextField label="Short name for links" hint="Lowercase letters, numbers and dashes, e.g. acme-retail." required minLength={3} maxLength={48}
-            pattern="[a-z0-9][a-z0-9-]*[a-z0-9]" value={form.slug}
+            pattern="[a-z0-9][a-z0-9\\-]*[a-z0-9]" value={form.slug}
             onChange={(e) => { setSlugTouched(true); setForm((f) => ({ ...f, slug: slugFrom(e.target.value) })); }} />
           <SelectField label="Where the data is kept" value={form.dataRegion} onChange={(e) => setForm((f) => ({ ...f, dataRegion: e.target.value as "in" | "eu" | "us" }))}>
             <option value="in">India</option>
