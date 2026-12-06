@@ -52,7 +52,7 @@ services:
       - key: EMAIL_TRANSPORT
         value: resend
       - key: MFA_ISSUER
-        value: ConsentOS
+        value: ANTIMORA
       - key: WORKER_MODE
         value: rotate
       - key: WORKER_INTERVAL_MINUTES

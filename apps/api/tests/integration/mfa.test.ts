@@ -104,7 +104,7 @@ describe("enrolment", () => {
       .expect(200);
     expect(setup.body.otpauthUri).toMatch(
       new RegExp(
-        `^otpauth://totp/ConsentOS:${encodeURIComponent(address)}\\?secret=${setup.body.secret}&issuer=ConsentOS`,
+        `^otpauth://totp/ANTIMORA:${encodeURIComponent(address)}\\?secret=${setup.body.secret}&issuer=ANTIMORA`,
       ),
     );
     expect(setup.headers["cache-control"]).toBe("no-store");

@@ -106,7 +106,7 @@ export function buildApi(deps: ApiDeps): Api {
   });
   const permissions = new PermissionResolver(deps.db);
 
-  // DSR uses ConsentOS's database, RBAC, tenant context and email transport (no second client).
+  // DSR uses ANTIMORA's database, RBAC, tenant context and email transport (no second client).
   configureDsrRuntime({ config, db: deps.db, email, logger: deps.logger });
   const audit = new AuditService(deps.db, deps.now);
   const orgs = createOrganizationsModule({

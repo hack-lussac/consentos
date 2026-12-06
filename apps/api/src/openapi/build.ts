@@ -86,10 +86,10 @@ export function buildOpenApi(operations: readonly ApiOperation[], info: { versio
   return {
     openapi: "3.1.0",
     info: {
-      title: "ConsentOS API",
+      title: "ANTIMORA API",
       version: info.version,
       description:
-        "ConsentOS supports privacy and compliance activities and evidence; it does not certify compliance. Errors use RFC 9457 problem documents.",
+        "ANTIMORA supports privacy and compliance activities and evidence; it does not certify compliance. Errors use RFC 9457 problem documents.",
     },
     servers: [{ url: "/api/v1" }],
     tags: [...new Set(operations.map((o) => o.tag))].map((name) => ({ name })),
@@ -98,7 +98,7 @@ export function buildOpenApi(operations: readonly ApiOperation[], info: { versio
       schemas: { Problem: problem },
       securitySchemes: {
         bearerAuth: { type: "http", scheme: "bearer", bearerFormat: "JWT (EdDSA), 15 minutes" },
-        apiKeyBearer: { type: "http", scheme: "bearer", bearerFormat: "ConsentOS API key (cos_live_...)", description: "Use the API key as a Bearer token. Required scopes are enforced per endpoint." },
+        apiKeyBearer: { type: "http", scheme: "bearer", bearerFormat: "ANTIMORA API key (cos_live_...)", description: "Use the API key as a Bearer token. Required scopes are enforced per endpoint." },
         refreshCookie: {
           type: "apiKey",
           in: "cookie",

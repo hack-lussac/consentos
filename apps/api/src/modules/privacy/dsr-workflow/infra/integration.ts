@@ -28,7 +28,7 @@ export interface StaffNotifier {
   notify(params: { organizationId: string; userIds: string[]; event: string; requestId: string }): Promise<void>;
 }
 
-/** ConsentOS-owned dependencies; no second PrismaClient or RBAC system is created. */
+/** ANTIMORA-owned dependencies; no second PrismaClient or RBAC system is created. */
 export interface DsrRequestContext {
   auth?: { userId: string };
   org?: { orgId: string; permissions: ReadonlySet<string> };

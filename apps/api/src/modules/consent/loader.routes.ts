@@ -74,7 +74,7 @@ export function loaderRouter(d: { svc: ConsentService; db: Db; limiter: RateLimi
       const site = KEY.test(key) ? await d.svc.resolvePublicKey(key) : null;
       if (!site) {
         res.set("Cache-Control", "no-store").status(200)
-          .send(`console.warn("ConsentOS: this website key is unknown or the website is disabled. Copy the snippet again from ConsentOS > Websites.");\n`);
+          .send(`console.warn("ANTIMORA: this website key is unknown or the website is disabled. Copy the snippet again from ANTIMORA > Websites.");\n`);
         return;
       }
       const config = await d.svc.publicConfig(site.organizationId, site.websiteId);
@@ -86,9 +86,9 @@ export function loaderRouter(d: { svc: ConsentService; db: Db; limiter: RateLimi
       try {
         body = buildLoader({ websiteKey: key, categoryPurposeMap: map, googleConsentMode: true, cookiePatterns: knownCookiePatterns(), privacyUrl: null, banner, iab, noticePath });
       } catch (err) {
-        d.log?.("ConsentOS snippet could not be built", err);
+        d.log?.("ANTIMORA snippet could not be built", err);
         res.set("Cache-Control", "no-store").status(503)
-          .send(`console.error("ConsentOS: the snippet is not available on the server (SDK not built).");\n`);
+          .send(`console.error("ANTIMORA: the snippet is not available on the server (SDK not built).");\n`);
         return;
       }
       res.set("Cache-Control", "public, max-age=300").vary("Accept-Encoding");

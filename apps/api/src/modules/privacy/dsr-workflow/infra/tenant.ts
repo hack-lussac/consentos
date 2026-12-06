@@ -22,7 +22,7 @@ export function afterCommit(tx: TenantTx, fn: AfterCommit): void {
 }
 
 /**
- * DSR tenant transactions MUST use ConsentOS's canonical context variables:
+ * DSR tenant transactions MUST use ANTIMORA's canonical context variables:
  * app.current_org_id and app.current_user_id. Staff actions supply a user id;
  * system/subject flows explicitly use null and are not exposed through staff routes.
  */

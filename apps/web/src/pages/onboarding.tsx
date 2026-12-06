@@ -65,7 +65,7 @@ function CreateOrganization() {
   return (
     <div className="flex max-w-3xl flex-col gap-6">
       <PageHeader title="Customer onboarding">
-        Set up ConsentOS for a company in about 15 minutes: create the organization, add the website, put one line of code on it, and check
+        Set up ANTIMORA for a company in about 15 minutes: create the organization, add the website, put one line of code on it, and check
         the banner and privacy details. Every step shows whether it is really done.
       </PageHeader>
 
@@ -207,7 +207,7 @@ function Wizard({ orgId }: { orgId: string }) {
           )}
           {steps[current]!.key === "cookies" && (
             <InfoStep checks={[p("COOKIE_MONITORING"), p("COOKIE_CLASSIFIED")]} canRead={can("compliance:read")}
-              text="ConsentOS visits your website on a schedule and lists every cookie and tracker it sets. Most are sorted into groups automatically; anything it doesn't recognise waits for you to choose a group."
+              text="ANTIMORA visits your website on a schedule and lists every cookie and tracker it sets. Most are sorted into groups automatically; anything it doesn't recognise waits for you to choose a group."
               links={[{ to: `${o}/cookies`, label: "Open the cookie list" }, { to: `${o}/cookie-audit`, label: "Run a site audit" }]} />
           )}
           {steps[current]!.key === "banner" && (
@@ -284,7 +284,7 @@ function SiteStep({ orgId, sites, canAdd, onAdded }: { orgId: string; sites: Web
   });
   return (
     <div className="flex max-w-2xl flex-col gap-4 text-sm">
-      <p>Enter the address of the website that needs the consent banner. ConsentOS registers it, sets up the usual consent purposes and schedules automatic cookie scans.</p>
+      <p>Enter the address of the website that needs the consent banner. ANTIMORA registers it, sets up the usual consent purposes and schedules automatic cookie scans.</p>
       {sites.length > 0 && (
         <div className="rounded-lg border border-rule p-4">
           <p className="text-xs font-semibold text-muted">Already added</p>

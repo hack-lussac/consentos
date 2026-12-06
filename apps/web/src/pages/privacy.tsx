@@ -299,7 +299,7 @@ export function PrivacyRequestsPage() {
     <div className="space-y-7">
       <header>
         <p className="text-xs font-semibold uppercase tracking-wide text-muted">
-          ConsentOS / Privacy Operations
+          ANTIMORA / Privacy Operations
         </p>
         <h1 className="mt-2 text-2xl font-bold">Privacy rights management</h1>
         <p className="mt-2 text-sm text-muted">

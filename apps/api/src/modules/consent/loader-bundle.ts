@@ -36,7 +36,7 @@ let cache: { key: string; body: string } | null = null;
 export function sdkBundle(dir = sdkDistDir()): string {
   const stamps = SDK_FILES.map((f) => {
     try { return `${f}:${statSync(join(dir, f)).mtimeMs}`; }
-    catch { throw new Error(`ConsentOS SDK file ${f} is missing in ${dir}. Run: pnpm --filter @consentos/sdk build`); }
+    catch { throw new Error(`ANTIMORA SDK file ${f} is missing in ${dir}. Run: pnpm --filter @consentos/sdk build`); }
   }).join("|");
   if (cache?.key === stamps) return cache.body;
   const parts = SDK_FILES.map((f) => {
@@ -46,7 +46,7 @@ export function sdkBundle(dir = sdkDistDir()): string {
       .replace(/^export\s*\{[^}]*\}\s*(from\s+["'][^"']+["'])?;?[ \t]*$/gm, "")
       .replace(/^export\s+(?=(async\s+)?(function|class|const|let|var)\b)/gm, "")
       .replace(/^\/\/# sourceMappingURL=.*$/gm, "");
-    if (/^\s*(import|export)\s/m.test(src)) throw new Error(`ConsentOS SDK file ${f} has an import/export the loader cannot join.`);
+    if (/^\s*(import|export)\s/m.test(src)) throw new Error(`ANTIMORA SDK file ${f} has an import/export the loader cannot join.`);
     return `// ---- ${f}\n${src}`;
   });
   cache = { key: stamps, body: parts.join("\n") };
@@ -57,7 +57,7 @@ const BOOT = `
 // ---- start-up
 var self = document.currentScript;
 var apiBase = settings.apiBase || (self && self.src ? new URL(self.src, location.href).origin + "/public/v1" : "");
-// Preview inside the ConsentOS app: settings come from the editor and nothing is recorded.
+// Preview inside the ANTIMORA app: settings come from the editor and nothing is recorded.
 var preview = window.__consentosPreview || null;
 if (preview && preview.banner) settings.banner = preview.banner;
 if (preview && preview.region) window.ConsentOSRegion = preview.region;
@@ -82,7 +82,7 @@ if (iab) {
   }
 }
 var late = countLateTrackers(self);
-if (late) console.warn("ConsentOS: " + late + " tracking script(s) are placed before the ConsentOS snippet and could not be blocked. Put the snippet first in <head>.");
+if (late) console.warn("ANTIMORA: " + late + " tracking script(s) are placed before the ANTIMORA snippet and could not be blocked. Put the snippet first in <head>.");
 if (settings.googleConsentMode) {
   sendConsentMode(window, "default", consentModeDefaults());
   if (stored && stored.categories) sendConsentMode(window, "update", consentModeUpdate(stored.categories));
@@ -134,10 +134,10 @@ function start() {
     banner: settings.banner || undefined, storageKey: storeKey, preview: !!preview, language: (preview && preview.language) || undefined,
     autoShow: !(tcfApplies && !preview),
   }).then(function () {
-    // TCF visitors get the IAB banner; if that module can't load, fall back to the ConsentOS choices.
+    // TCF visitors get the IAB banner; if that module can't load, fall back to the ANTIMORA choices.
     if (tcfApplies && !preview) setTimeout(function () { if (!window.__consentosIabLoaded && !ConsentOS.getConsent()) ConsentOS.openPreferences(); }, 8000);
     document.querySelectorAll("[data-consentos-cookie-policy]").forEach(function (el) { ConsentOS.renderCookieTable(el).catch(function () {}); });
-  }).catch(function (e) { console.warn("ConsentOS:", e && e.message ? e.message : e); });
+  }).catch(function (e) { console.warn("ANTIMORA:", e && e.message ? e.message : e); });
   if (!preview) ping();
 }
 if (document.body) start(); else document.addEventListener("DOMContentLoaded", start);
@@ -146,7 +146,7 @@ if (document.body) start(); else document.addEventListener("DOMContentLoaded", s
 /** The full snippet script for one website. */
 export function buildLoader(settings: LoaderSettings & { apiBase?: string }): string {
   const json = JSON.stringify(settings).replace(/</g, "\\u003c");
-  return asciiOnly(`/*! ConsentOS snippet. Place this script first in <head>. */
+  return asciiOnly(`/*! ANTIMORA snippet. Place this script first in <head>. */
 ${settings.iab ? iabAssets().stubs : ""}(function () {
 "use strict";
 if (window.__consentosLoaded) return;

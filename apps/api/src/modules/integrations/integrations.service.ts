@@ -97,7 +97,7 @@ export class IntegrationsService {
     return withTenant(this.db, { organizationId: orgId, userId }, async tx => {
       const endpoint = await tx.webhookEndpoint.findFirst({ where: { id: endpointId, organizationId: orgId, isActive: true }, select: { id: true } });
       if (!endpoint) throw Object.assign(new Error("Active webhook endpoint not found."), { status: 404, code: "not_found" });
-      return tx.webhookDelivery.create({ data: { organizationId: orgId, endpointId, eventType: "consentos.test", payload: { message: "ConsentOS webhook test", sentAt: new Date().toISOString() } }, select: { id: true, status: true, createdAt: true } });
+      return tx.webhookDelivery.create({ data: { organizationId: orgId, endpointId, eventType: "consentos.test", payload: { message: "ANTIMORA webhook test", sentAt: new Date().toISOString() } }, select: { id: true, status: true, createdAt: true } });
     });
   }
 

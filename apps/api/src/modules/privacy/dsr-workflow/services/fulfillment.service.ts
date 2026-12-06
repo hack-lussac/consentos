@@ -163,7 +163,7 @@ export function markWholeRequestException(actor: Actor, requestId: string, input
 
 /**
  * Human confirmation that deletion was executed in the listed systems.
- * Requires an APPROVED ERASURE_EXECUTION approval. ConsentOS does not delete
+ * Requires an APPROVED ERASURE_EXECUTION approval. ANTIMORA does not delete
  * data in external systems itself; this records the attestation.
  */
 export function confirmDeletion(actor: Actor, requestId: string, input: { systems: string[]; evidenceIds: string[]; note: string }) {

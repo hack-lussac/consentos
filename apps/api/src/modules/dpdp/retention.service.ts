@@ -22,9 +22,9 @@ const ruleOut = (r: RuleRow) => ({ id: r.id, key: r.key, name: r.name, descripti
 /**
  * Retention and erasure (section 8(7), Rule 8):
  *  - rules: how long data is kept for each purpose, from the last activity, the end of the purpose or collection;
- *  - your systems report each person's activity (API); ConsentOS works out the erasure date, tells the person at
+ *  - your systems report each person's activity (API); ANTIMORA works out the erasure date, tells the person at
  *    least 48 hours before (email when you gave one, otherwise a webhook so you can tell them in your app),
- *    and asks your systems to erase on the day (webhook + list); you confirm, and ConsentOS keeps the proof
+ *    and asks your systems to erase on the day (webhook + list); you confirm, and ANTIMORA keeps the proof
  *    (a keyed hash, dates and your reference) after removing the identifier and email address.
  */
 export class RetentionService extends DpdpBase {
@@ -141,7 +141,7 @@ export class RetentionService extends DpdpBase {
         const unknown = input.purposes.filter((k) => !rules.some((r) => r.key === k));
         if (unknown.length) throw new BadRequestError(`Unknown or inactive retention rule: ${unknown.join(", ")}.`);
       }
-      if (!rules.length) throw new BadRequestError("No active retention rules. Add one in ConsentOS (DPDP → Retention and erasure).");
+      if (!rules.length) throw new BadRequestError("No active retention rules. Add one in ANTIMORA (DPDP → Retention and erasure).");
       const out: { rule: string; dueAt: string | null; status: string }[] = [];
       for (const r of rules) {
         const [existing] = await tx.$queryRaw<SubjectRow[]>`

@@ -105,7 +105,7 @@ export function RecordsDataTab({ orgId, manage, onDpia }: { orgId: string; manag
       )}
 
       {manage && !!sugg.data?.length && (
-        <Panel title="ConsentOS found these" description="Uses of personal data ConsentOS already sees on your websites and in your requests. Add them with one click.">
+        <Panel title="ANTIMORA found these" description="Uses of personal data ANTIMORA already sees on your websites and in your requests. Add them with one click.">
           <ul className="flex flex-col divide-y divide-rule">
             {sugg.data.map((s) => (
               <li key={s.ref} className="flex flex-wrap items-center justify-between gap-3 py-2 text-sm">
@@ -172,7 +172,7 @@ export function RecordsDataTab({ orgId, manage, onDpia }: { orgId: string; manag
       )}
 
       {list.isError && <Notice tone="error">{errorText(list.error)}</Notice>}
-      {list.data && !list.data.length ? <Empty title="Your data list is empty">Start from a template or add the uses ConsentOS found above.</Empty> : list.data && (
+      {list.data && !list.data.length ? <Empty title="Your data list is empty">Start from a template or add the uses ANTIMORA found above.</Empty> : list.data && (
         <Table caption="Data list" head={["Use of data", "Personal data", "Legal basis", "Owner", "Status", "Deep review", ""]}>
           {list.data.map((a) => (
             <tr key={a.id}>

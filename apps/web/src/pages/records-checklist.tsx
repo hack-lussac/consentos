@@ -52,7 +52,7 @@ export function RecordsChecklistTab({ orgId, manage }: { orgId: string; manage: 
     onSuccess: async (r) => {
       setCreating(null); setId(r.id);
       await api.post(`${base}/checklists/${r.id}/auto-evaluate`).catch(() => undefined);
-      await refresh(); setFlash({ tone: "success", text: "Checklist created and filled in from what ConsentOS already knows. Check the rest by hand." });
+      await refresh(); setFlash({ tone: "success", text: "Checklist created and filled in from what ANTIMORA already knows. Check the rest by hand." });
     },
     onError: fail,
   });
@@ -113,7 +113,7 @@ export function RecordsChecklistTab({ orgId, manage }: { orgId: string; manage: 
           <div className="flex gap-2"><Button disabled={create.isPending} onClick={() => create.mutate()}>Create</Button><Button variant="quiet" onClick={() => setCreating(null)}>Cancel</Button></div>
         </Panel>
       )}
-      {list.data && !list.data.length && !creating && <Empty title="No checklist yet">Create one: ConsentOS fills in much of it from your data.</Empty>}
+      {list.data && !list.data.length && !creating && <Empty title="No checklist yet">Create one: ANTIMORA fills in much of it from your data.</Empty>}
 
       {c && (
         <>

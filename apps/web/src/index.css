@@ -5,7 +5,7 @@
 @tailwind components;
 @tailwind utilities;
 
-/* ConsentOS theme. Pages use the colour names (bg-surface, border-rule, text-muted, bg-notary ...), so
+/* ANTIMORA theme. Pages use the colour names (bg-surface, border-rule, text-muted, bg-notary ...), so
    changing these values restyles every page at once. */
 :root {
   --paper: 243 245 248;

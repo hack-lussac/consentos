@@ -60,7 +60,7 @@ const envSchema = z
     MFA_ENCRYPTION_KEY: z
       .string()
       .refine((v) => Buffer.from(v, "base64").length === 32, "must decode to exactly 32 bytes"),
-    MFA_ISSUER: z.string().min(1).max(40).default("ConsentOS"),
+    MFA_ISSUER: z.string().min(1).max(40).default("ANTIMORA"),
     /** Server secret (base64, 32 bytes) from which per-organization keys for pseudonymous subject IDs are derived. */
     SUBJECT_REF_KEY: z
       .string()

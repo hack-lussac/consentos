@@ -171,7 +171,7 @@ export function RecordsDpiaTab({ orgId, manage }: { orgId: string; manage: boole
           )}
           {detail.data!.history.length > 0 && (
             <details className="text-sm"><summary className="cursor-pointer font-semibold">History</summary>
-              <ul className="mt-2 flex flex-col gap-1">{detail.data!.history.map((h, i) => <li key={i} className="text-muted">{new Date(h.at).toLocaleString()} · {h.by ?? "ConsentOS"} · {h.action.toLowerCase().replace(/_/g, " ")}</li>)}</ul>
+              <ul className="mt-2 flex flex-col gap-1">{detail.data!.history.map((h, i) => <li key={i} className="text-muted">{new Date(h.at).toLocaleString()} · {h.by ?? "ANTIMORA"} · {h.action.toLowerCase().replace(/_/g, " ")}</li>)}</ul>
             </details>
           )}
         </Panel>

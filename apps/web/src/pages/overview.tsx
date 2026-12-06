@@ -98,7 +98,7 @@ export function OverviewPage() {
           <section className="flex flex-col gap-3">
             <h2 className="text-base font-semibold">To do</h2>
             {v.todos.length === 0 ? (
-              <Notice tone="success">Nothing needs you right now. ConsentOS keeps checking and will list anything that comes up here.</Notice>
+              <Notice tone="success">Nothing needs you right now. ANTIMORA keeps checking and will list anything that comes up here.</Notice>
             ) : (
               <ul className="divide-y divide-rule overflow-hidden rounded-xl border border-rule bg-surface">
                 {v.todos.map((t, i) => (

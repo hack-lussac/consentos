@@ -89,7 +89,7 @@ export function AppLayout() {
     <div className="flex h-full flex-col">
       <div className="flex items-center justify-between px-5 pb-4 pt-5">
         <NavLink to="/" className="text-[1.05rem] font-bold tracking-tight text-white">
-          Consent<span className="text-seal">OS</span>
+          ANTI<span className="text-seal">MORA</span>
         </NavLink>
         <button type="button" className="rounded-md p-1.5 text-white/70 hover:bg-white/10 hover:text-white md:hidden" aria-label="Close menu" onClick={() => setOpen(false)}>
           <Icon name="close" />
@@ -97,7 +97,7 @@ export function AppLayout() {
       </div>
 
       <div className="mx-3 mb-4 flex items-center gap-3 rounded-xl border border-white/10 bg-white/[0.04] p-3">
-        <Seal name={tenant?.name ?? current?.name ?? "ConsentOS"} />
+        <Seal name={tenant?.name ?? current?.name ?? "ANTIMORA"} />
         {tenant ? (
           <div className="min-w-0 flex-1">
             <span className="block text-[0.7rem] font-medium text-white/50">Organization</span>
@@ -181,7 +181,7 @@ export function AppLayout() {
           <Icon name="menu" />
         </button>
         <span className="text-sm font-bold text-white">
-          Consent<span className="text-seal">OS</span>
+          ANTI<span className="text-seal">MORA</span>
         </span>
         <span className="w-8" />
       </div>

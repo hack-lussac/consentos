@@ -75,7 +75,7 @@ export function DpdpGuardiansPage() {
           <Table caption="Guardian consent requests" head={["Reference", "For", "Status", "Purposes", "Started", ""]}>
             {list.data.map((r) => (
               <tr key={r.id} className={openId === r.id ? "bg-paper" : undefined}>
-                <td className="font-semibold">{r.reference}<span className="block text-xs font-normal text-muted">{r.kind === "CHILD" ? "Child" : "Person with disability"} · {r.createdVia === "API" ? "API" : "ConsentOS"}</span></td>
+                <td className="font-semibold">{r.reference}<span className="block text-xs font-normal text-muted">{r.kind === "CHILD" ? "Child" : "Person with disability"} · {r.createdVia === "API" ? "API" : "ANTIMORA"}</span></td>
                 <td>{r.childLabel || "–"}<span className="block text-xs text-muted">{r.guardianEmail ?? "link given directly"}</span></td>
                 <td><Badge tone={STATUS[r.status]?.[1] ?? "neutral"}>{STATUS[r.status]?.[0] ?? r.status}</Badge></td>
                 <td>{r.granted.length ? `${r.granted.length} of ${r.purposes.length} granted` : `${r.purposes.length}`}</td>

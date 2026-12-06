@@ -58,7 +58,7 @@ export async function sendSignedWebhook(input: { url: string; secret: string; ev
   return new Promise((resolve, reject) => {
     const req = httpsRequest(url, { method: "POST", lookup: lookupPinned, servername: url.hostname, timeout: 8000, headers: {
       "content-type": "application/json", "content-length": Buffer.byteLength(body),
-      "user-agent": "ConsentOS-Webhooks/1.0", "x-consentos-event": input.eventType,
+      "user-agent": "ANTIMORA-Webhooks/1.0", "x-consentos-event": input.eventType,
       "x-consentos-delivery": input.eventId, "x-consentos-timestamp": timestamp,
       "x-consentos-signature": `v1=${signature}`, "x-request-id": requestId,
     } }, res => {

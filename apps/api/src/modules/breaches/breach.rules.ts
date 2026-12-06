@@ -22,7 +22,7 @@ export const DEADLINE_LABEL: Record<DeadlineKind, string> = {
 const HOUR = 3_600_000;
 /**
  * Hours from "aware at" to each deadline. BOARD_REPORT and GDPR_SA are the 72 hours in the rules. The
- * rules say "without delay" for the initial intimation and for people; ConsentOS sets a 24-hour target.
+ * rules say "without delay" for the initial intimation and for people; ANTIMORA sets a 24-hour target.
  * CERT_IN is the 6 hours in the CERT-In Directions.
  */
 export const DEADLINE_HOURS: Record<DeadlineKind, number> = { BOARD_INITIAL: 24, BOARD_REPORT: 72, PEOPLE: 24, CERT_IN: 6, GDPR_SA: 72 };

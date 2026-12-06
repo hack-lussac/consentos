@@ -120,7 +120,7 @@ export function CompliancePosturePage() {
     <div className="space-y-7">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted">ConsentOS / Compliance</p>
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted">ANTIMORA / Compliance</p>
           <h1 className="mt-2 text-2xl font-bold">Compliance posture</h1>
           <p className="mt-2 max-w-2xl text-sm text-muted">
             Checked automatically from your live data: cookie scans, consent records, data subject requests, records of

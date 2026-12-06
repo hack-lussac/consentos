@@ -532,7 +532,7 @@ function Notices({ b, base, manage, refresh, ok, fail }: TabProps) {
   return (
     <div className="flex flex-col gap-6">
       <Notice tone="info">
-        ConsentOS drafts each notice from the breach facts. Someone other than the author approves it. Notices to people are emailed from here. Reports to the
+        ANTIMORA drafts each notice from the breach facts. Someone other than the author approves it. Notices to people are emailed from here. Reports to the
         Board, CERT-In or an EU authority are filed through their own portals; paste the acknowledgement number here to close that deadline.
       </Notice>
       {b.reportable === null && <Notice tone="warning">Complete the assessment first; it decides which notices are required.</Notice>}

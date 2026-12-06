@@ -71,7 +71,7 @@ export function CompliancePage() {
     } catch (e) { setMessage(msg(e)); }
   };
   return <div className="space-y-6">
-    <header><p className="text-xs font-semibold uppercase tracking-wide text-muted">ConsentOS / Phase 5</p><h1 className="mt-1 text-2xl font-bold">Privacy compliance automation</h1><p className="mt-2 text-sm text-muted">Maintain processing records, assess privacy impact, track risks and manage compliance assessments. Framework templates are configurable and do not certify legal compliance.</p></header>
+    <header><p className="text-xs font-semibold uppercase tracking-wide text-muted">ANTIMORA / Phase 5</p><h1 className="mt-1 text-2xl font-bold">Privacy compliance automation</h1><p className="mt-2 text-sm text-muted">Maintain processing records, assess privacy impact, track risks and manage compliance assessments. Framework templates are configurable and do not certify legal compliance.</p></header>
     <div className="flex flex-wrap gap-2" role="tablist" aria-label="Compliance modules">
       {(["activities","dpias","risks","assessments"] as const).map(t=><button key={t} role="tab" aria-selected={tab===t} onClick={()=>{setTab(t);setMessage("");}} className={`rounded-md border px-3 py-2 text-sm ${tab===t?"border-notary bg-notary/10 font-semibold text-notary":"border-rule bg-surface"}`}>{({activities:"RoPA",dpias:"DPIA",risks:"Risk register",assessments:"Assessments"} as Record<string,string>)[t]}</button>)}
     </div>

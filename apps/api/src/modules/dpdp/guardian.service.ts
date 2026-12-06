@@ -33,7 +33,7 @@ const DOC_TYPES = /^(application\/pdf|image\/(png|jpeg|webp))$/;
 
 /**
  * Verifiable consent of a parent (section 9(1), Rule 10) or of a lawful guardian of a person with a disability
- * (Rule 11). Your service starts a request (sign-up flow through the API, or staff in ConsentOS); the guardian
+ * (Rule 11). Your service starts a request (sign-up flow through the API, or staff in ANTIMORA); the guardian
  * opens a private link, reads what will be processed and why, proves they are an identifiable adult (or the
  * appointed guardian), and grants or refuses each purpose. Your team reviews self-declared details and guardian
  * orders; your systems get a webhook when consent is verified, refused or withdrawn.

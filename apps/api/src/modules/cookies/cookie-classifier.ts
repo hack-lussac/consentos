@@ -20,7 +20,7 @@ const rule = (name: RegExp, category: Rule["category"], provider: string, purpos
 /** Ordered: the first match wins. Name patterns are anchored. */
 const NAME_RULES: Rule[] = [
   // ---- consent managers (storing the visitor's choice is necessary)
-  rule(/^consentos_consent$/, N, "ConsentOS", "Stores the visitor's cookie and consent choices."),
+  rule(/^consentos_consent$/, N, "ANTIMORA", "Stores the visitor's cookie and consent choices."),
   rule(/^(OptanonConsent|OptanonAlertBoxClosed|eupubconsent-v2)$/, N, "OneTrust", "Stores the visitor's cookie consent choices."),
   rule(/^CookieConsent$/, N, "Cookiebot", "Stores the visitor's cookie consent choices."),
   rule(/^cookieyes-consent$/, N, "CookieYes", "Stores the visitor's cookie consent choices."),

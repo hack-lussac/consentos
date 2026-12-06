@@ -53,7 +53,7 @@ export function IabPage() {
         <fieldset disabled={!manage} className="flex flex-col gap-6">
           {s.cmpId < 2 && (
             <Notice tone="warning">
-              TCF and GPP need a CMP ID: the number IAB Europe issues when it registers ConsentOS as a consent management platform. Until then they stay off.
+              TCF and GPP need a CMP ID: the number IAB Europe issues when it registers ANTIMORA as a consent management platform. Until then they stay off.
               To try them on a test website, you can enter any number from 2 upwards, but never on a live website: ad partners would read your strings as
               coming from the consent platform that owns that number.
             </Notice>
@@ -85,7 +85,7 @@ export function IabPage() {
                     onChange={(e) => set({ tcfRegions: e.target.checked ? [...s.tcfRegions, k] : s.tcfRegions.filter((x) => x !== k) })} />{l}</label>
                 ))}
               </div>
-              <p className="mt-1 text-xs text-muted">Everyone else keeps the ConsentOS banner and your region rules.</p>
+              <p className="mt-1 text-xs text-muted">Everyone else keeps the ANTIMORA banner and your region rules.</p>
             </fieldset>
           </section>
 

@@ -6,7 +6,7 @@ const code = "import { ConsentOSServerClient } from '@consentos/sdk';\n\nconst c
 export function DeveloperPortalPage() {
   return (
     <div className="space-y-8">
-      <PageHeader title="Developer portal">Connect your websites and business systems to ConsentOS using scoped API keys, the browser SDK and signed webhooks.</PageHeader>
+      <PageHeader title="Developer portal">Connect your websites and business systems to ANTIMORA using scoped API keys, the browser SDK and signed webhooks.</PageHeader>
       <Section title="Quick start">
         <ol className="list-decimal space-y-2 pl-5 text-sm text-muted">
           <li>Create a scoped API key in your organization’s Integrations & automation page.</li>
@@ -42,7 +42,7 @@ export function DeveloperPortalPage() {
         </ul>
       </Section>
       <Section title="Webhook security">
-        <p className="text-sm text-muted">ConsentOS signs the timestamp and exact raw JSON body using HMAC-SHA256. Validate <code>X-ConsentOS-Timestamp</code> and <code>X-ConsentOS-Signature</code>, compare signatures in constant time and reject stale timestamps. See <code>WEBHOOK_DOCUMENTATION.md</code> for receiver code.</p>
+        <p className="text-sm text-muted">ANTIMORA signs the timestamp and exact raw JSON body using HMAC-SHA256. Validate <code>X-ConsentOS-Timestamp</code> and <code>X-ConsentOS-Signature</code>, compare signatures in constant time and reject stale timestamps. See <code>WEBHOOK_DOCUMENTATION.md</code> for receiver code.</p>
       </Section>
       <p className="text-sm text-muted">Manage API keys, endpoints and delivery logs in <Link className="font-semibold text-notary underline" to="/">your organization dashboard</Link>. Full endpoint details are in <code>API_DOCUMENTATION.md</code>.</p>
     </div>

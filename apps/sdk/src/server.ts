@@ -12,7 +12,7 @@ export class ConsentOSServerClient {
   private readonly baseUrl: string;
   constructor(private readonly options: ConsentOSServerOptions) {
     const url = new URL(options.baseUrl);
-    if (url.protocol !== "https:" && url.hostname !== "localhost" && url.hostname !== "127.0.0.1") throw new Error("ConsentOS API URL must use HTTPS.");
+    if (url.protocol !== "https:" && url.hostname !== "localhost" && url.hostname !== "127.0.0.1") throw new Error("ANTIMORA API URL must use HTTPS.");
     this.baseUrl = url.toString().replace(/\/$/, "");
   }
   async request<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -20,7 +20,7 @@ export class ConsentOSServerClient {
     try {
       const response = await fetch(new URL(path.replace(/^\//, ""), `${this.baseUrl}/`), { ...init, signal: controller.signal, headers: { authorization: `Bearer ${this.options.apiKey}`, accept: "application/json", ...(init.body ? { "content-type": "application/json" } : {}), ...init.headers } });
       const data = await response.json().catch(() => null) as { error?: { message?: string; code?: string } } | null;
-      if (!response.ok) throw new ConsentOSApiError(data?.error?.message ?? `ConsentOS request failed (${response.status}).`, response.status, data?.error?.code);
+      if (!response.ok) throw new ConsentOSApiError(data?.error?.message ?? `ANTIMORA request failed (${response.status}).`, response.status, data?.error?.code);
       return data as T;
     } finally { clearTimeout(timer); }
   }

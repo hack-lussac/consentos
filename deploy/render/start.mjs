@@ -142,9 +142,9 @@ const gateway = http.createServer((req, res) => {
     const got = req.headers["x-origin-secret"];
     const fp = (v) => createHash("sha256").update(String(v)).digest("hex").slice(0, 8);
     log("gateway", `refused ${req.method} ${url.split("?")[0]}: secret ${got === undefined ? "MISSING" : `received (length ${String(got).length}, fingerprint ${fp(got)})`}; expected length ${SECRET ? SECRET.length : 0}, fingerprint ${SECRET ? fp(SECRET) : "-"}; via vercel: ${req.headers["x-vercel-id"] ? "yes" : "no"}`);
-    return send(403, { title: "Forbidden", detail: "Use the ConsentOS app address, not this server's address." });
+    return send(403, { title: "Forbidden", detail: "Use the ANTIMORA app address, not this server's address." });
   }
-  if (!apiReady && !health) return send(503, { title: "Starting", detail: "ConsentOS is starting up. Try again in a moment." });
+  if (!apiReady && !health) return send(503, { title: "Starting", detail: "ANTIMORA is starting up. Try again in a moment." });
 
   const headers = {};
   for (const [k, v] of Object.entries(req.headers)) if (!HOP.has(k) && k !== "x-origin-secret") headers[k] = v;

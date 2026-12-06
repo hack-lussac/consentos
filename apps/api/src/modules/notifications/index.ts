@@ -69,10 +69,10 @@ function escapeHtml(value: string): string {
 
 function renderEmail(message: EmailMessage): { subject: string; html: string; text: string } {
   const name = "name" in message.data ? message.data.name : "there";
-  let subject = "ConsentOS notification";
-  let content = "You have a new notification from ConsentOS.";
-  let heading = "ConsentOS";
-  let footer = "This is an automated message from ConsentOS.";
+  let subject = "ANTIMORA notification";
+  let content = "You have a new notification from ANTIMORA.";
+  let heading = "ANTIMORA";
+  let footer = "This is an automated message from ANTIMORA.";
   if (message.template === "dsr_subject_notice") {
     const KIND: Record<string, string> = { STATUS_UPDATE: "Update on your request", SUBJECT_MESSAGE: "Message about your request", INFO_REQUEST: "More information needed for your request", COMPLETION_NOTICE: "Your request has been completed", REJECTION_NOTICE: "Decision on your request", EXTENSION_NOTICE: "Your request deadline has been extended" };
     subject = `${message.data.orgName}: ${KIND[message.data.kind] ?? "Update on your privacy request"}`;
@@ -84,7 +84,7 @@ function renderEmail(message: EmailMessage): { subject: string; html: string; te
     subject = `${message.data.code} is your ${message.data.orgName} request portal code`;
     content = `Hello ${name}, your one-time code is ${message.data.code}. It expires in 10 minutes. Never share this code. If you did not try to sign in, ignore this email.`;
   } else if (message.template === "dsr_staff_alert") {
-    subject = `ConsentOS DSR: ${message.data.event}`;
+    subject = `ANTIMORA DSR: ${message.data.event}`;
     content = `Hello ${name}, ${message.data.event} (${message.data.orgName}, request ${message.data.requestId}).${message.data.link ? ` Open: ${message.data.link}` : ""}`;
   } else if (message.template === "cookie_scan_alert") {
     const d = message.data;
@@ -92,7 +92,7 @@ function renderEmail(message: EmailMessage): { subject: string; html: string; te
     content = `Hello ${name},\n\nThe scheduled cookie scan of ${d.websiteName} found: ${d.summary}.` +
       (d.newViolations ? `\n\nSet before the visitor gave consent: ${d.newViolations}. These must only be set after consent.` : "") +
       (d.added ? `\n\nNew cookies: ${d.added}.` : "") +
-      `\n\nReview them in ConsentOS Cookie Management: ${d.link}`;
+      `\n\nReview them in ANTIMORA Cookie Management: ${d.link}`;
   } else if (message.template === "privacy_request_attention") {
     const d = message.data;
     const type = d.requestType.toLowerCase().replace(/_/g, " ");
@@ -110,7 +110,7 @@ function renderEmail(message: EmailMessage): { subject: string; html: string; te
   } else if (message.template === "breach_deadline") {
     const d = message.data;
     subject = `${d.overdue ? "Overdue" : "Due soon"}: ${d.deadline} for breach ${d.reference} – ${d.orgName}`;
-    content = `Hello ${name},\n\n${d.deadline} for breach ${d.reference} (${d.title}) ${d.overdue ? "was due" : "is due"} on ${d.dueAt.slice(0, 16).replace("T", " ")} UTC. Send it, or record an approved extension, in ConsentOS.${d.link ? `\n\nOpen: ${d.link}` : ""}`;
+    content = `Hello ${name},\n\n${d.deadline} for breach ${d.reference} (${d.title}) ${d.overdue ? "was due" : "is due"} on ${d.dueAt.slice(0, 16).replace("T", " ")} UTC. Send it, or record an approved extension, in ANTIMORA.${d.link ? `\n\nOpen: ${d.link}` : ""}`;
   } else if (message.template === "dpdp_notice") {
     const d = message.data;
     subject = d.subject;
@@ -125,19 +125,19 @@ function renderEmail(message: EmailMessage): { subject: string; html: string; te
     content = `${d.name ? `Dear ${d.name},\n\n` : ""}${d.body}`;
   } else if (message.template === "privacy_deadline_reminder") {
     subject = `Privacy request deadline reminder – ${message.data.requestType}`;
-    content = `Hello ${name}, privacy request ${message.data.requestId} for ${message.data.subjectName} is due at ${message.data.dueAt}. Please review it in ConsentOS.`;
+    content = `Hello ${name}, privacy request ${message.data.requestId} for ${message.data.subjectName} is due at ${message.data.dueAt}. Please review it in ANTIMORA.`;
   } else if (message.template === "organization_invitation") {
     subject = `Invitation to ${message.data.orgName}`;
     content = `Hello ${name}, ${message.data.inviterName} invited you to ${message.data.orgName} as ${message.data.roleName}. Open: ${message.data.link}`;
   } else if (message.template === "verify_email") {
-    subject = "Verify your ConsentOS email"; content = `Hello ${name}, verify your email: ${message.data.link}`;
+    subject = "Verify your ANTIMORA email"; content = `Hello ${name}, verify your email: ${message.data.link}`;
   } else if (message.template === "password_reset") {
-    subject = "Reset your ConsentOS password"; content = `Hello ${name}, reset your password: ${message.data.link}`;
+    subject = "Reset your ANTIMORA password"; content = `Hello ${name}, reset your password: ${message.data.link}`;
   } else if (message.template === "account_exists") {
-    subject = "You already have a ConsentOS account";
-    content = `Hello ${name}, someone (probably you) tried to create a new ConsentOS account with this email address, but you already have one, so nothing was changed.\n\n${message.data.loginLink ? `Sign in with your existing password: ${message.data.loginLink}\n\n` : ""}Forgot your password? Choose a new one here: ${message.data.resetLink}\n\nIf this wasn't you, you can ignore this email.`;
+    subject = "You already have an ANTIMORA account";
+    content = `Hello ${name}, someone (probably you) tried to create a new ANTIMORA account with this email address, but you already have one, so nothing was changed.\n\n${message.data.loginLink ? `Sign in with your existing password: ${message.data.loginLink}\n\n` : ""}Forgot your password? Choose a new one here: ${message.data.resetLink}\n\nIf this wasn't you, you can ignore this email.`;
   } else if (message.template === "password_changed") {
-    subject = "Your ConsentOS password was changed"; content = `Hello ${name}, your password was changed. Contact your administrator if this was not you.`;
+    subject = "Your ANTIMORA password was changed"; content = `Hello ${name}, your password was changed. Contact your administrator if this was not you.`;
   } else if (message.template === "mfa_enabled") {
     subject = "Multi-factor authentication enabled"; content = `Hello ${name}, multi-factor authentication was enabled for your account.`;
   } else if (message.template === "mfa_disabled") {
@@ -145,7 +145,7 @@ function renderEmail(message: EmailMessage): { subject: string; html: string; te
   } else if (message.template === "recovery_codes_regenerated") {
     subject = "Recovery codes regenerated"; content = `Hello ${name}, your recovery codes were regenerated.`;
   } else if (message.template === "security_alert") {
-    subject = "ConsentOS security alert"; content = `Hello ${name}, a security event occurred: ${message.data.reason}. If this was not you, secure your account immediately.`;
+    subject = "ANTIMORA security alert"; content = `Hello ${name}, a security event occurred: ${message.data.reason}. If this was not you, secure your account immediately.`;
   }
   const safe = escapeHtml(content);
   return { subject, text: content, html: `<div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;color:#172033"><h2>${escapeHtml(heading)}</h2><p style="white-space:pre-wrap">${safe}</p><p style="color:#64748b;font-size:12px">${escapeHtml(footer)}</p></div>` };
@@ -162,7 +162,7 @@ export class ResendEmailSender implements EmailSender {
     // verified sender address (no own domain needed). Same settings: RESEND_API_KEY holds the key, EMAIL_FROM the sender.
     if (this.apiKey.startsWith("xkeysib-")) {
       const m = /^\s*(.*?)\s*<([^>]+)>\s*$/.exec(this.from);
-      const sender = m ? { name: m[1] || "ConsentOS", email: m[2] } : { name: "ConsentOS", email: this.from.trim() };
+      const sender = m ? { name: m[1] || "ANTIMORA", email: m[2] } : { name: "ANTIMORA", email: this.from.trim() };
       const res = await fetch("https://api.brevo.com/v3/smtp/email", {
         method: "POST", signal: AbortSignal.timeout(10000),
         headers: { "api-key": this.apiKey, "content-type": "application/json", accept: "application/json" },

@@ -22,7 +22,7 @@ const STAFF_EVENT_LABEL: Record<string, string> = {
 };
 
 /**
- * DSR bridge onto ConsentOS's database, RBAC, tenant context and email transport.
+ * DSR bridge onto ANTIMORA's database, RBAC, tenant context and email transport.
  * All notifier methods are invoked AFTER the business transaction has committed and look up
  * recipients in their own short, tenant-scoped, read-only transaction.
  */

@@ -1,6 +1,6 @@
 /**
  * India's Digital Personal Data Protection Act, 2023 and DPDP Rules, 2025 (G.S.R. 846(E), notified 13 November 2025):
- * the dates, schedules and checks ConsentOS builds on. Pure functions only (no database), so they can be tested alone.
+ * the dates, schedules and checks ANTIMORA builds on. Pure functions only (no database), so they can be tested alone.
  * These are operational aids, not legal advice.
  */
 
@@ -299,7 +299,7 @@ export const ATTESTATIONS: Attestation[] = [
   { code: "SECURITY", area: "Security", ref: "s.8(5), Rule 6", title: "Reasonable security safeguards are in place",
     help: "Encryption, masking or tokenisation of personal data; access control; logs and monitoring of access; backups; and these measures written into contracts with processors." },
   { code: "LOGS_ONE_YEAR", area: "Security", ref: "Rule 6(1)(e), Rule 8(3)", title: "Processing logs and related personal data are kept for at least one year",
-    help: "Keep access logs and traffic data for a year from processing (for the purposes in the Seventh Schedule), then erase them unless a law needs them longer. ConsentOS keeps its own consent and audit records for longer than a year." },
+    help: "Keep access logs and traffic data for a year from processing (for the purposes in the Seventh Schedule), then erase them unless a law needs them longer. ANTIMORA keeps its own consent and audit records for longer than a year." },
   { code: "PROCESSOR_CONTRACTS", area: "Security", ref: "s.8(2), Rule 6(1)(f)", title: "Data processors work under a contract",
     help: "Every vendor that processes personal data for you has a valid contract that includes security safeguards and erasure." },
   { code: "BREACH_PLAN", area: "Breaches", ref: "s.8(6), Rule 7", title: "Staff know how to report a breach internally",

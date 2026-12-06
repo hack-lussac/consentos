@@ -42,7 +42,7 @@ export function AuthFrame({ title, children, footer }: { title: string; children
     <div className="grid min-h-screen lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
       <aside className="relative hidden flex-col justify-between overflow-hidden bg-navy p-12 text-white lg:flex">
         <p className="text-lg font-bold tracking-tight">
-          Consent<span className="text-seal">OS</span>
+          ANTI<span className="text-seal">MORA</span>
         </p>
         <div className="max-w-md">
           <span aria-hidden="true" className="mb-8 grid h-16 w-16 place-items-center rounded-full border-2 border-seal">
@@ -62,7 +62,7 @@ export function AuthFrame({ title, children, footer }: { title: string; children
       <main className="mx-auto flex w-full max-w-md flex-col justify-center gap-8 px-6 py-12">
         <div>
           <p className="text-sm font-bold tracking-tight lg:hidden">
-            Consent<span className="text-seal">OS</span>
+            ANTI<span className="text-seal">MORA</span>
           </p>
           <h1 className="mt-1 text-display">{title}</h1>
         </div>
@@ -113,7 +113,7 @@ export function LoginPage() {
       title={tenant ? `Sign in to ${tenant.name}` : "Sign in"}
       footer={
         <>
-          New to ConsentOS?{" "}
+          New to ANTIMORA?{" "}
           <Link className="font-semibold text-notary underline" to="/register">
             Create an account
           </Link>

@@ -265,7 +265,7 @@ const bearer = (req: Request) => /^Bearer ([0-9a-f-]{36}\.[A-Za-z0-9_-]{43})$/i.
 
 /**
  * Data-subject portal, mounted at /public/v1/dsr-portal. Authenticated by the portal session bearer
- * token (never a cookie, so there is no CSRF surface). The ConsentOS web app is the only client and is
+ * token (never a cookie, so there is no CSRF surface). The ANTIMORA web app is the only client and is
  * same-origin via the reverse proxy, so no CORS headers are emitted.
  */
 export function buildSubjectPortalRouter(limiter: RateLimiter): Router {

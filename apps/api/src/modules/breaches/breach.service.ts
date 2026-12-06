@@ -369,7 +369,7 @@ export class BreachService {
     });
   }
 
-  /** People who made privacy requests since a date: ConsentOS's own records with a contact address. */
+  /** People who made privacy requests since a date: ANTIMORA's own records with a contact address. */
   async importFromRequests(orgId: string, actor: Actor, id: string, since: string) {
     const from = date(since, "Since");
     if (!from) throw new BadRequestError("Choose a start date.");
@@ -451,7 +451,7 @@ export class BreachService {
   }
 
   /**
-   * Regulator notices: ConsentOS does not file with the regulator; record the reference and the time it was
+   * Regulator notices: ANTIMORA does not file with the regulator; record the reference and the time it was
    * submitted. People's notice: emails every pending person (first 200 now, the rest by the worker).
    */
   async sendNotice(orgId: string, actor: Actor, id: string, noticeId: string, input: { reference?: string; sentAt?: string }) {

@@ -52,7 +52,7 @@ async function requestCookieHeaders(url: URL): Promise<IncomingMessage> {
       timeout: TIMEOUT_MS,
       ...(url.protocol === "https:" && !isIP(host) ? { servername: host } : {}),
       headers: {
-        "User-Agent": "ConsentOS-CookieScanner/1.0 (+authorized compliance scan)",
+        "User-Agent": "ANTIMORA-CookieScanner/1.0 (+authorized compliance scan)",
         Accept: "text/html,application/xhtml+xml",
       },
     };

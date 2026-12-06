@@ -51,8 +51,8 @@ export function DpdpRetentionPage() {
   return (
     <div className="flex flex-col gap-6">
       <PageHeader title="Retention and erasure">
-        Personal data must be erased once its purpose is served (section 8(7)). Set how long each purpose keeps data; your systems tell ConsentOS when people
-        use the service; ConsentOS tells people 48 hours before erasure (Rule 8(2)) and asks your systems to erase on the day.
+        Personal data must be erased once its purpose is served (section 8(7)). Set how long each purpose keeps data; your systems tell ANTIMORA when people
+        use the service; ANTIMORA tells people 48 hours before erasure (Rule 8(2)) and asks your systems to erase on the day.
       </PageHeader>
       {data.isError && <Notice tone="error">{errorText(data.error)}</Notice>}
       {flash && <Notice tone={flash.tone}>{flash.text}</Notice>}

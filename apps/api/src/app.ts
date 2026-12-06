@@ -59,7 +59,7 @@ export function createApp({ config, logger, healthChecks, apiRouter, publicRoute
   );
   app.use("/health", healthRouter(healthChecks));
 
-  // Mounted BEFORE the global CORS policy: customer websites are not the ConsentOS web origin.
+  // Mounted BEFORE the global CORS policy: customer websites are not the ANTIMORA web origin.
   if (publicRouter) app.use("/public/v1", requireJson, publicRouter);
 
   app.use(...corsPolicy(config.corsOrigins));

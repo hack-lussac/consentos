@@ -50,7 +50,7 @@ export class DpdpBase {
 
   protected async orgName(tx: TenantTx, orgId: string): Promise<string> {
     const [o] = await tx.$queryRaw<{ name: string }[]>`SELECT name FROM organizations WHERE id = ${orgId}::uuid`;
-    return o?.name ?? "ConsentOS customer";
+    return o?.name ?? "ANTIMORA customer";
   }
 
   protected async settingsRow(tx: TenantTx, orgId: string): Promise<Settings> {
@@ -147,7 +147,7 @@ export class DpdpService extends DpdpBase {
     return w;
   }
 
-  /** A starting draft from the records of processing and the consent purposes already in ConsentOS. */
+  /** A starting draft from the records of processing and the consent purposes already in ANTIMORA. */
   private async suggestion(tx: TenantTx, orgId: string, orgName: string, siteName: string): Promise<NoticeDraft> {
     const d = emptyNotice();
     d.title = "Privacy notice";
@@ -394,7 +394,7 @@ export class DpdpService extends DpdpBase {
             : g!.waiting ? `${plural(g!.waiting, "parent's request", "parents' requests")} waiting for review for more than 3 days.`
             : g!.total ? `Parental consent in use (${plural(g!.total, "request")}).`
             : exempt ? `Fourth Schedule exemption recorded (${s.exemptions.join(", ")}).`
-            : "Children may use your services: send parental-consent requests from your sign-up flow (API) or from ConsentOS.", details: [] });
+            : "Children may use your services: send parental-consent requests from your sign-up flow (API) or from ANTIMORA.", details: [] });
         if (s.disabilityGuardians) {
           checks.push({ code: "GUARDIANS", area: "Children and guardians", ref: "s.9, Rule 11", fix: "dpdp-guardians", title: "Lawful guardians are verified against their appointment",
             status: "PASS", summary: "Guardian requests ask for the court, authority or local level committee order and are reviewed by your team.", details: [] });

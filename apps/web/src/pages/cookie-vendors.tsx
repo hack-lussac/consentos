@@ -27,7 +27,7 @@ export function CookieVendorsPage() {
   return (
     <div className="flex flex-col gap-6">
       <PageHeader title="Vendor directory">
-        Companies that set cookies, what their cookies are for and how to reach their privacy team. ConsentOS uses this list to classify cookies the
+        Companies that set cookies, what their cookies are for and how to reach their privacy team. ANTIMORA uses this list to classify cookies the
         scanner finds; companies already on your websites are listed first.
       </PageHeader>
       <div className="flex flex-wrap items-end gap-3">
@@ -89,7 +89,7 @@ export function CookieVendorsPage() {
             </div>
           )}
           <p className="text-xs text-muted">
-            Data: Open Cookie Database ({d.knownCookies.toLocaleString()} cookies, snapshot {d.snapshot}), licensed under the Apache License 2.0. ConsentOS's own rules take priority.
+            Data: Open Cookie Database ({d.knownCookies.toLocaleString()} cookies, snapshot {d.snapshot}), licensed under the Apache License 2.0. ANTIMORA's own rules take priority.
           </p>
         </>
       )}

@@ -78,7 +78,7 @@ export function DpdpReadinessPage() {
   return (
     <div className="flex flex-col gap-6">
       <PageHeader title="DPDP readiness">
-        India's Digital Personal Data Protection Act, 2023 and the DPDP Rules, 2025. The main duties apply from 13 May 2027. ConsentOS checks what it can see
+        India's Digital Personal Data Protection Act, 2023 and the DPDP Rules, 2025. The main duties apply from 13 May 2027. ANTIMORA checks what it can see
         and lists the rest for you to confirm. This is a working checklist, not legal advice.
       </PageHeader>
       {data.isError && <Notice tone="error">{errorText(data.error)}</Notice>}

@@ -90,7 +90,7 @@ export function RecordsRisksTab({ orgId, manage }: { orgId: string; manage: bool
       </Panel>
 
       {manage && !!sugg.data?.length && (
-        <Panel title="Risks ConsentOS spotted" description="From your scans, data list, deep reviews and breaches.">
+        <Panel title="Risks ANTIMORA spotted" description="From your scans, data list, deep reviews and breaches.">
           <ul className="flex flex-col divide-y divide-rule">
             {sugg.data.map((s) => (
               <li key={s.ref} className="flex flex-wrap items-center justify-between gap-3 py-2 text-sm">
@@ -148,7 +148,7 @@ export function RecordsRisksTab({ orgId, manage }: { orgId: string; manage: bool
       )}
 
       {risks.isError && <Notice tone="error">{errorText(risks.error)}</Notice>}
-      {risks.data && !risks.data.length ? <Empty title="No risks written down yet">Add the ones ConsentOS spotted above, or your own.</Empty> : risks.data && (
+      {risks.data && !risks.data.length ? <Empty title="No risks written down yet">Add the ones ANTIMORA spotted above, or your own.</Empty> : risks.data && (
         <Table caption="Risk register" head={["Risk", "Before", "After", "Owner", "Status", "Due", ""]}>
           {shown.map((r) => {
             const after = r.residualLikelihood && r.residualImpact ? r.residualLikelihood * r.residualImpact : null;

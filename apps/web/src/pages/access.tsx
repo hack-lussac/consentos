@@ -266,8 +266,8 @@ function DomainCard({ orgId, d, editable, automatic, onSaved }: { orgId: string;
           {result.hosting?.attached
             ? "It is connected to the app; it can take a few minutes for the secure certificate to be issued."
             : result.hosting
-              ? `Connecting it to the app failed: ${result.hosting.message ?? "unknown error"}. Your ConsentOS administrator can add it by hand.`
-              : "Ask your ConsentOS administrator to add this domain to the web app so it opens."}
+              ? `Connecting it to the app failed: ${result.hosting.message ?? "unknown error"}. Your ANTIMORA administrator can add it by hand.`
+              : "Ask your ANTIMORA administrator to add this domain to the web app so it opens."}
         </Notice>
       )}
 

@@ -3,7 +3,7 @@ import { withTenant, type Db } from "../../database/index.js";
 import { BadRequestError, NotFoundError } from "../../common/errors.js";
 
 /**
- * Automated compliance posture: checks evaluated from live ConsentOS data (cookie scans, consent records,
+ * Automated compliance posture: checks evaluated from live ANTIMORA data (cookie scans, consent records,
  * DSR deadlines, records of processing, risks, DPIAs and findings) and linked to the starter framework
  * controls. Results are operational indicators, not legal conclusions or certification.
  */
@@ -342,7 +342,7 @@ export class CompliancePostureService {
           continue;
         }
         const status = linked.some((c) => c.status === "FAIL") ? "NOT_IMPLEMENTED" : linked.some((c) => c.status === "WARN") ? "PARTIALLY_IMPLEMENTED" : "IMPLEMENTED";
-        const notes = [`[auto] Evaluated from live ConsentOS data on ${when.slice(0, 16).replace("T", " ")} UTC:`, ...linked.map((c) => `- ${c.title}: ${c.status}. ${c.summary}`)].join("\n").slice(0, 3000);
+        const notes = [`[auto] Evaluated from live ANTIMORA data on ${when.slice(0, 16).replace("T", " ")} UTC:`, ...linked.map((c) => `- ${c.title}: ${c.status}. ${c.summary}`)].join("\n").slice(0, 3000);
         await tx.$executeRaw`
           INSERT INTO compliance_assessment_controls (organization_id, assessment_id, control_code, status, notes, updated_by)
           VALUES (${orgId}::uuid, ${assessmentId}::uuid, ${control.control_code}, ${status}, ${notes}, ${userId}::uuid)

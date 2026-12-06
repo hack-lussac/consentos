@@ -1,6 +1,6 @@
 /**
  * Lookup in the Open Cookie Database (see cookie-database.data.ts for source and licence).
- * Used after ConsentOS's own rules (cookie-classifier.ts), which always win.
+ * Used after ANTIMORA's own rules (cookie-classifier.ts), which always win.
  *
  * Matching, to avoid labelling a site's own cookie as a vendor's:
  *  - an entry with a vendor domain only matches cookies on that domain (or its subdomains);

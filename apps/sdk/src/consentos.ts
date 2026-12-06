@@ -108,7 +108,7 @@ export class ConsentOSClient {
 
     const url = `${this.base()}/config`;
     const response = await fetch(url, { credentials: "omit", headers: { Accept: "application/json" } });
-    if (!response.ok) throw new Error(`ConsentOS configuration request failed (${response.status}).`);
+    if (!response.ok) throw new Error(`ANTIMORA configuration request failed (${response.status}).`);
     this.config = await response.json() as Config;
 
     if (this.state || this.implied) this.applyDeferred();
@@ -217,7 +217,7 @@ export class ConsentOSClient {
   private async loadCookies(): Promise<PublicCookie[]> {
     if (this.cookieList) return this.cookieList;
     const response = await fetch(`${this.base()}/cookies`, { credentials: "omit", headers: { Accept: "application/json" } });
-    if (!response.ok) throw new Error(`ConsentOS cookie list request failed (${response.status}).`);
+    if (!response.ok) throw new Error(`ANTIMORA cookie list request failed (${response.status}).`);
     const body = await response.json() as { cookies?: PublicCookie[] };
     this.cookieList = Array.isArray(body.cookies) ? body.cookies : [];
     return this.cookieList;
@@ -312,7 +312,7 @@ export class ConsentOSClient {
   }
 
   private async save(categories: Record<CookieCategory, boolean>, method: "banner" | "preference_center") {
-    if (!this.config) throw new Error("ConsentOS has not been initialized.");
+    if (!this.config) throw new Error("ANTIMORA has not been initialized.");
     if (this.options.preview) {  // preview in the ConsentOS app: apply locally, record nothing
       this.root?.remove(); this.root = undefined;
       this.commit({ subjectRef: "preview", categories, savedAt: new Date().toISOString() });
@@ -325,11 +325,11 @@ export class ConsentOSClient {
     for (const [category, purpose] of Object.entries(map) as [CookieCategory, string][]) {
       if (!purpose) continue;
       const exists = this.config.purposes.some((p) => p.key === purpose && !p.isEssential);
-      if (!exists) throw new Error(`Configured purpose '${purpose}' is missing or essential in ConsentOS.`);
+      if (!exists) throw new Error(`Configured purpose '${purpose}' is missing or essential in ANTIMORA.`);
       // Turning off something that was allowed is a withdrawal, not a first refusal.
       decisions.push({ purpose, action: categories[category] ? "grant" : previous?.categories[category] ? "withdraw" : "deny" });
     }
-    if (!decisions.length) throw new Error("Map at least one optional category to a ConsentOS purpose.");
+    if (!decisions.length) throw new Error("Map at least one optional category to an ANTIMORA purpose.");
     const response = await fetch(`${this.base()}/consents`, {
       method: "POST", credentials: "omit", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ subjectRef, decisions, method, sdkVersion: VERSION }),

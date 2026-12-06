@@ -15,7 +15,7 @@ const BADGE: Record<State, [string, "notary" | "caution" | "danger" | "neutral"]
 const fromCheck = (c: Check | undefined): State => (!c ? "unknown" : c.status === "PASS" ? "done" : c.status === "WARN" ? "check" : c.status === "FAIL" ? "todo" : "skip");
 
 /**
- * "Start here": every ConsentOS feature in the order you use it, in plain words, with what is already done.
+ * "Start here": every ANTIMORA feature in the order you use it, in plain words, with what is already done.
  * Status comes from the same checks as Compliance posture and DPDP readiness.
  */
 export function StartHerePage() {
@@ -37,13 +37,13 @@ export function StartHerePage() {
   const phases: { title: string; intro: string; steps: Step[] }[] = [
     {
       title: "Set up (once)",
-      intro: "Do these in order. After step 2, ConsentOS is already protecting your website.",
+      intro: "Do these in order. After step 2, ANTIMORA is already protecting your website.",
       steps: [
-        { title: "Add your website", what: "Tell ConsentOS the address of your website.", why: "Everything else works per website.",
+        { title: "Add your website", what: "Tell ANTIMORA the address of your website.", why: "Everything else works per website.",
           to: `${o}/websites`, button: "Open Websites", state: sites.isLoading ? "unknown" : hasSite ? "done" : "todo" },
         { title: "Put the one-line code on your website", what: "Copy one line into the top of your website's pages.", why: "It shows the consent banner and stops tracking until visitors agree.",
           to: `${o}/websites`, button: "Get the code", state: install.isLoading ? "unknown" : install.data?.some((s) => s.state === "INSTALLED") ? "done" : hasSite ? "todo" : "unknown" },
-        { title: "Find the cookies your website uses", what: "ConsentOS visits your website and lists every cookie and tracker.", why: "You can only ask consent for what you know about.",
+        { title: "Find the cookies your website uses", what: "ANTIMORA visits your website and lists every cookie and tracker.", why: "You can only ask consent for what you know about.",
           to: `${o}/cookies`, button: "Scan cookies", state: fromCheck(p("COOKIE_MONITORING")), note: p("COOKIE_MONITORING")?.summary },
         { title: "Sort cookies into groups", what: "Necessary, features, analytics or advertising. Most are sorted for you.", why: "Visitors choose by group, so every cookie needs one.",
           to: `${o}/cookies`, button: "Review cookies", state: fromCheck(p("COOKIE_CLASSIFIED")), note: p("COOKIE_CLASSIFIED")?.summary },
@@ -60,7 +60,7 @@ export function StartHerePage() {
     },
     {
       title: "Every day (mostly automatic)",
-      intro: "ConsentOS runs these by itself. Look here when something needs you.",
+      intro: "ANTIMORA runs these by itself. Look here when something needs you.",
       steps: [
         { title: "Visitors' choices are recorded", what: "Every accept, reject and change is saved as proof.", why: "If anyone asks, you can show who agreed to what and when.",
           to: `${o}/consent`, button: "Open Consent Center", state: fromCheck(p("CONSENT_RECORDS")), note: p("CONSENT_RECORDS")?.summary },
@@ -100,7 +100,7 @@ export function StartHerePage() {
   return (
     <div className="flex flex-col gap-6">
       <PageHeader title="Start here">
-        Every part of ConsentOS in the order you use it. Steps turn green as you finish them.
+        Every part of ANTIMORA in the order you use it. Steps turn green as you finish them.
       </PageHeader>
       <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-rule bg-surface p-5">
         <div>

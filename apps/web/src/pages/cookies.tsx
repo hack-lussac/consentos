@@ -354,7 +354,7 @@ export function CookieManagementPage() {
     <div className="space-y-7">
       <header>
         <p className="text-xs font-semibold uppercase tracking-wide text-muted">
-          ConsentOS / Cookie Management
+          ANTIMORA / Cookie Management
         </p>
         <h1 className="mt-2 text-2xl font-bold">Cookie Management</h1>
         <p className="mt-2 text-sm text-muted">

@@ -113,7 +113,7 @@ export const complianceOperations: ApiOperation[] = [
   {
     method: "get",
     path: `${base}/posture`,
-    tag, summary: "Automated compliance posture checks evaluated from live ConsentOS data",
+    tag, summary: "Automated compliance posture checks evaluated from live ANTIMORA data",
     auth: "bearer", permission: "compliance:read",
     responses: { 200: "Posture score and checks", ...scoped },
   },

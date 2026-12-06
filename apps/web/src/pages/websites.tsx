@@ -71,7 +71,7 @@ function InstallSteps({ install }: { install: Install }) {
       <CopyBlock label="2. Optional: where your cookie policy page should list the cookies" text={install.cookiePolicySnippet} />
       <CopyBlock label="3. Optional: a link that reopens the cookie settings (for your footer)" text={install.settingsLinkSnippet} />
       <p className="mt-3 text-xs text-muted">
-        That's all. ConsentOS shows the banner, holds back Google Analytics, Google Ads, Meta Pixel, Hotjar, LinkedIn, TikTok,
+        That's all. ANTIMORA shows the banner, holds back Google Analytics, Google Ads, Meta Pixel, Hotjar, LinkedIn, TikTok,
         Clarity, YouTube and map embeds until the visitor agrees, records every choice, and keeps the cookie list up to date with
         automatic scans. Scripts it doesn't recognise can be held back by adding <code>data-consentos-category="ANALYTICS"</code>{" "}
         (or ADVERTISING / FUNCTIONAL) and <code>type="text/plain"</code> to the tag.
@@ -180,7 +180,7 @@ export function WebsitesPage() {
       <header className="flex flex-col gap-2 border-b border-rule pb-6">
         <h1 className="text-display">Websites</h1>
         <p className="max-w-prose text-sm text-muted">
-          Enter the site's address. ConsentOS registers it, creates the consent purposes, turns on weekly cookie scans and gives you one
+          Enter the site's address. ANTIMORA registers it, creates the consent purposes, turns on weekly cookie scans and gives you one
           line to paste into the site. Everything else is automatic.
         </p>
       </header>

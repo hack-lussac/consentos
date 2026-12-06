@@ -218,7 +218,7 @@ function RegionsTab({ s, langs, update }: { s: BannerSettings; langs: string[]; 
     <div className="flex flex-col gap-4">
       <p className="text-sm text-muted">
         The region comes from the visitor's time zone, which is approximate. For exact countries, your site can set <code>window.ConsentOSRegion = "IN"</code> (or
-        a two-letter country code from your CDN) before the ConsentOS snippet.
+        a two-letter country code from your CDN) before the ANTIMORA snippet.
       </p>
       <div className="overflow-x-auto">
         <table className="w-full text-left text-sm">

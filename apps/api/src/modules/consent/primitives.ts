@@ -168,7 +168,7 @@ export async function verifyReceipt(receipt: string, jwks: { keys: JWK[] }): Pro
     typ?: string;
     alg?: string;
   };
-  if (header.typ !== RECEIPT_TYPE || header.alg !== "EdDSA") throw new Error("not a ConsentOS receipt");
+  if (header.typ !== RECEIPT_TYPE || header.alg !== "EdDSA") throw new Error("not an ANTIMORA receipt");
   const jwk = jwks.keys.find((k) => k.kid === header.kid);
   if (!jwk) throw new Error("unknown receipt key");
   const { payload } = await compactVerify(receipt, await importJWK(jwk, "EdDSA"), { algorithms: ["EdDSA"] });

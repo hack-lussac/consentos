@@ -43,7 +43,7 @@ export function downloadReport(title: string, bodyHtml: string, fileName: string
 body{font:14px/1.5 system-ui,"Segoe UI","Noto Sans",sans-serif;color:#1b2430;max-width:900px;margin:32px auto;padding:0 20px}h1{font-size:22px}h2{font-size:17px;margin-top:28px;border-top:1px solid #dde2e8;padding-top:12px}
 table{border-collapse:collapse;width:100%;font-size:13px;margin:8px 0}th,td{border:1px solid #dde2e8;padding:6px;text-align:left;vertical-align:top}th{background:#f3f5f8}.muted{color:#5b6573}
 .tag{display:inline-block;border:1px solid #c5ccd5;border-radius:99px;padding:0 7px;font-size:12px;margin-right:4px}@media print{body{margin:0}}
-</style></head><body><h1>${esc(title)}</h1><p class="muted">Generated ${new Date().toLocaleString()} by ConsentOS</p>${bodyHtml}</body></html>`;
+</style></head><body><h1>${esc(title)}</h1><p class="muted">Generated ${new Date().toLocaleString()} by ANTIMORA</p>${bodyHtml}</body></html>`;
   const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
   const a = document.createElement("a"); a.href = url; a.download = fileName; a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);

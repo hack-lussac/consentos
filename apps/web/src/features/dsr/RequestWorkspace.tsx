@@ -403,7 +403,7 @@ function FulfillmentTab({ ws, client, rid, orgId, can, run, busy, who, requestTy
           <h3 className="font-semibold">Deletion confirmation</h3>
           {f.deletionConfirmedAt ? <Notice tone="success">Deletion confirmed on {fmtDateTime(f.deletionConfirmedAt)}.</Notice> : (
             <form className="mt-2 grid gap-3" onSubmit={(e) => { e.preventDefault(); run(() => client.confirmDeletion(rid, { systems: del.systems.split(",").map((s) => s.trim()).filter(Boolean), evidenceIds: del.evidenceIds, note: del.note }), "Deletion confirmed.", "Confirm that deletion was executed in every listed system? This records an attestation in the audit trail."); }}>
-              <p className="text-xs text-muted">Requires an approved Erasure execution approval. ConsentOS records the attestation; it does not delete data in external systems.</p>
+              <p className="text-xs text-muted">Requires an approved Erasure execution approval. ANTIMORA records the attestation; it does not delete data in external systems.</p>
               <TextField label="Systems (comma-separated)" required value={del.systems} onChange={(e) => setDel({ ...del, systems: e.target.value })} />
               <fieldset className="text-sm"><legend className="font-semibold">Deletion evidence</legend>
                 {(evidence.data ?? []).filter((x) => x.category === "DELETION").map((x) => (

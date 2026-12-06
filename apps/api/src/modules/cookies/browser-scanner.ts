@@ -177,7 +177,7 @@ async function startEgressProxy(): Promise<EgressProxy> {
 
 /** Known "accept all" buttons of common consent managers, tried before the generic text match. */
 const ACCEPT_SELECTORS = [
-  ".cos-banner .cos-primary",                                     // ConsentOS demo banner
+  ".cos-banner .cos-primary",                                     // ANTIMORA demo banner
   "#onetrust-accept-btn-handler",                                 // OneTrust
   "#CybotCookiebotDialogBodyLevelButtonLevelOptinAllowAll",       // Cookiebot
   "#CybotCookiebotDialogBodyButtonAccept",

@@ -187,7 +187,7 @@ export class RecordsService {
     return { created, skipped: picked.length - created.length };
   }
 
-  /** Entries ConsentOS can propose from what it already knows: cookies and trackers, requests, breaches, children. */
+  /** Entries ANTIMORA can propose from what it already knows: cookies and trackers, requests, breaches, children. */
   async suggestions(orgId: string, a: Actor) {
     return this.tx(orgId, a, async (tx) => {
       const have = new Set((await tx.$queryRaw<{ ref: string }[]>`SELECT source_ref AS ref FROM processing_activities WHERE organization_id = ${orgId}::uuid AND source_ref IS NOT NULL`).map((h) => h.ref));
@@ -213,9 +213,9 @@ export class RecordsService {
       const breaches = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM breach_incidents WHERE organization_id = ${orgId}::uuid`.catch(() => [{ n: 0 }]);
       const guardians = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM dpdp_guardian_requests WHERE organization_id = ${orgId}::uuid`.catch(() => [{ n: 0 }]);
       if (counts?.consent) out.push({ ref: "consent:records", name: "Consent records", purpose: "Keep proof of each visitor's consent choices.", lawfulBasis: "LEGAL_OBLIGATION",
-        personalData: ["Pseudonymous visitor ID", "Choices and time", "Shortened IP address"], vendors: [{ name: "ConsentOS", role: "PROCESSOR", country: "IN", contract: true }], flags: { largeScale: true }, why: "Your banner records consent choices." });
+        personalData: ["Pseudonymous visitor ID", "Choices and time", "Shortened IP address"], vendors: [{ name: "ANTIMORA", role: "PROCESSOR", country: "IN", contract: true }], flags: { largeScale: true }, why: "Your banner records consent choices." });
       if (counts?.requests) out.push({ ref: "dsr:requests", name: "Handling privacy requests", purpose: "Answer access, correction, erasure and grievance requests.", lawfulBasis: "LEGAL_OBLIGATION",
-        personalData: ["Name", "Email address", "Request details", "Identity check result"], vendors: [{ name: "ConsentOS", role: "PROCESSOR", country: "IN", contract: true }], flags: {}, why: `${counts.requests} privacy requests received.` });
+        personalData: ["Name", "Email address", "Request details", "Identity check result"], vendors: [{ name: "ANTIMORA", role: "PROCESSOR", country: "IN", contract: true }], flags: {}, why: `${counts.requests} privacy requests received.` });
       if (breaches[0]?.n) out.push({ ref: "breach:response", name: "Breach response", purpose: "Investigate personal data breaches and tell the Board and the people affected.", lawfulBasis: "LEGAL_OBLIGATION",
         personalData: ["Names and emails of affected people", "Incident details"], vendors: [], flags: {}, why: `${breaches[0].n} breaches recorded.` });
       if (guardians[0]?.n) out.push({ ref: "dpdp:guardians", name: "Parental consent", purpose: "Get and keep verifiable consent of parents and lawful guardians.", lawfulBasis: "LEGAL_OBLIGATION",
@@ -229,8 +229,8 @@ export class RecordsService {
     if (!s) throw new NotFoundError("This suggestion was already added or no longer applies.");
     return this.saveActivity(orgId, a, null, {
       name: s.name, purpose: s.purpose, lawfulBasis: s.lawfulBasis, dataSubjects: ["Website visitors"], personalData: s.personalData, recipients: s.vendors.map((v) => v.name),
-      transfers: null, retention: null, securityMeasures: [], owner: null, status: "DRAFT", systems: ["ConsentOS"], vendors: s.vendors, flags: s.flags, reviewAt: null,
-      note: `Suggested by ConsentOS: ${s.why}`,
+      transfers: null, retention: null, securityMeasures: [], owner: null, status: "DRAFT", systems: ["ANTIMORA"], vendors: s.vendors, flags: s.flags, reviewAt: null,
+      note: `Suggested by ANTIMORA: ${s.why}`,
     }, { kind: "DISCOVERED", ref });
   }
 
@@ -320,7 +320,7 @@ export class RecordsService {
     });
   }
 
-  /** Risks ConsentOS can see from its own data, not yet in the register. */
+  /** Risks ANTIMORA can see from its own data, not yet in the register. */
   async riskSuggestions(orgId: string, a: Actor) {
     const posture = await this.sources.posture(orgId, a.userId).catch(() => ({ checks: [] as Check[] }));
     const sdf = await this.isSdf(orgId, a);
@@ -613,7 +613,7 @@ export class RecordsService {
   }
 
   /**
-   * Fills the checklist from live ConsentOS data (compliance score checks, DPDP readiness and the data list).
+   * Fills the checklist from live ANTIMORA data (compliance score checks, DPDP readiness and the data list).
    * Never overwrites a control a person assessed (status set and notes not starting with "[auto]").
    * Items that only a person can confirm stay "not assessed" until confirmed on the DPDP readiness page.
    */
@@ -663,7 +663,7 @@ export class RecordsService {
       const evidenceHash = createHash("sha256").update(JSON.stringify({ posture: posture.checks, readiness: ready?.checks ?? [], internal, at: when })).digest("hex");
       await tx.$executeRaw`
         INSERT INTO compliance_evidence (organization_id, title, description, evidence_type, sha256, captured_at, entity_type, entity_id, uploaded_by)
-        VALUES (${orgId}::uuid, ${`Automatic checklist evaluation ${when} UTC`}, ${`${updated.length} controls updated from live ConsentOS data.`}, 'SYSTEM_RECORD',
+        VALUES (${orgId}::uuid, ${`Automatic checklist evaluation ${when} UTC`}, ${`${updated.length} controls updated from live ANTIMORA data.`}, 'SYSTEM_RECORD',
           ${evidenceHash}, now(), 'ASSESSMENT', ${assessmentId}::uuid, ${a.userId}::uuid)`;
       await this.event(tx, orgId, a, "assessment", assessmentId, "AUTO_EVALUATED", { updated: updated.length, skipped: skipped.length });
       const score = await this.snapshot(tx, orgId, assessmentId, "AUTO");
