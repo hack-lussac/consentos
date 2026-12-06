@@ -45,6 +45,7 @@ import { DpdpRetentionPage } from "./pages/dpdp-retention";
 import { DpdpGuardiansPage } from "./pages/dpdp-guardians";
 import { GuardianPage } from "./pages/guardian";
 import { OnboardingPage } from "./pages/onboarding";
+import { DataConnectionsPage } from "./pages/data-connections";
 import { AccessPage } from "./pages/access";
 import { SubjectPortalPage } from "./pages/portal";
 
@@ -104,6 +105,7 @@ const router = createBrowserRouter([
       { path: "/o/:orgId/privacy", element: <PrivacyRequestsPage /> },
       { path: "/o/:orgId/dsr", element: <DsrPage /> },
       { path: "/o/:orgId/integrations", element: <IntegrationsPage /> },
+      { path: "/o/:orgId/data-connections", element: <DataConnectionsPage /> },
       { path: "/o/:orgId/developer", element: <DeveloperPortalPage /> },
       { path: "/o/:orgId/compliance", element: <RecordsPage /> },
       { path: "/o/:orgId/compliance/classic", element: <CompliancePage /> },

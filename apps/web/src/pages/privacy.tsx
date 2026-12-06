@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useParams } from "react-router-dom";
 import { api, ApiError } from "../lib/api";
+import { CustomerSystemsPanel } from "./privacy-systems";
 
 const types = [
   "ACCESS", "RECTIFICATION", "ERASURE", "DATA_PORTABILITY",
@@ -559,6 +560,8 @@ export function PrivacyRequestsPage() {
                 <p><strong>Jurisdiction:</strong> {detail.data.jurisdiction ?? "Not specified"}</p>
                 <p className="mt-3 whitespace-pre-wrap">{detail.data.description}</p>
               </div>
+
+              <CustomerSystemsPanel orgId={orgId} requestId={selected.id} requestType={detail.data.type} email={detail.data.subjectEmail} />
 
               <div className="grid gap-3 md:grid-cols-2">
                 <label className="block text-sm">

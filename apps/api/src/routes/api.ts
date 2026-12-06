@@ -45,6 +45,7 @@ import {
 import { complianceRouter, complianceOperations, CompliancePostureService } from "../modules/compliance/index.js";
 import { RecordsService, recordsRouter } from "../modules/records/index.js";
 import { AnalyticsService, analyticsRouter } from "../modules/analytics/index.js";
+import { DataConnectService, dataConnectRouter } from "../modules/dataconnect/index.js";
 import { AccessService, accessRouter, tenantGate } from "../modules/access/index.js";
 import { setDynamicOriginCheck } from "../middleware/origins.js";
 import { integrationsRouter, integrationsOperations } from "../modules/integrations/index.js";
@@ -148,6 +149,8 @@ export function buildApi(deps: ApiDeps): Api {
   router.use(cookieParser());
   router.use(tenantGate(access));
   router.use("/auth", auth.router);
+  // Customer systems (Shopify, HubSpot, Salesforce): find and erase a person's data for privacy requests.
+  router.use(dataConnectRouter({ svc: new DataConnectService(deps.db, audit, deps.logger), authenticate: auth.authenticate, resolver: permissions }));
   router.use(accessRouter({ svc: access, authenticate: auth.authenticate, resolver: permissions }));
   router.use(orgs.router);
   router.use(auditR);

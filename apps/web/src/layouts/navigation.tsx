@@ -55,6 +55,7 @@ export const NAV: NavSection[] = [
   ] },
   { title: "Connect", pages: [
     { label: "Integrations", path: "/integrations", icon: "plug", hint: "Webhooks and connected apps" },
+    { label: "Customer systems", path: "/data-connections", icon: "radar", permission: "privacy_ops:read", hint: "Shopify, HubSpot, Salesforce: find and delete a person's data" },
     { label: "Developer Portal", path: "/developer", icon: "code", hint: "API keys and documentation" },
   ] },
   { title: "Organization", pages: [
