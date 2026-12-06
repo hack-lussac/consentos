@@ -49,7 +49,7 @@ export function AccessPage() {
         Decide who can get into this organization, and give your team its own sign-in address.
       </PageHeader>
       {error && <Notice tone="error">{message(error)}</Notice>}
-      {isLoading || !data ? (
+      {error ? null : isLoading || !data ? (
         <p className="text-muted">Loading…</p>
       ) : (
         <div className="flex flex-col gap-8">

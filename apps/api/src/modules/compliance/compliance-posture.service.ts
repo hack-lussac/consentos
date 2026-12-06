@@ -17,11 +17,17 @@ export interface PostureCheck {
   details: string[];
   controls: string[];
   fix: string;
+  /** "website": can be checked for one website on its own; "organization": always about the whole organization. */
+  scope?: "website" | "organization";
 }
 export interface Posture {
   generatedAt: string;
   score: number | null;
   counts: Record<CheckStatus, number>;
+  /** Active websites, so the page can offer a per-website view. */
+  websites: { id: string; name: string }[];
+  /** The website the checks were limited to, or null for all websites. */
+  websiteId: string | null;
   checks: PostureCheck[];
 }
 
@@ -32,10 +38,15 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 export class CompliancePostureService {
   constructor(private readonly db: Db) {}
 
-  async evaluate(orgId: string, userId: string): Promise<Posture> {
+  /** websiteId limits the website checks (cookies, consent records) to one website; the rest stay organization-wide. */
+  async evaluate(orgId: string, userId: string, websiteId: string | null = null): Promise<Posture> {
+    let websites: { id: string; name: string }[] = [];
     const checks = await withTenant(this.db, { organizationId: orgId, userId }, async (tx) => {
       const out: PostureCheck[] = [];
       const now = Date.now();
+      websites = await tx.$queryRaw<{ id: string; name: string }[]>`
+        SELECT id, name FROM websites WHERE organization_id = ${orgId}::uuid AND status = 'active' ORDER BY name`;
+      if (websiteId && !websites.some((w) => w.id === websiteId)) throw new NotFoundError("Website not found.");
 
       // ------------------------------------------------------------------ cookies
       const sites = await tx.$queryRaw<{ id: string; name: string; last_scan: Date | null; last_mode: string | null; scheduled: boolean; violations: number; unclassified: number }[]>`
@@ -50,7 +61,7 @@ export class CompliancePostureService {
           SELECT started_at, scan_mode FROM cookie_scans c
           WHERE c.organization_id = w.organization_id AND c.website_id = w.id AND c.status = 'COMPLETED'
           ORDER BY started_at DESC LIMIT 1) s ON true
-        WHERE w.organization_id = ${orgId}::uuid AND w.status = 'active'
+        WHERE w.organization_id = ${orgId}::uuid AND w.status = 'active' AND (${websiteId}::uuid IS NULL OR w.id = ${websiteId}::uuid)
         ORDER BY w.name`;
       const noSites = !sites.length;
       const scanned = sites.filter((s) => s.last_scan);
@@ -126,7 +137,8 @@ export class CompliancePostureService {
           SELECT count(*)::int AS total,
                  count(*) FILTER (WHERE action = 'withdraw')::int AS withdrawals,
                  count(*) FILTER (WHERE action = 'grant')::int AS grants
-          FROM consent_events WHERE organization_id = ${orgId}::uuid AND occurred_at >= now() - interval '30 days'`;
+          FROM consent_events WHERE organization_id = ${orgId}::uuid AND occurred_at >= now() - interval '30 days'
+            AND (${websiteId}::uuid IS NULL OR website_id = ${websiteId}::uuid)`;
         const r = rows[0] ?? { total: 0, withdrawals: 0, grants: 0 };
         out.push({
           code: "CONSENT_RECORDS", area: "Consent", title: "Consent and withdrawals are being recorded",
@@ -278,7 +290,8 @@ export class CompliancePostureService {
           details: [...overdue.map((b) => `${b.reference} ${b.title}: deadline missed`), ...unassessed.map((b) => `${b.reference} ${b.title}: not assessed`)],
         });
       }
-      return out;
+      const perWebsite = new Set(["COOKIE_PRECONSENT", "COOKIE_MONITORING", "COOKIE_CLASSIFIED", "CONSENT_RECORDS"]);
+      return out.map((c) => ({ ...c, scope: perWebsite.has(c.code) ? ("website" as const) : ("organization" as const) }));
     });
 
     const counts: Record<CheckStatus, number> = { PASS: 0, WARN: 0, FAIL: 0, NOT_APPLICABLE: 0 };
@@ -289,6 +302,8 @@ export class CompliancePostureService {
       score: applicable ? Math.round(((counts.PASS + counts.WARN * 0.5) / applicable) * 100) : null,
       counts,
       checks,
+      websites,
+      websiteId,
     };
   }
 

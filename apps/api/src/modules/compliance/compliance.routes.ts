@@ -1,4 +1,5 @@
 import { Router, type RequestHandler } from "express";
+import { z } from "zod";
 import { validate } from "../../middleware/validate.js";
 import { orgContext, requirePermission, type PermissionResolver } from "../permissions/index.js";
 import type { Db } from "../../database/index.js";
@@ -65,8 +66,9 @@ export function complianceRouter(d: { db: Db; authenticate: RequestHandler; reso
   r.get(`${base}/due-items`, ...read, validate({ params: orgParams }), async (req, res) => {
     res.json({ data: await svc.dueItems(req.org!.orgId, req.auth!.userId) });
   });
-  r.get(`${base}/posture`, ...read, validate({ params: orgParams }), async (req, res) => {
-    res.json(await posture.evaluate(req.org!.orgId, req.auth!.userId));
+  r.get(`${base}/posture`, ...read, validate({ params: orgParams, query: z.strictObject({ websiteId: z.string().uuid().optional() }) }), async (req, res) => {
+    const q = res.locals.query as { websiteId?: string };
+    res.json(await posture.evaluate(req.org!.orgId, req.auth!.userId, q.websiteId ?? null));
   });
   r.post(`${base}/assessments/:itemId/auto-evaluate`, ...manage, validate({ params: itemParams }), async (req, res) => {
     res.json(await posture.applyToAssessment(req.org!.orgId, req.auth!.userId, req.params.itemId as string));

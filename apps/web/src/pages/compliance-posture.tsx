@@ -1,11 +1,14 @@
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
 import { api, ApiError } from "../lib/api";
 
 type CheckStatus = "PASS" | "WARN" | "FAIL" | "NOT_APPLICABLE";
-type Check = { code: string; area: string; title: string; status: CheckStatus; summary: string; details: string[]; controls: string[]; fix: string };
-export type Posture = { generatedAt: string; score: number | null; counts: Record<CheckStatus, number>; checks: Check[] };
+type Check = { code: string; area: string; title: string; status: CheckStatus; summary: string; details: string[]; controls: string[]; fix: string; scope?: "website" | "organization" };
+export type Posture = {
+  generatedAt: string; score: number | null; counts: Record<CheckStatus, number>; checks: Check[];
+  websites?: { id: string; name: string }[]; websiteId?: string | null;
+};
 type Assessment = { id: string; name: string; framework: string; status: string };
 type ApplyResult = { score: number | null; updated: { controlCode: string; status: string }[]; skipped: { controlCode: string; reason: string }[]; evidence: number };
 
@@ -19,23 +22,54 @@ const BADGE: Record<CheckStatus, { label: string; className: string }> = {
 const ORDER: CheckStatus[] = ["FAIL", "WARN", "PASS", "NOT_APPLICABLE"];
 const CONTROL_STATUS: Record<string, string> = { IMPLEMENTED: "Implemented", PARTIALLY_IMPLEMENTED: "Partially implemented", NOT_IMPLEMENTED: "Not implemented" };
 
+/** Laws and standards a check counts towards, read from its control codes (DPDP-OPS-01 -> DPDP). */
+const LAWS = [
+  { key: "ALL", label: "All laws" },
+  { key: "DPDP", label: "India DPDP" },
+  { key: "GDPR", label: "EU GDPR" },
+  { key: "PIMS", label: "ISO 27701" },
+] as const;
+type LawKey = (typeof LAWS)[number]["key"];
+type View = { law: LawKey; hiddenAreas: string[]; onlyAction: boolean; websiteId: string };
+const DEFAULT_VIEW: View = { law: "ALL", hiddenAreas: [], onlyAction: false, websiteId: "" };
+const lawsOf = (c: Check) => new Set(c.controls.map((code) => code.split("-")[0]));
+const scoreOf = (checks: Check[]) => {
+  const n = (s: CheckStatus) => checks.filter((c) => c.status === s).length;
+  const applicable = checks.length - n("NOT_APPLICABLE");
+  return applicable ? Math.round(((n("PASS") + n("WARN") * 0.5) / applicable) * 100) : null;
+};
+
+/** Which checks this person wants to see, remembered per organization in this browser. */
+function useView(orgId: string) {
+  const key = `consentos.compliance-view.${orgId}`;
+  const [view, setView] = useState<View>(() => {
+    try { return { ...DEFAULT_VIEW, ...(JSON.parse(localStorage.getItem(key) ?? "{}") as Partial<View>) }; } catch { return DEFAULT_VIEW; }
+  });
+  useEffect(() => {
+    try { localStorage.setItem(key, JSON.stringify(view)); } catch { /* storage unavailable: keep the choice for this visit only */ }
+  }, [key, view]);
+  return [view, setView] as const;
+}
+
 export function scoreTone(score: number | null) {
   if (score === null) return "text-muted";
   return score >= 80 ? "text-emerald-700" : score >= 50 ? "text-amber-700" : "text-red-700";
 }
 
-export function usePosture(orgId: string) {
+export function usePosture(orgId: string, websiteId = "") {
   return useQuery({
-    queryKey: ["compliance-posture", orgId],
-    queryFn: () => api.get<Posture>(`/organizations/${orgId}/compliance/posture`),
+    queryKey: ["compliance-posture", orgId, websiteId],
+    queryFn: () => api.get<Posture>(`/organizations/${orgId}/compliance/posture${websiteId ? `?websiteId=${websiteId}` : ""}`),
     enabled: Boolean(orgId),
+    placeholderData: (previous) => previous, // keep the page steady while another website loads
   });
 }
 
 export function CompliancePosturePage() {
   const { orgId = "" } = useParams();
   const qc = useQueryClient();
-  const posture = usePosture(orgId);
+  const [view, setView] = useView(orgId);
+  const posture = usePosture(orgId, view.websiteId);
   const [assessmentId, setAssessmentId] = useState("");
   const [applied, setApplied] = useState<ApplyResult | null>(null);
   const [message, setMessage] = useState("");
@@ -59,10 +93,28 @@ export function CompliancePosturePage() {
     onError: (e) => setMessage(errorText(e)),
   });
 
+  const all = useMemo(() => posture.data?.checks ?? [], [posture.data]);
+  const areas = useMemo(() => [...new Set(all.map((c) => c.area))], [all]);
+  const visible = all.filter(
+    (c) =>
+      (view.law === "ALL" || lawsOf(c).has(view.law)) &&
+      !view.hiddenAreas.includes(c.area) &&
+      (!view.onlyAction || c.status === "FAIL" || c.status === "WARN"),
+  );
+  const inLaw = all.filter((c) => view.law === "ALL" || lawsOf(c).has(view.law));
+  const websites = posture.data?.websites ?? [];
+  const siteName = websites.find((w) => w.id === view.websiteId)?.name;
+  const filtered = view.law !== "ALL" || view.hiddenAreas.length > 0 || view.onlyAction || Boolean(view.websiteId);
+  // A remembered website that was deleted since: fall back to all websites.
+  useEffect(() => {
+    if (view.websiteId && posture.isError) setView({ ...view, websiteId: "" });
+  }, [view, posture.isError, setView]);
+  const lawLabel = LAWS.find((l) => l.key === view.law)!.label;
+
   if (posture.isLoading) return <p className="text-sm text-muted">Evaluating compliance posture…</p>;
   if (posture.isError) return <p role="alert" className="text-sm text-red-700">{errorText(posture.error)}</p>;
   const data = posture.data!;
-  const sorted = [...data.checks].sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status));
+  const sorted = [...visible].sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status));
 
   return (
     <div className="space-y-7">
@@ -86,24 +138,103 @@ export function CompliancePosturePage() {
 
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         <div className="col-span-2 rounded-xl border border-rule bg-surface p-5 lg:col-span-1">
-          <p className="text-sm text-muted">Posture score</p>
-          <p className={`mt-1 text-5xl font-bold tabular-nums ${scoreTone(data.score)}`}>{data.score ?? "-"}</p>
-          <p className="mt-1 text-xs text-muted">out of 100 · {new Date(data.generatedAt).toLocaleString()}</p>
+          <p className="text-sm text-muted">
+            {view.law === "ALL" ? "Posture score" : `Score for ${lawLabel}`}
+            {siteName && <> · {siteName}</>}
+          </p>
+          <p className={`mt-1 text-5xl font-bold tabular-nums ${scoreTone(scoreOf(inLaw))}`}>{scoreOf(inLaw) ?? "-"}</p>
+          <p className="mt-1 text-xs text-muted">
+            out of 100 · {new Date(data.generatedAt).toLocaleString()}
+            {view.law !== "ALL" && <> · all laws: {data.score ?? "-"}</>}
+          </p>
         </div>
         {(["FAIL", "WARN", "PASS", "NOT_APPLICABLE"] as const).map((s) => (
           <div key={s} className="rounded-xl border border-rule bg-surface p-5">
             <p className="text-sm text-muted">{BADGE[s].label}</p>
-            <p className="mt-2 text-3xl font-semibold tabular-nums">{data.counts[s]}</p>
+            <p className="mt-2 text-3xl font-semibold tabular-nums">{inLaw.filter((c) => c.status === s).length}</p>
           </div>
         ))}
       </section>
 
+      <section aria-label="Choose which checks to see" className="space-y-3 rounded-xl border border-rule bg-surface p-4">
+        {websites.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <label htmlFor="posture-website" className="mr-1 font-semibold">Website</label>
+            <select
+              id="posture-website"
+              className="min-w-56 rounded-md border border-rule bg-paper px-2 py-1.5"
+              value={view.websiteId}
+              onChange={(e) => setView({ ...view, websiteId: e.target.value })}
+            >
+              <option value="">All websites ({websites.length})</option>
+              {websites.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+            </select>
+            {siteName && (
+              <span className="text-xs text-muted">Cookie and consent checks are for {siteName} only; the rest cover the whole organization.</span>
+            )}
+          </div>
+        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="mr-1 text-sm font-semibold">Show checks for</span>
+          {LAWS.map((l) => {
+            const n = l.key === "ALL" ? all.length : all.filter((c) => lawsOf(c).has(l.key)).length;
+            const on = view.law === l.key;
+            return (
+              <button
+                key={l.key}
+                type="button"
+                aria-pressed={on}
+                onClick={() => setView({ ...view, law: l.key })}
+                className={`rounded-full border px-3 py-1 text-sm ${on ? "border-notary bg-notary text-white" : "border-rule hover:bg-paper"}`}
+              >
+                {l.label} <span className={on ? "text-white/80" : "text-muted"}>{n}</span>
+              </button>
+            );
+          })}
+        </div>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+          <span className="font-semibold">Areas</span>
+          {areas.map((a) => (
+            <label key={a} className="inline-flex cursor-pointer items-center gap-1.5">
+              <input
+                type="checkbox"
+                checked={!view.hiddenAreas.includes(a)}
+                onChange={(e) =>
+                  setView({ ...view, hiddenAreas: e.target.checked ? view.hiddenAreas.filter((x) => x !== a) : [...view.hiddenAreas, a] })
+                }
+              />
+              {a}
+            </label>
+          ))}
+          <label className="inline-flex cursor-pointer items-center gap-1.5 sm:ml-auto">
+            <input type="checkbox" checked={view.onlyAction} onChange={(e) => setView({ ...view, onlyAction: e.target.checked })} />
+            Only what needs action
+          </label>
+        </div>
+        {filtered && (
+          <p className="text-xs text-muted">
+            Showing {visible.length} of {all.length} checks.{" "}
+            <button type="button" className="underline" onClick={() => setView(DEFAULT_VIEW)}>Show all</button>
+          </p>
+        )}
+      </section>
+
       <section className="space-y-3">
+        {!sorted.length && (
+          <p className="rounded-xl border border-dashed border-rule p-6 text-center text-sm text-muted">
+            {view.onlyAction ? "Nothing needs action for this selection." : "No checks match this selection."}{" "}
+            <button type="button" className="underline" onClick={() => setView(DEFAULT_VIEW)}>Show all checks</button>
+          </p>
+        )}
         {sorted.map((check) => (
           <article key={check.code} className="rounded-xl border border-rule bg-surface p-4">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0 flex-1">
-                <p className="text-xs uppercase tracking-wide text-muted">{check.area}</p>
+                <p className="text-xs uppercase tracking-wide text-muted">
+                  {check.area}
+                  {siteName && check.scope === "organization" && <span className="ml-2 normal-case tracking-normal">· whole organization</span>}
+                  {siteName && check.scope === "website" && <span className="ml-2 normal-case tracking-normal">· {siteName}</span>}
+                </p>
                 <h2 className="font-semibold">{check.title}</h2>
                 <p className="mt-1 text-sm">{check.summary}</p>
               </div>
