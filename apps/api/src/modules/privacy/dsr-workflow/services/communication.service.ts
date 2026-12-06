@@ -22,7 +22,11 @@ type InternalKind = 'COMMENT' | 'REVIEWER_NOTE';
 type OutboundKind = 'STATUS_UPDATE' | 'SUBJECT_MESSAGE' | 'INFO_REQUEST' | 'COMPLETION_NOTICE' | 'REJECTION_NOTICE';
 
 export function addInternalNote(actor: Actor, requestId: string, kind: InternalKind, body: string) {
-  requirePermission(actor, kind === 'REVIEWER_NOTE' ? DsrPermissions.REVIEW : DsrPermissions.READ);
+  if (kind === 'REVIEWER_NOTE') requirePermission(actor, DsrPermissions.REVIEW);
+  // A comment changes the request's record, so read-only roles (Viewer, Auditor) cannot add one:
+  // it needs a role that works on requests.
+  else if (![DsrPermissions.MANAGE, DsrPermissions.REVIEW, DsrPermissions.APPROVE, DsrPermissions.COMMUNICATE].some((p) => actor.permissions.has(p)))
+    throw Errors.forbidden('Your role can view this request but not comment on it');
   const text = cleanBody(body);
   return withTenant(actor.organizationId, actor.id, async (tx) => {
     const wf = await loadWorkflow(tx, actor, requestId);
