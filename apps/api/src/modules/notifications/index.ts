@@ -157,6 +157,19 @@ export class ResendEmailSender implements EmailSender {
   }
   async send(message: EmailMessage): Promise<void> {
     const rendered = renderEmail(message);
+    // A Brevo API key (xkeysib-...) sends through Brevo's HTTPS API instead: free plan, any recipient, from a single
+    // verified sender address (no own domain needed). Same settings: RESEND_API_KEY holds the key, EMAIL_FROM the sender.
+    if (this.apiKey.startsWith("xkeysib-")) {
+      const m = /^\s*(.*?)\s*<([^>]+)>\s*$/.exec(this.from);
+      const sender = m ? { name: m[1] || "ConsentOS", email: m[2] } : { name: "ConsentOS", email: this.from.trim() };
+      const res = await fetch("https://api.brevo.com/v3/smtp/email", {
+        method: "POST", signal: AbortSignal.timeout(10000),
+        headers: { "api-key": this.apiKey, "content-type": "application/json", accept: "application/json" },
+        body: JSON.stringify({ sender, to: [{ email: message.to }], subject: rendered.subject, htmlContent: rendered.html, textContent: rendered.text }),
+      });
+      if (!res.ok) throw new Error(`Email provider rejected delivery (HTTP ${res.status}).`);
+      return;
+    }
     const response = await fetch("https://api.resend.com/emails", {
       method: "POST", signal: AbortSignal.timeout(10000),
       headers: { authorization: `Bearer ${this.apiKey}`, "content-type": "application/json" },
