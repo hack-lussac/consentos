@@ -11,7 +11,7 @@ export type EmailMessage =
   | { template: "mfa_disabled"; to: string; data: { name: string } }
   | { template: "recovery_codes_regenerated"; to: string; data: { name: string } }
   | { template: "verify_email"; to: string; data: { name: string; link: string } }
-  | { template: "account_exists"; to: string; data: { name: string; resetLink: string } }
+  | { template: "account_exists"; to: string; data: { name: string; loginLink?: string; resetLink: string } }
   | { template: "password_reset"; to: string; data: { name: string; link: string } }
   | { template: "password_changed"; to: string; data: { name: string } }
   | {
@@ -134,7 +134,8 @@ function renderEmail(message: EmailMessage): { subject: string; html: string; te
   } else if (message.template === "password_reset") {
     subject = "Reset your ConsentOS password"; content = `Hello ${name}, reset your password: ${message.data.link}`;
   } else if (message.template === "account_exists") {
-    subject = "ConsentOS account information"; content = `Hello ${name}, an account already exists. Reset your password: ${message.data.resetLink}`;
+    subject = "You already have a ConsentOS account";
+    content = `Hello ${name}, someone (probably you) tried to create a new ConsentOS account with this email address, but you already have one, so nothing was changed.\n\n${message.data.loginLink ? `Sign in with your existing password: ${message.data.loginLink}\n\n` : ""}Forgot your password? Choose a new one here: ${message.data.resetLink}\n\nIf this wasn't you, you can ignore this email.`;
   } else if (message.template === "password_changed") {
     subject = "Your ConsentOS password was changed"; content = `Hello ${name}, your password was changed. Contact your administrator if this was not you.`;
   } else if (message.template === "mfa_enabled") {

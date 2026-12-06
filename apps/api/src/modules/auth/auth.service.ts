@@ -96,14 +96,24 @@ export class AuthService {
       await this.sendVerification(user.id, user.email, user.displayName);
     } catch (err) {
       if (!isUniqueViolation(err)) throw err;
-      // Tell the real owner, not the requester. Offer a reset link in case they forgot they signed up.
+      // Tell the real owner, not the requester (the response is identical either way).
       const existing = await this.db.user.findUnique({ where: { email: input.email } });
       if (existing && existing.status === "active") {
-        this.deliver({
-          template: "account_exists",
-          to: existing.email,
-          data: { name: existing.displayName, resetLink: `${this.s.publicWebUrl}/forgot-password` },
-        });
+        if (!existing.emailVerifiedAt) {
+          // Signed up before but never verified: send a fresh verification link, which is what they need.
+          // The password is NOT replaced (that would let someone pre-set a password on another person's address).
+          await this.sendVerification(existing.id, existing.email, existing.displayName);
+        } else {
+          this.deliver({
+            template: "account_exists",
+            to: existing.email,
+            data: {
+              name: existing.displayName,
+              loginLink: `${this.s.publicWebUrl}/login`,
+              resetLink: `${this.s.publicWebUrl}/forgot-password`,
+            },
+          });
+        }
       }
     }
   }
@@ -533,6 +543,8 @@ export class AuthService {
         where: { id: t.userId },
         data: { passwordHash, failedLoginCount: 0, lockedUntil: null },
       });
+      // Opening the reset link proves control of the mailbox, so it also verifies a not-yet-verified address.
+      if (!u.emailVerifiedAt) await tx.user.update({ where: { id: u.id }, data: { emailVerifiedAt: now } });
       // A reset proves control of the mailbox; every existing session may belong to an attacker.
       await tx.session.updateMany({
         where: { userId: u.id, revokedAt: null },
