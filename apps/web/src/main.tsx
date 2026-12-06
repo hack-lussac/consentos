@@ -45,6 +45,7 @@ import { DpdpRetentionPage } from "./pages/dpdp-retention";
 import { DpdpGuardiansPage } from "./pages/dpdp-guardians";
 import { GuardianPage } from "./pages/guardian";
 import { OnboardingPage } from "./pages/onboarding";
+import { AccessPage } from "./pages/access";
 import { SubjectPortalPage } from "./pages/portal";
 
 // The design preview ships its own global stylesheet; lazy-loading keeps it off every other page.
@@ -118,6 +119,7 @@ const router = createBrowserRouter([
       { path: "/o/:orgId/onboarding", element: <OnboardingPage /> },
       { path: "/o/:orgId/members", element: <MembersPage /> },
       { path: "/o/:orgId/roles", element: <RolesPage /> },
+      { path: "/o/:orgId/access", element: <AccessPage /> },
       { path: "/o/:orgId/audit", element: <AuditPage /> },
     ],
   },

@@ -60,6 +60,7 @@ export const NAV: NavSection[] = [
   { title: "Organization", pages: [
     { label: "Members", path: "/members", icon: "people", permission: "member:read" },
     { label: "Roles", path: "/roles", icon: "key", permission: "role:read" },
+    { label: "Access and domains", path: "/access", icon: "lock", permission: "organization:read", hint: "Company email lock and your own sign-in address" },
     { label: "Customer onboarding", path: "/onboarding", icon: "rocket" },
   ] },
 ];

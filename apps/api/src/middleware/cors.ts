@@ -1,6 +1,7 @@
 import cors from "cors";
 import type { RequestHandler } from "express";
 import { ForbiddenError } from "../common/errors.js";
+import { isAllowedOrigin } from "./origins.js";
 
 /**
  * Exact-match origin allow-list. Note: CORS only controls whether *browsers* expose responses;
@@ -9,16 +10,19 @@ import { ForbiddenError } from "../common/errors.js";
  */
 export function corsPolicy(allowedOrigins: readonly string[]): RequestHandler[] {
   const allowed = new Set(allowedOrigins);
-  const rejectDisallowedPreflight: RequestHandler = (req, _res, next) => {
+  const rejectDisallowedPreflight: RequestHandler = async (req, _res, next) => {
     const origin = req.get("origin");
-    if (req.method === "OPTIONS" && origin && !allowed.has(origin)) {
+    if (req.method === "OPTIONS" && origin && !(await isAllowedOrigin(origin, allowed))) {
       next(new ForbiddenError("Origin not allowed."));
       return;
     }
     next();
   };
   const handler = cors({
-    origin: (origin, cb) => cb(null, origin !== undefined && allowed.has(origin)),
+    // Static WEB_ORIGIN list, plus customers' verified own domains (middleware/origins.ts).
+    origin: (origin, cb) => {
+      isAllowedOrigin(origin, allowed).then((ok) => cb(null, ok), () => cb(null, false));
+    },
     credentials: true,
     methods: ["GET", "POST", "PATCH", "PUT", "DELETE"],
     allowedHeaders: [

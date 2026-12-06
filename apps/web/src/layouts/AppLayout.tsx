@@ -6,6 +6,7 @@ import { Seal } from "../components/ui";
 import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { useCan, useMyOrgs } from "../lib/hooks";
+import { useTenant } from "../lib/tenant";
 import { SectionBar, SideNav } from "./navigation";
 
 // ------------------------------------------------------------------------------------------ icons
@@ -66,9 +67,17 @@ export function AppLayout() {
   const { data: orgs } = useMyOrgs();
   const can = useCan(orgId ?? "");
   const [open, setOpen] = useState(false);
+  const { data: tenant } = useTenant();
   const current = orgs?.find((o) => o.id === orgId);
 
   useEffect(() => setOpen(false), [location.pathname]);
+
+  // On a customer's own domain only that organization exists (the API enforces the same).
+  useEffect(() => {
+    if (!tenant) return;
+    const outside = location.pathname === "/" || location.pathname === "/onboarding" || (orgId !== undefined && orgId !== tenant.id);
+    if (outside) navigate(`/o/${tenant.id}`, { replace: true });
+  }, [tenant, orgId, location.pathname, navigate]);
 
   const signOut = async () => {
     await api.logout();
@@ -88,7 +97,13 @@ export function AppLayout() {
       </div>
 
       <div className="mx-3 mb-4 flex items-center gap-3 rounded-xl border border-white/10 bg-white/[0.04] p-3">
-        <Seal name={current?.name ?? "ConsentOS"} />
+        <Seal name={tenant?.name ?? current?.name ?? "ConsentOS"} />
+        {tenant ? (
+          <div className="min-w-0 flex-1">
+            <span className="block text-[0.7rem] font-medium text-white/50">Organization</span>
+            <span className="block truncate py-0.5 text-sm font-semibold text-white">{tenant.name}</span>
+          </div>
+        ) : (
         <label className="min-w-0 flex-1">
           <span className="block text-[0.7rem] font-medium text-white/50">Organization</span>
           <select
@@ -105,6 +120,7 @@ export function AppLayout() {
             ))}
           </select>
         </label>
+        )}
       </div>
 
       <nav aria-label="Organization" className="nav-scroll flex-1 space-y-5 overflow-y-auto px-3 pb-4">

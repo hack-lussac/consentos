@@ -10,7 +10,7 @@ import { BadRequestError, ConflictError, ForbiddenError, NotFoundError, RateLimi
 import { Prisma, withTenant, withUser, type Db, type TenantTx } from "../../database/index.js";
 import { generateOpaqueToken, hashToken } from "../auth/index.js";
 import type { EmailSender } from "../notifications/index.js";
-import { isSubset, type OrgContext } from "../permissions/index.js";
+import { EmailDomainNotAllowedError, emailDomainAllowed, isSubset, type OrgContext } from "../permissions/index.js";
 import { uuidv7 } from "../../utils/uuid.js";
 import type { AuditEntry, AuditService } from "../audit/index.js";
 
@@ -293,6 +293,10 @@ export class OrganizationsService {
     const token = `${ctx.orgId}.${generateOpaqueToken()}`;
     const { orgName, roleName, id } = await this.tx(ctx, actor, async (tx) => {
       const role = await this.findGrantableRole(tx, ctx, input.roleKey);
+      const domains = await this.allowedDomains(tx, ctx.orgId);
+      if (!emailDomainAllowed(input.email, domains)) {
+        throw new BadRequestError(`This organization only accepts email addresses at ${domains.join(" or ")}.`);
+      }
       const hourAgo = new Date(this.now().getTime() - 3_600_000);
       const recent = await tx.invitation.count({ where: { organizationId: ctx.orgId, createdAt: { gt: hourAgo } } });
       if (recent >= INVITATIONS_PER_HOUR) throw new RateLimitedError(3600);
@@ -414,6 +418,8 @@ export class OrganizationsService {
       }
       // Bound to the invited address: a forwarded link cannot be redeemed by another account.
       if (inv.email.toLowerCase() !== user.email.toLowerCase()) throw new BadRequestError(INVALID);
+      const domains = await this.allowedDomains(tx, orgId);
+      if (!emailDomainAllowed(user.email, domains)) throw new EmailDomainNotAllowedError(domains);
       const claimed = await tx.invitation.updateMany({
         where: { id: inv.id, acceptedAt: null, revokedAt: null },
         data: { acceptedAt: this.now() },
@@ -579,6 +585,13 @@ export class OrganizationsService {
   }
 
   /** Roles are addressed by key within the current org, so ids from other tenants are meaningless here. */
+  /** Email domain lock (empty = any address). */
+  private async allowedDomains(tx: TenantTx, orgId: string): Promise<string[]> {
+    const [row] = await tx.$queryRaw<{ domains: string[] }[]>`
+      SELECT allowed_email_domains AS domains FROM organizations WHERE id = ${orgId}::uuid`;
+    return row?.domains ?? [];
+  }
+
   private async findGrantableRole(tx: TenantTx, ctx: OrgContext, roleKey: string) {
     const role = await tx.role.findFirst({
       where: { organizationId: ctx.orgId, key: roleKey },

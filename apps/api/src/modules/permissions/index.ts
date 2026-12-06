@@ -30,6 +30,23 @@ export class OrganizationSuspendedError extends AppError {
   }
 }
 
+/** Email domain lock: an empty list allows every address. */
+export function emailDomainAllowed(email: string, domains: readonly string[]): boolean {
+  if (domains.length === 0) return true;
+  const at = email.lastIndexOf("@");
+  return at > 0 && domains.includes(email.slice(at + 1).toLowerCase());
+}
+
+export class EmailDomainNotAllowedError extends AppError {
+  constructor(domains: readonly string[]) {
+    super(
+      403,
+      "email_domain_not_allowed",
+      `This organization only allows accounts with an email address at ${domains.join(" or ")}. Sign in with your work email.`,
+    );
+  }
+}
+
 /** True when every permission in `wanted` is held in `held`. Basis of the anti-escalation rule. */
 export function isSubset(wanted: Iterable<string>, held: ReadonlySet<string>): boolean {
   for (const p of wanted) if (!held.has(p)) return false;
@@ -45,19 +62,26 @@ export class PermissionResolver {
 
   /** Returns null when the user is not an active member (callers answer 404, not 403). */
   async resolve(orgId: string, userId: string): Promise<OrgContext | null> {
-    const row = await withTenant(this.db, { organizationId: orgId, userId }, (tx) =>
-      tx.membership.findFirst({
+    const row = await withTenant(this.db, { organizationId: orgId, userId }, async (tx) => {
+      const m = await tx.membership.findFirst({
         where: { organizationId: orgId, userId, status: "active" },
         select: {
           id: true,
           organization: { select: { status: true } },
           role: { select: { key: true, permissions: { select: { permissionKey: true } } } },
         },
-      }),
-    );
+      });
+      if (!m) return null;
+      // Email domain lock (migration 202612140001): read with the membership, in the same tenant transaction.
+      const [lock] = await tx.$queryRaw<{ domains: string[]; email: string }[]>`
+        SELECT o.allowed_email_domains AS domains, u.email::text AS email
+        FROM organizations o, users u WHERE o.id = ${orgId}::uuid AND u.id = ${userId}::uuid`;
+      return { ...m, lock };
+    });
 
     if (!row) return null;
     if (row.organization.status !== "active") throw new OrganizationSuspendedError();
+    if (row.lock && !emailDomainAllowed(row.lock.email, row.lock.domains)) throw new EmailDomainNotAllowedError(row.lock.domains);
 
     const perms = row.role.permissions.map((p) => p.permissionKey);
     return {

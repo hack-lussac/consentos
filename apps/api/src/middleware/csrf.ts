@@ -1,5 +1,6 @@
 import type { RequestHandler } from "express";
 import { ForbiddenError } from "../common/errors.js";
+import { isAllowedOrigin } from "./origins.js";
 
 export const CSRF_HEADER = "x-csrf-intent";
 
@@ -11,9 +12,9 @@ export const CSRF_HEADER = "x-csrf-intent";
  */
 export function requireCsrfIntent(allowedOrigins: readonly string[]): RequestHandler {
   const allowed = new Set(allowedOrigins);
-  return (req, _res, next) => {
+  return async (req, _res, next) => {
     const origin = req.get("origin");
-    if (req.get(CSRF_HEADER) !== "1" || !origin || !allowed.has(origin)) {
+    if (req.get(CSRF_HEADER) !== "1" || !origin || !(await isAllowedOrigin(origin, allowed))) {
       next(new ForbiddenError("Request blocked by CSRF protection."));
       return;
     }

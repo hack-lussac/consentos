@@ -7,6 +7,7 @@ import { z } from "zod";
 import { Button, Notice, TextField } from "../components/ui";
 import { api, ApiError, tokenFromFragment, type Session } from "../lib/api";
 import { useAuth } from "../lib/auth";
+import { useTenant } from "../lib/tenant";
 
 /** Server-side field errors land on the matching inputs; everything else becomes a form-level message. */
 function applyServerErrors<T extends FieldValues>(
@@ -86,6 +87,7 @@ export function LoginPage() {
   const from = (useLocation().state as { from?: string } | null)?.from ?? "/";
   const [challenge, setChallenge] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+  const { data: tenant } = useTenant();
   const done = (s: Session) => {
     api.setSession(s);
     navigate(from, { replace: true });
@@ -108,7 +110,7 @@ export function LoginPage() {
   if (challenge) return <MfaStep challengeToken={challenge} onDone={done} onRestart={() => setChallenge(null)} />;
   return (
     <AuthFrame
-      title="Sign in"
+      title={tenant ? `Sign in to ${tenant.name}` : "Sign in"}
       footer={
         <>
           New to ConsentOS?{" "}

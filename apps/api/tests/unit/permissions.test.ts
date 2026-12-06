@@ -11,6 +11,7 @@ vi.mock("../../src/database/index.js", () => ({
 
 import { ForbiddenError, NotFoundError } from "../../src/common/errors.js";
 import {
+  EmailDomainNotAllowedError,
   OrganizationSuspendedError,
   PermissionResolver,
   orgContext,
@@ -38,15 +39,18 @@ function membership(status = "active") {
 describe("PermissionResolver security", () => {
   let resolver: PermissionResolver;
   let findFirst: ReturnType<typeof vi.fn>;
+  let queryRaw: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
     vi.clearAllMocks();
     findFirst = vi.fn().mockResolvedValue(membership());
+    queryRaw = vi.fn().mockResolvedValue([{ domains: [], email: "someone@example.com" }]);
 
     withTenantMock.mockImplementation(
       async (_db: Db, _ctx: unknown, callback: (tx: unknown) => Promise<unknown>) =>
         callback({
           membership: { findFirst },
+          $queryRaw: queryRaw,
         }),
     );
 
@@ -76,6 +80,13 @@ describe("PermissionResolver security", () => {
     expect(await resolver.resolve(ORG_ID, USER_ID)).toBeNull();
 
     expect(findFirst).toHaveBeenCalledTimes(2);
+  });
+
+  it("refuses a member whose email domain is outside the organization's domain lock", async () => {
+    queryRaw.mockResolvedValue([{ domains: ["acme.com"], email: "someone@gmail.com" }]);
+    await expect(resolver.resolve(ORG_ID, USER_ID)).rejects.toBeInstanceOf(EmailDomainNotAllowedError);
+    queryRaw.mockResolvedValue([{ domains: ["acme.com"], email: "someone@ACME.com" }]);
+    await expect(resolver.resolve(ORG_ID, USER_ID)).resolves.not.toBeNull();
   });
 
   it("rejects a suspended organization", async () => {

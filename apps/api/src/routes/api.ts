@@ -45,6 +45,8 @@ import {
 import { complianceRouter, complianceOperations, CompliancePostureService } from "../modules/compliance/index.js";
 import { RecordsService, recordsRouter } from "../modules/records/index.js";
 import { AnalyticsService, analyticsRouter } from "../modules/analytics/index.js";
+import { AccessService, accessRouter, tenantGate } from "../modules/access/index.js";
+import { setDynamicOriginCheck } from "../middleware/origins.js";
 import { integrationsRouter, integrationsOperations } from "../modules/integrations/index.js";
 import { buildOpenApi } from "../openapi/build.js";
 import type { ApiOperation } from "../openapi/types.js";
@@ -130,9 +132,23 @@ export function buildApi(deps: ApiDeps): Api {
     ...optionalNow,
   });
 
+  // Organization access: email domain lock + customers' own domains (modules/access).
+  const vercelToken = process.env.VERCEL_API_TOKEN?.trim();
+  const vercelProject = process.env.VERCEL_PROJECT_ID?.trim();
+  const access = new AccessService(deps.db, audit, deps.logger, {
+    publicWebUrl: config.publicWebUrl,
+    staticOrigins: config.corsOrigins,
+    vercel: vercelToken && vercelProject
+      ? { token: vercelToken, projectId: vercelProject, ...(process.env.VERCEL_TEAM_ID?.trim() ? { teamId: process.env.VERCEL_TEAM_ID.trim() } : {}) }
+      : null,
+  });
+  setDynamicOriginCheck((origin) => access.isCustomOrigin(origin));
+
   const router = Router();
   router.use(cookieParser());
+  router.use(tenantGate(access));
   router.use("/auth", auth.router);
+  router.use(accessRouter({ svc: access, authenticate: auth.authenticate, resolver: permissions }));
   router.use(orgs.router);
   router.use(auditR);
   router.use(consent.router);
