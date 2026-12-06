@@ -31,3 +31,4 @@ Hacker*
 id_*
 *.pem
 *.key
+.vercel
