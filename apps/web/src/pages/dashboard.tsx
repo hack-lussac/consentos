@@ -26,9 +26,19 @@ export interface Report {
     medianDays: number | null; previousMedianDays: number | null; series: { b: string; received: number; completed: number }[]; byType: Keyed[]; byStatus: Keyed[] };
   breaches?: { open: number; opened: number; previousOpened: number; overdue: number; bySeverity: Keyed[] };
   risks?: { high: number; medium: number; low: number; overdue: number };
-  compliance?: { unavailable?: true; score: number | null; previousScore: number | null; counts: { pass: number; warn: number; fail: number };
-    history: { day: string; score: number }[]; issues: { code: string; area: string; title: string; status: string; summary: string; fix: string }[] };
+  compliance?: { unavailable?: true; scope?: "website"; score: number | null; previousScore: number | null; counts: { pass: number; warn: number; fail: number };
+    history: { day: string; score: number }[]; issues: Issue[]; organizationIssues?: Issue[] };
+  /** Only when one website is chosen (and the role can read websites). */
+  site?: SiteProfile;
 }
+type Issue = { code: string; area: string; title: string; status: string; summary: string; fix: string };
+type SiteProfile = {
+  id: string; name: string; active: boolean; origins: string[];
+  install: { lastSeenAt: string; lastSeenOrigin: string | null; originAllowed: boolean; lateTrackers: number; firstSeenAt: string | null } | null;
+  lastScan: { at: string; status: string; mode: string; cookies: number | null } | null;
+  banner: { published: boolean; version: number | null; publishedAt: string | null };
+  cookiePolicy: { version: number; publishedAt: string } | null;
+};
 type ConsentTotals = { total: number; grants: number; denies: number; withdrawals: number; people: number };
 
 // ------------------------------------------------------------------------------------------------- words
@@ -128,6 +138,18 @@ export function DashboardPage() {
           {r.websites.length === 0 && (
             <Notice tone="info">No websites yet. <Link className="font-semibold underline" to={`/o/${orgId}/websites`}>Add your website</Link> and install the banner; numbers appear here as visitors make choices.</Notice>
           )}
+          {r.websiteId ? (
+            <>
+              {r.site && <SiteSection site={r.site} orgId={orgId} now={new Date(r.generatedAt).getTime()} />}
+              <Headline r={r} />
+              {r.banner && <BannerSection r={r} orgId={orgId} />}
+              {r.consent && <ConsentSection r={r} orgId={orgId} />}
+              {r.cookies && <CookieSection r={r} orgId={orgId} />}
+              {r.compliance && <ComplianceSection r={r} orgId={orgId} />}
+              {(r.requests || r.breaches || r.compliance?.organizationIssues?.length) && <OrganizationWide r={r} orgId={orgId} />}
+            </>
+          ) : (
+          <>
           <Headline r={r} />
           {r.banner && <BannerSection r={r} orgId={orgId} />}
           {r.consent && <ConsentSection r={r} orgId={orgId} />}
@@ -138,6 +160,8 @@ export function DashboardPage() {
             </div>
           )}
           {(r.compliance || r.breaches) && <ComplianceSection r={r} orgId={orgId} />}
+          </>
+          )}
           {!r.banner && !r.consent && !r.cookies && !r.requests && !r.compliance && (
             <Notice tone="info">Your role doesn't include any of the areas this report covers. An administrator can give you read access to consent, websites, requests or compliance.</Notice>
           )}
@@ -160,6 +184,9 @@ function Tile({ label, value, sub, foot, tone }: { label: string; value: ReactNo
   );
 }
 
+// Static class names (Tailwind only keeps classes it can see), so the row never ends in an empty cell.
+const XL_COLS: Record<number, string> = { 1: "xl:grid-cols-1", 2: "xl:grid-cols-2", 3: "xl:grid-cols-3", 4: "xl:grid-cols-4", 5: "xl:grid-cols-5", 6: "xl:grid-cols-6" };
+
 function Headline({ r }: { r: Report }) {
   const tiles: ReactNode[] = [];
   const b = r.banner, c = r.consent, q = r.requests, k = r.compliance;
@@ -172,14 +199,14 @@ function Headline({ r }: { r: Report }) {
     tiles.push(<Tile key="dec" label="Choices recorded" value={fmtNumber(c.current.total)} foot={`By ${fmtNumber(c.current.people)} people. ${change(c.current.total, c.previous.total, r.days)}`} />);
     tiles.push(<Tile key="wd" label="Consent withdrawn" value={fmtNumber(c.current.withdrawals)} foot={change(c.current.withdrawals, c.previous.withdrawals, r.days)} />);
   }
-  if (q) tiles.push(<Tile key="req" label="Privacy requests received" value={fmtNumber(q.received)}
+  if (q && !r.websiteId) tiles.push(<Tile key="req" label="Privacy requests received" value={fmtNumber(q.received)}
     tone={q.overdue ? "danger" : undefined} foot={q.overdue ? `${q.overdue} open request${q.overdue === 1 ? " is" : "s are"} late now` : change(q.received, q.previousReceived, r.days)} />);
-  if (k && !k.unavailable) tiles.push(<Tile key="score" label="Compliance score" value={k.score ?? "–"} sub="/ 100"
+  if (k && !k.unavailable) tiles.push(<Tile key="score" label={k.scope === "website" ? "Website checks" : "Compliance score"} value={k.score ?? "–"} sub="/ 100"
     tone={k.score == null ? undefined : k.score >= 80 ? "notary" : k.score >= 50 ? "caution" : "danger"}
-    foot={change(k.score, k.previousScore, r.days, "points")} />);
+    foot={k.scope === "website" ? "Cookies and consent on this website" : change(k.score, k.previousScore, r.days, "points")} />);
   if (!tiles.length) return null;
   return (
-    <section aria-label="Headline numbers" className="print-break grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-rule bg-rule md:grid-cols-3 xl:grid-cols-6">
+    <section aria-label="Headline numbers" className={`print-break grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-rule bg-rule md:grid-cols-3 ${XL_COLS[tiles.length] ?? "xl:grid-cols-6"}`}>
       {tiles}
     </section>
   );
@@ -358,12 +385,14 @@ function ComplianceSection({ r, orgId }: { r: Report; orgId: string }) {
   const hist = k?.history ?? [];
   return (
     <section className="flex min-w-0 flex-col gap-4">
-      <SectionTitle title="Compliance" link={{ to: `/o/${orgId}/compliance/posture`, label: "Open compliance score" }}>
-        Checked automatically from your live data. Covers all websites.
+      <SectionTitle title={k?.scope === "website" ? "This website's checks" : "Compliance"} link={{ to: `/o/${orgId}/compliance/posture`, label: "Open compliance score" }}>
+        {k?.scope === "website"
+          ? "The automatic checks about this website: cookie scans, tracking before consent, sorted cookies and recorded choices."
+          : "Checked automatically from your live data. Covers all websites."}
       </SectionTitle>
       <div className="grid gap-4 xl:grid-cols-3">
         {k && (k.unavailable ? <Notice tone="warning">The compliance score couldn't be worked out just now.</Notice> : (
-          <ChartCard title="Score over time" note={hist.length > 1 ? "One point per day the score was checked." : "The trend builds up from today: the score is saved once a day."}
+          <ChartCard title={k.scope === "website" ? "Score for this website" : "Score over time"} note={k.scope === "website" ? "Worked out from this website's checks only." : hist.length > 1 ? "One point per day the score was checked." : "The trend builds up from today: the score is saved once a day."}
             table={{ head: ["Day", "Score"], rows: hist.map((h) => [dateText(h.day), h.score]) }}>
             <div className="flex items-baseline gap-2">
               <span className={`text-4xl font-bold tabular-nums ${k.score == null ? "" : k.score >= 80 ? "text-notary" : k.score >= 50 ? "text-caution" : "text-danger"}`}>{k.score ?? "–"}</span>
@@ -383,7 +412,7 @@ function ComplianceSection({ r, orgId }: { r: Report; orgId: string }) {
         ))}
         {k && !k.unavailable && (
           <section className="print-break flex flex-col gap-3 rounded-xl border border-rule bg-surface p-4 md:p-5 xl:col-span-2">
-            <h3 className="text-sm font-semibold">What is holding the score back</h3>
+            <h3 className="text-sm font-semibold">{k.scope === "website" ? "What to fix on this website" : "What is holding the score back"}</h3>
             {k.issues.length ? (
               <ul className="divide-y divide-rule">
                 {k.issues.slice(0, 6).map((i) => (
@@ -396,8 +425,8 @@ function ComplianceSection({ r, orgId }: { r: Report; orgId: string }) {
                   </li>
                 ))}
               </ul>
-            ) : <p className="text-sm text-notary">Every automatic check passes.</p>}
-            {(b || rk) && (
+            ) : <p className="text-sm text-notary">{k.scope === "website" ? "Every check for this website passes." : "Every automatic check passes."}</p>}
+            {(b || rk) && k.scope !== "website" && (
               <dl className="mt-auto grid grid-cols-2 gap-4 border-t border-rule pt-4 sm:grid-cols-4">
                 {b && <Fact label="Open data breaches" value={b.open} tone={b.overdue ? "danger" : b.open ? "caution" : undefined}>
                   {b.overdue ? `${b.overdue} past a deadline` : b.open ? b.bySeverity.filter((s) => s.n).map((s) => `${s.n} ${word(SEVERITY, s.key).toLowerCase()}`).join(", ") : `${b.opened} reported this period`}
@@ -413,6 +442,108 @@ function ComplianceSection({ r, orgId }: { r: Report; orgId: string }) {
         )}
       </div>
     </section>
+  );
+}
+
+// ------------------------------------------------------------------------------------------------- one website
+const ago = (iso: string, now: number) => {
+  const m = Math.round((now - new Date(iso).getTime()) / 60_000);
+  return m < 2 ? "just now" : m < 60 ? `${m} minutes ago` : m < 48 * 60 ? `${Math.round(m / 60)} hours ago` : `${Math.round(m / 1440)} days ago`;
+};
+type Tone = "ok" | "warn" | "bad";
+const PILL: Record<Tone, string> = { ok: "bg-notary/10 text-notary", warn: "bg-caution/15 text-caution", bad: "bg-danger/10 text-danger" };
+
+function SiteFact({ label, tone, state, children, link }: { label: string; tone: Tone; state: string; children?: ReactNode; link?: { to: string; label: string } }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-1 bg-surface p-4">
+      <p className="text-xs font-medium text-muted">{label}</p>
+      <p><span className={`rounded px-1.5 py-0.5 text-xs font-semibold ${PILL[tone]}`}>{state}</span></p>
+      {children && <p className="text-xs text-muted">{children}</p>}
+      {link && <Link to={link.to} className="no-print mt-auto pt-1 text-xs font-semibold text-notary underline">{link.label}</Link>}
+    </div>
+  );
+}
+
+/** Set-up state of the chosen website: is the snippet live, scanned, banner and cookie policy published. */
+function SiteSection({ site, orgId, now }: { site: SiteProfile; orgId: string; now: number }) {
+  const i = site.install, sc = site.lastScan;
+  const install: { tone: Tone; state: string; note: ReactNode } = !i
+    ? { tone: "bad", state: "Not seen yet", note: "No visit with the snippet so far. Put it as the first line in <head> on every page." }
+    : !i.originAllowed
+      ? { tone: "warn", state: "Wrong address", note: `Seen on ${i.lastSeenOrigin ?? "an address"} that isn't listed for this website, so choices there can't be saved.` }
+      : i.lateTrackers > 0
+        ? { tone: "warn", state: "Move the snippet up", note: `${i.lateTrackers} tracking script(s) load before it. Seen ${ago(i.lastSeenAt, now)}.` }
+        : now - new Date(i.lastSeenAt).getTime() > 7 * 86_400_000
+          ? { tone: "warn", state: "Not seen recently", note: `Last seen ${ago(i.lastSeenAt, now)} on ${i.lastSeenOrigin ?? "the site"}.` }
+          : { tone: "ok", state: "Installed", note: `Seen ${ago(i.lastSeenAt, now)} on ${i.lastSeenOrigin ?? "the site"}.` };
+  return (
+    <section className="flex min-w-0 flex-col gap-3">
+      <SectionTitle title={site.name} link={{ to: `/o/${orgId}/websites`, label: "Manage this website" }}>
+        {site.active ? "" : "This website is switched off. "}
+        {site.origins.length ? `Addresses: ${site.origins.join(", ")}.` : "No addresses added yet."}
+      </SectionTitle>
+      <div className="grid grid-cols-1 gap-px overflow-hidden rounded-xl border border-rule bg-rule sm:grid-cols-2 xl:grid-cols-4">
+        <SiteFact label="Snippet on the website" tone={install.tone} state={install.state} link={{ to: `/o/${orgId}/websites`, label: "Get the snippet" }}>{install.note}</SiteFact>
+        <SiteFact label="Cookie scan" tone={!sc ? "bad" : sc.status === "FAILED" ? "warn" : now - new Date(sc.at).getTime() > 30 * 86_400_000 ? "warn" : "ok"}
+          state={!sc ? "Never scanned" : sc.status === "FAILED" ? "Last scan failed" : sc.status === "COMPLETED" ? "Scanned" : "Scan running"}
+          link={{ to: `/o/${orgId}/cookies`, label: sc ? "Scan again" : "Scan now" }}>
+          {sc ? `${dateText(sc.at)}, ${sc.mode === "BROWSER" ? "full browser scan" : "quick scan"}${typeof sc.cookies === "number" ? `, ${sc.cookies} cookies` : ""}.` : "Scan it to find the cookies it sets."}
+        </SiteFact>
+        <SiteFact label="Consent banner" tone={site.banner.published ? "ok" : "warn"} state={site.banner.published ? `Published v${site.banner.version ?? 1}` : "Default design"}
+          link={{ to: `/o/${orgId}/banner`, label: site.banner.published ? "Edit banner" : "Design and publish" }}>
+          {site.banner.published && site.banner.publishedAt ? `Since ${dateText(site.banner.publishedAt)}.` : "Visitors see the built-in banner until you publish your own."}
+        </SiteFact>
+        <SiteFact label="Cookie policy page" tone={site.cookiePolicy ? "ok" : "warn"} state={site.cookiePolicy ? `Published v${site.cookiePolicy.version}` : "Not published"}
+          link={{ to: `/o/${orgId}/cookie-policy`, label: site.cookiePolicy ? "Open cookie policy" : "Publish it" }}>
+          {site.cookiePolicy ? `Since ${dateText(site.cookiePolicy.publishedAt)}.` : "The public list of cookies on this website."}
+        </SiteFact>
+      </div>
+    </section>
+  );
+}
+
+/** With one website chosen: things that belong to the whole organization, kept apart and folded away. */
+function OrganizationWide({ r, orgId }: { r: Report; orgId: string }) {
+  const issues = r.compliance?.organizationIssues ?? [];
+  const b = r.breaches, rk = r.risks;
+  return (
+    <details className="group rounded-xl border border-rule bg-surface">
+      <summary className="cursor-pointer list-none p-4 md:p-5">
+        <span className="font-semibold">For the whole organization</span>
+        <span className="ml-2 text-sm text-muted">Privacy requests, breaches, risks and records aren't tied to one website.</span>
+        <span className="no-print float-right text-sm font-semibold text-notary group-open:hidden">Show</span>
+        <span className="no-print float-right hidden text-sm font-semibold text-notary group-open:inline">Hide</span>
+      </summary>
+      <div className="flex flex-col gap-6 border-t border-rule p-4 md:p-5">
+        {r.requests && <RequestSection r={r} orgId={orgId} />}
+        {(b || rk) && (
+          <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+            {b && <Fact label="Open data breaches" value={b.open} tone={b.overdue ? "danger" : b.open ? "caution" : undefined}>{b.overdue ? `${b.overdue} past a deadline` : `${b.opened} reported this period`}</Fact>}
+            {rk && <>
+              <Fact label="High risks open" value={rk.high} tone={rk.high ? "danger" : undefined}>Score 15 or more</Fact>
+              <Fact label="Medium risks open" value={rk.medium} tone={rk.medium ? "caution" : undefined}>Score 8 to 14</Fact>
+              <Fact label="Risk actions late" value={rk.overdue} tone={rk.overdue ? "danger" : undefined}>{rk.low} low risks open</Fact>
+            </>}
+          </dl>
+        )}
+        {issues.length > 0 && (
+          <div>
+            <h3 className="mb-1 text-sm font-semibold">Organization checks to fix</h3>
+            <ul className="divide-y divide-rule">
+              {issues.map((i) => (
+                <li key={i.code} className="flex items-start gap-3 py-2.5 text-sm">
+                  <span className={`mt-0.5 shrink-0 rounded px-1.5 py-0.5 text-[11px] font-semibold ${i.status === "FAIL" ? "bg-danger/10 text-danger" : "bg-caution/15 text-caution"}`}>
+                    {i.status === "FAIL" ? "Failing" : "Review"}
+                  </span>
+                  <span className="min-w-0 flex-1"><span className="font-semibold">{i.title}.</span> <span className="text-muted">{i.summary}</span></span>
+                  <Link to={`/o/${orgId}/${i.fix}`} className="no-print shrink-0 text-xs font-semibold text-notary underline">Fix</Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </div>
+    </details>
   );
 }
 

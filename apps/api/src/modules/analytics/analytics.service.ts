@@ -18,7 +18,7 @@ export interface Access {
 }
 export interface Actor { userId: string }
 export interface PostureLike {
-  evaluate(orgId: string, userId: string): Promise<{ score: number | null; counts: Record<string, number>; checks: { code: string; area: string; title: string; status: string; summary: string; fix: string }[] }>;
+  evaluate(orgId: string, userId: string, websiteId?: string | null): Promise<{ score: number | null; counts: Record<string, number>; checks: { code: string; area: string; title: string; status: string; summary: string; fix: string; scope?: string }[] }>;
 }
 
 const DAY = 86_400_000;
@@ -55,6 +55,35 @@ export class AnalyticsService {
       const B = (col: string) => `to_char(date_trunc('${bucket}', ${col}), 'YYYY-MM-DD')`;
 
       const out: Record<string, unknown> = { websites: websites.map((w) => ({ id: w.id, name: w.name, active: w.status === "active" })), buckets, bucket };
+
+      // ------------------------------------------------------------------------------------ one website's profile
+      if (site && access.website) {
+        const w = websites.find((x) => x.id === site)!;
+        const origins = await tx.$queryRaw<{ origin: string }[]>`
+          SELECT origin FROM website_origins WHERE organization_id = ${orgId}::uuid AND website_id = ${site}::uuid ORDER BY created_at`;
+        const [inst] = await tx.$queryRaw<{ last_seen_at: Date | null; last_seen_origin: string | null; origin_allowed: boolean | null; late_trackers: number | null; first_seen_at: Date | null }[]>`
+          SELECT last_seen_at, last_seen_origin, origin_allowed, late_trackers::int AS late_trackers, first_seen_at
+          FROM website_install_status WHERE organization_id = ${orgId}::uuid AND website_id = ${site}::uuid`;
+        const [scan] = await tx.$queryRaw<{ started_at: Date; status: string; scan_mode: string; cookie_count: number | null }[]>`
+          SELECT started_at, status::text AS status, scan_mode, cookie_count FROM cookie_scans
+          WHERE organization_id = ${orgId}::uuid AND website_id = ${site}::uuid ORDER BY started_at DESC LIMIT 1`;
+        const [ban] = await tx.$queryRaw<{ version: number | null; published_at: Date | null; has_published: boolean }[]>`
+          SELECT version, published_at, (published IS NOT NULL) AS has_published FROM website_banner_settings
+          WHERE organization_id = ${orgId}::uuid AND website_id = ${site}::uuid`;
+        const [pol] = await tx.$queryRaw<{ version: number; published_at: Date }[]>`
+          SELECT version, published_at FROM cookie_policy_versions
+          WHERE organization_id = ${orgId}::uuid AND website_id = ${site}::uuid ORDER BY version DESC LIMIT 1`;
+        out.site = {
+          id: w.id, name: w.name, active: w.status === "active", origins: origins.map((o) => o.origin),
+          install: inst?.last_seen_at
+            ? { lastSeenAt: inst.last_seen_at, lastSeenOrigin: inst.last_seen_origin, originAllowed: inst.origin_allowed !== false,
+                lateTrackers: num(inst.late_trackers), firstSeenAt: inst.first_seen_at }
+            : null,
+          lastScan: scan ? { at: scan.started_at, status: scan.status, mode: scan.scan_mode, cookies: scan.cookie_count } : null,
+          banner: ban?.has_published ? { published: true, version: ban.version, publishedAt: ban.published_at } : { published: false, version: null, publishedAt: null },
+          cookiePolicy: pol ? { version: num(pol.version), publishedAt: pol.published_at } : null,
+        };
+      }
 
       // ------------------------------------------------------------------------------------ banner
       if (access.consent || access.website) {
@@ -228,7 +257,26 @@ export class AnalyticsService {
     let compliance: unknown;
     if (access.compliance && this.posture) {
       try {
-        const p = await this.posture.evaluate(orgId, a.userId);
+        const p = await this.posture.evaluate(orgId, a.userId, websiteId);
+        if (websiteId) {
+          // One website: only the checks about that website (cookies, consent records), scored on their own.
+          // The daily history is the organization's, so it is neither written nor shown here.
+          const own = p.checks.filter((x) => x.scope === "website");
+          const n = (st: string) => own.filter((x) => x.status === st).length;
+          const applicable = n("PASS") + n("WARN") + n("FAIL");
+          const others = p.checks.filter((x) => x.scope !== "website" && (x.status === "FAIL" || x.status === "WARN"));
+          compliance = {
+            scope: "website",
+            score: applicable ? Math.round(((n("PASS") + n("WARN") * 0.5) / applicable) * 100) : null,
+            counts: { pass: n("PASS"), warn: n("WARN"), fail: n("FAIL") },
+            previousScore: null, history: [],
+            issues: own.filter((x) => x.status === "FAIL" || x.status === "WARN")
+              .sort((x, y) => (x.status === y.status ? 0 : x.status === "FAIL" ? -1 : 1))
+              .map((x) => ({ code: x.code, area: x.area, title: x.title, status: x.status, summary: x.summary, fix: x.fix })),
+            organizationIssues: others.map((x) => ({ code: x.code, area: x.area, title: x.title, status: x.status, summary: x.summary, fix: x.fix })),
+          };
+          return { generatedAt: new Date().toISOString(), days, range, websiteId, access, ...data, compliance };
+        }
         const c = p.counts;
         const history = await this.tx(orgId, a, async (tx) => {
           if (p.score != null) {
