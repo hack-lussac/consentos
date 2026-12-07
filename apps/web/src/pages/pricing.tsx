@@ -2,6 +2,18 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { BillingToggle, Comparison, EVERY_PLAN, PlanCards, type Catalog } from "../components/pricing";
 
+/** Shown when the API doesn't serve /public/v1/plans (plans not installed yet, or the API is waking up). Keep in step with migration 202612180001. */
+const BUILT_IN: Catalog = {
+  currency: "INR", gstNote: "Prices exclude 18% GST.", contactEmail: null,
+  plans: [
+    { key: "free", name: "Free", monthlyInr: 0, yearlyInr: 0, limits: { websites: 1, members: 2, people_per_month: 3000, site_scans_per_month: 3, data_connections: 0, consent_managers: 0, custom_roles: 0, api_keys: 0, webhooks: 0, custom_domains: 0 } },
+    { key: "starter", name: "Starter", monthlyInr: 1499, yearlyInr: 14990, limits: { websites: 2, members: 3, people_per_month: 25000, site_scans_per_month: 20, data_connections: 0, consent_managers: 0, custom_roles: 0, api_keys: 1, webhooks: 1, custom_domains: 0 } },
+    { key: "growth", name: "Growth", monthlyInr: 6999, yearlyInr: 69990, limits: { websites: 5, members: 10, people_per_month: 200000, site_scans_per_month: 100, data_connections: 1, consent_managers: 2, custom_roles: 0, api_keys: 3, webhooks: 3, custom_domains: 0 } },
+    { key: "business", name: "Business", monthlyInr: 19999, yearlyInr: 199990, limits: { websites: 25, members: 50, people_per_month: 1000000, site_scans_per_month: 500, data_connections: null, consent_managers: null, custom_roles: null, api_keys: null, webhooks: null, custom_domains: 3 } },
+    { key: "enterprise", name: "Enterprise", monthlyInr: null, yearlyInr: null, limits: { websites: null, members: null, people_per_month: null, site_scans_per_month: null, data_connections: null, consent_managers: null, custom_roles: null, api_keys: null, webhooks: null, custom_domains: null } },
+  ],
+};
+
 const FAQ: [string, string][] = [
   ["How does the free trial work?", "Every new organization gets 14 days of Growth, with no card. When the trial ends it moves to Free: nothing is deleted, and you upgrade only if you need more than Free allows."],
   ["What counts as a person recording consent?", "Each different person who makes or changes a consent choice in a calendar month, on any of your websites or through your systems. Choices are always recorded, even past your allowance; we’ll get in touch about a bigger plan."],
@@ -13,13 +25,12 @@ const FAQ: [string, string][] = [
 
 export function PricingPage() {
   const [data, setData] = useState<Catalog | null>(null);
-  const [failed, setFailed] = useState(false);
   const [yearly, setYearly] = useState(false);
   useEffect(() => {
     let live = true;
     fetch("/public/v1/plans", { credentials: "omit" })
       .then((r) => (r.ok ? r.json() as Promise<Catalog> : Promise.reject(new Error(String(r.status)))))
-      .then((d) => live && setData(d), () => live && setFailed(true));
+      .then((d) => live && setData(d), () => live && setData(BUILT_IN));
     document.title = "Pricing · ANTIMORA";
     return () => { live = false; };
   }, []);
@@ -44,8 +55,7 @@ export function PricingPage() {
 
       <main className="mx-auto -mt-6 flex max-w-6xl flex-col gap-14 px-6 pb-20">
         <div className="flex justify-center"><BillingToggle yearly={yearly} onChange={setYearly} /></div>
-        {failed && <p role="alert" className="rounded-xl border border-danger/40 bg-surface p-4 text-sm">Prices couldn’t be loaded. Refresh the page to try again.</p>}
-        {!data && !failed && <p className="text-center text-sm text-muted">Loading prices…</p>}
+        {!data && <p className="text-center text-sm text-muted">Loading prices…</p>}
         {data && (
           <>
             <section aria-labelledby="plans-h" className="flex flex-col gap-4">
