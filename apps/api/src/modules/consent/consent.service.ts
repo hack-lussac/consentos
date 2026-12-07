@@ -699,6 +699,23 @@ export class ConsentService {
     });
   }
 
+  /** The latest consent events, newest first, for the Consent records page. People appear only as a short pseudonymous id. */
+  async recent(orgId: string, actor: Actor, q: { websiteId?: string | undefined; limit: number }) {
+    return this.tx(orgId, actor, async (tx) => {
+      const rows = await tx.consentEvent.findMany({
+        where: { organizationId: orgId, ...(q.websiteId ? { websiteId: q.websiteId } : {}) },
+        include: { purpose: { select: { key: true, name: true } }, version: { select: { version: true } }, website: { select: { name: true } } },
+        orderBy: [{ occurredAt: "desc" }, { seq: "desc" }],
+        take: q.limit,
+      });
+      return rows.map((h) => ({
+        id: h.id, seq: h.seq.toString(), website: h.website.name, purpose: h.purpose.key, purposeName: h.purpose.name,
+        version: h.version.version, action: h.action, method: h.method, jurisdiction: h.jurisdiction, occurredAt: h.occurredAt,
+        person: h.dataSubjectId.slice(-8),
+      }));
+    });
+  }
+
   async jwks() {
     return this.signer.jwks();
   }

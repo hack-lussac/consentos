@@ -144,6 +144,12 @@ export function consentRouter(d: {
       );
     },
   );
+  r.get(
+    `${base}/consents/recent`,
+    ...guard("consent:read"),
+    validate({ query: z.object({ websiteId: z.string().uuid().optional(), limit: z.coerce.number().int().min(1).max(200).default(50) }) }),
+    async (req, res) => void res.json({ data: await svc.recent(org(req), actor(req), res.locals.query) }),
+  );
   r.post(
     `${base}/consents/receipt`,
     ...guard("consent:read"),
