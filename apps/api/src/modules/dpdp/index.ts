@@ -6,3 +6,4 @@ export { ConsentManagerService, cmSign, cmVerify } from "./consent-manager.servi
 export { DpdpProtector } from "./dpdp.crypto.js";
 export { dpdpRouter, dpdpMachineRouter, dpdpPublicRouter } from "./dpdp.routes.js";
 export * from "./dpdp.rules.js";
+export { SiteScanService } from "./site-scan.service.js";

@@ -49,6 +49,7 @@ export const NAV: NavSection[] = [
   { title: "3 · Check and prove", pages: [
     { label: "Compliance", path: "/dpdp", icon: "scale", children: [
       { label: "DPDP readiness", path: "/dpdp", permission: "compliance:read", hint: "What is still missing for Indian law" },
+      { label: "DPDP website scan", path: "/dpdp/scan", permission: "compliance:read", hint: "Score any website against DPDP basics" },
       { label: "Records and risks", path: "/compliance", permission: "compliance:read", also: ["/compliance/classic"], hint: "Data list, risks, deep reviews, law checklist" },
       { label: "Compliance score", path: "/compliance/posture", permission: "compliance:read", hint: "Automatic checks of live data" },
     ] },

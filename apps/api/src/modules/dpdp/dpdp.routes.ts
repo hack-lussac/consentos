@@ -11,6 +11,7 @@ import { DpdpService, type Actor } from "./dpdp.service.js";
 import type { GuardianService } from "./guardian.service.js";
 import type { RetentionService } from "./retention.service.js";
 import type { ConsentManagerService } from "./consent-manager.service.js";
+import type { SiteScanService } from "./site-scan.service.js";
 import { FOURTH_SCHEDULE, ID_TYPES, NOTICE_CSS, NOTICE_LANGUAGES, ORDER_AUTHORITIES, type PublishedNotice } from "./dpdp.rules.js";
 
 const orgParams = z.object({ orgId: z.string().uuid() });
@@ -81,7 +82,7 @@ const h = (fn: (req: Request, res: Response) => Promise<unknown>, status = 200):
 /**
  * Staff routes under /organizations/:orgId/dpdp. Reading needs compliance:read; changes need compliance:manage.
  */
-export function dpdpRouter(d: { dpdp: DpdpService; retention: RetentionService; guardians: GuardianService; managers?: ConsentManagerService; authenticate: RequestHandler; resolver: PermissionResolver }): Router {
+export function dpdpRouter(d: { dpdp: DpdpService; retention: RetentionService; guardians: GuardianService; managers?: ConsentManagerService; scans?: SiteScanService; authenticate: RequestHandler; resolver: PermissionResolver }): Router {
   const r = Router();
   const inOrg = orgContext(d.resolver);
   const read = [d.authenticate, inOrg, requirePermission("compliance:read")];
@@ -121,6 +122,16 @@ export function dpdpRouter(d: { dpdp: DpdpService; retention: RetentionService; 
         "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store" }).send(f.content);
     } catch (e) { next(e); }
   });
+
+  // Website DPDP scans
+  const sc = d.scans;
+  if (sc) {
+    const scanBody = z.strictObject({ url: z.string().trim().min(4).max(2000) });
+    r.get(`${base}/site-scans`, ...read, validate({ params: orgParams }), h((req) => sc.list(P(req).orgId, actorOf(req))));
+    r.post(`${base}/site-scans`, ...manage, validate({ params: orgParams, body: scanBody }), h((req) => sc.run(P(req).orgId, actorOf(req), req.body.url), 201));
+    r.get(`${base}/site-scans/:id`, ...read, validate({ params: idParams }), h((req) => sc.get(P(req).orgId, actorOf(req), P(req).id)));
+    r.delete(`${base}/site-scans/:id`, ...manage, validate({ params: idParams }), h((req) => sc.remove(P(req).orgId, actorOf(req), P(req).id)));
+  }
 
   // Consent Managers registered with the Data Protection Board (Rule 4)
   const cm = d.managers;

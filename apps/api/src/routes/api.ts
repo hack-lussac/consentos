@@ -28,7 +28,7 @@ import { orgContext, PermissionResolver } from "../modules/permissions/index.js"
 import { cookieRouter, cookieOperations, cookieAuditRouter, cookieGovernanceRouter } from "../modules/cookies/index.js";
 import { bannerRouter } from "../modules/banner/index.js";
 import { iabRouter, iabPublicRouter } from "../modules/iab/index.js";
-import { ConsentManagerService, DpdpProtector, DpdpService, GuardianService, RetentionService, dpdpMachineRouter, dpdpPublicRouter, dpdpRouter } from "../modules/dpdp/index.js";
+import { ConsentManagerService, DpdpProtector, SiteScanService, DpdpService, GuardianService, RetentionService, dpdpMachineRouter, dpdpPublicRouter, dpdpRouter } from "../modules/dpdp/index.js";
 import { sendSignedWebhook } from "../modules/integrations/index.js";
 import { BreachService, ContactProtector, breachRouter } from "../modules/breaches/index.js";
 import { quickSetupRouter } from "../modules/consent/quick-setup.routes.js";
@@ -175,7 +175,7 @@ export function buildApi(deps: ApiDeps): Api {
   const dpdpRetention = new RetentionService(deps.db, audit, email, dpdpProtect);
   const dpdpGuardians = new GuardianService(deps.db, audit, email, dpdpProtect, dpdp, { publicWebUrl: config.publicWebUrl });
   const dpdpManagers = new ConsentManagerService(deps.db, audit, consent.service, dpdpProtect, sendSignedWebhook);
-  router.use(dpdpRouter({ dpdp, retention: dpdpRetention, guardians: dpdpGuardians, managers: dpdpManagers, authenticate: auth.authenticate, resolver: permissions }));
+  router.use(dpdpRouter({ dpdp, retention: dpdpRetention, guardians: dpdpGuardians, managers: dpdpManagers, scans: new SiteScanService(deps.db, audit), authenticate: auth.authenticate, resolver: permissions }));
   router.use(dpdpMachineRouter({ db: deps.db, limiter, retention: dpdpRetention, guardians: dpdpGuardians }));
   const privacy = privacyRouter({ db: deps.db, authenticate: auth.authenticate, resolver: permissions });
   router.use(privacy);

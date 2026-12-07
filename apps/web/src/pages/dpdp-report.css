@@ -1,0 +1,12 @@
+/* DPDP readiness and website scan reports: screen hides the print header; print hides the app around the report. */
+@media screen { .print-only { display: none !important; } }
+@media print {
+  @page { margin: 14mm; }
+  html, body, #root, #root > div, #main, #main > div { background: #fff !important; }
+  #main ~ *, aside, .no-print, nav[aria-label="Breadcrumb"], nav[aria-label$=" pages"] { display: none !important; }
+  #main { padding: 0 !important; max-width: none !important; }
+  .print-only { display: block !important; }
+  section { box-shadow: none !important; }
+  li { break-inside: avoid; }
+  a { text-decoration: none; }
+}

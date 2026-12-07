@@ -5,6 +5,7 @@ import type { ConsentService } from "../consent/index.js";
 import { categoryPurposeMap } from "../consent/loader.routes.js";
 import { sha256 } from "./dpdp.crypto.js";
 import { noticeTemplates } from "./dpdp.templates.js";
+import { band, nextActions, weightedScore } from "./dpdp.priority.js";
 import {
   ATTESTATIONS,
   BOARD_URL,
@@ -435,11 +436,24 @@ export class DpdpService extends DpdpBase {
           status: at?.done ? "PASS" : "WARN", summary: at?.done ? `Confirmed ${at.at.slice(0, 10)}${at.note ? `: ${at.note}` : ""}` : a.help, details: [] });
       }
 
-      const counted = checks.filter((c) => c.status !== "NOT_APPLICABLE");
-      const score = counted.length ? Math.round((counted.filter((c) => c.status === "PASS").length / counted.length) * 100) : null;
+      // Weighted by risk (dpdp.priority.ts): a warning earns half, a failure nothing.
+      const score = weightedScore(checks);
       const daysLeft = Math.ceil((Date.parse(`${DPDP_DATES.coreDuties}T00:00:00+05:30`) - Date.now()) / 86_400_000);
+      const n = (k: string) => checks.filter((c) => c.status === k).length;
+      // One history point per day, the last result of that day (India time).
+      if (score !== null) {
+        await tx.$executeRaw`
+          INSERT INTO dpdp_readiness_history (organization_id, day, score, passing, warnings, failing)
+          VALUES (${orgId}::uuid, (now() AT TIME ZONE 'Asia/Kolkata')::date, ${score}, ${n("PASS")}, ${n("WARN")}, ${n("FAIL")})
+          ON CONFLICT (organization_id, day) DO UPDATE SET score = EXCLUDED.score, passing = EXCLUDED.passing,
+            warnings = EXCLUDED.warnings, failing = EXCLUDED.failing, updated_at = now()`.catch(() => 0);
+      }
+      const history = await tx.$queryRaw<{ day: Date; score: number }[]>`
+        SELECT day, score FROM dpdp_readiness_history WHERE organization_id = ${orgId}::uuid AND day > (now() AT TIME ZONE 'Asia/Kolkata')::date - 90
+        ORDER BY day`.catch(() => [] as { day: Date; score: number }[]);
       return {
-        generatedAt: new Date().toISOString(), score, daysLeft, dates: DPDP_DATES, boardUrl: BOARD_URL, settings: s,
+        generatedAt: new Date().toISOString(), score, verdict: band(score), daysLeft, dates: DPDP_DATES, boardUrl: BOARD_URL, settings: s,
+        actions: nextActions(checks), history: history.map((h) => ({ day: h.day.toISOString().slice(0, 10), score: h.score })),
         counts: { PASS: 0, WARN: 0, FAIL: 0, NOT_APPLICABLE: 0, ...Object.fromEntries(["PASS", "WARN", "FAIL", "NOT_APPLICABLE"].map((k) => [k, checks.filter((c) => c.status === k).length])) },
         checks,
       };

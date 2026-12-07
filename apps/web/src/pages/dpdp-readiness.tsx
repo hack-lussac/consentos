@@ -3,7 +3,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
 import { Badge, Button, Notice, PageHeader, SelectField, TextField } from "../components/ui";
 import { api, ApiError } from "../lib/api";
-import { useCan } from "../lib/hooks";
+import { useCan, useOrg } from "../lib/hooks";
+import { NextActions, ReportHeader, ScoreCard, type NextAction, type Verdict } from "../components/dpdp-score";
+import "./dpdp-report.css";
 
 type Status = "PASS" | "WARN" | "FAIL" | "NOT_APPLICABLE";
 type Check = { code: string; area: string; title: string; ref: string; status: Status; summary: string; details: string[]; fix: string; manual?: boolean; note?: string; confirmedAt?: string | null };
@@ -12,7 +14,7 @@ export type DpdpSettings = {
   isSdf: boolean; thirdSchedule: "NONE" | "ECOMMERCE" | "GAMING" | "SOCIAL"; children: "NO" | "POSSIBLE" | "YES"; disabilityGuardians: boolean; exemptions: string[];
   guardianLinkDays: number; guardianReview: boolean; saved?: boolean; attestations?: unknown;
 };
-type Readiness = { score: number | null; daysLeft: number; dates: Record<string, string>; counts: Record<Status, number>; checks: Check[] };
+type Readiness = { score: number | null; verdict: Verdict; daysLeft: number; dates: Record<string, string>; counts: Record<Status, number>; checks: Check[]; actions: NextAction[]; history: { day: string; score: number }[] };
 
 export const errorText = (e: unknown) => (e instanceof ApiError ? e.message : "Something went wrong. Try again.");
 const TONE: Record<Status, "notary" | "caution" | "danger" | "neutral"> = { PASS: "notary", WARN: "caution", FAIL: "danger", NOT_APPLICABLE: "neutral" };
@@ -74,30 +76,52 @@ export function DpdpReadinessPage() {
   });
   const set = (p: Partial<DpdpSettings>) => s && setS({ ...s, ...p });
   const r = data.data;
+  const org = useOrg(orgId).data;
+  // Compare with the oldest point in the last 30 days (or the first ever), so the change means something.
+  const prev = r && r.history.length > 1 ? (r.history.find((h) => Date.parse(h.day) >= Date.parse(r.history.at(-1)!.day) - 30 * 86_400_000 && h.day !== r.history.at(-1)!.day) ?? r.history[0]!) : null;
+  const fixLink = (a: NextAction) => {
+    const f = FIX[a.fix];
+    if (f) return { to: `/o/${orgId}/${f[0]}`, label: f[1] };
+    const c = r?.checks.find((x) => x.code === a.code);
+    return c?.manual ? { to: `/o/${orgId}/dpdp#check-${c.code}`, label: "Confirm" } : null;
+  };
   const areas = r ? [...new Set(r.checks.map((c) => c.area))] : [];
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title="DPDP readiness">
-        India's Digital Personal Data Protection Act, 2023 and the DPDP Rules, 2025. The main duties apply from 13 May 2027. ANTIMORA checks what it can see
-        and lists the rest for you to confirm. This is a working checklist, not legal advice.
-      </PageHeader>
+      <ReportHeader title="DPDP readiness report" org={org?.name ?? ""} />
+      <div className="no-print">
+        <PageHeader title="DPDP readiness">
+          India's Digital Personal Data Protection Act, 2023 and the DPDP Rules, 2025. The main duties apply from 13 May 2027. ANTIMORA checks what it can see
+          and lists the rest for you to confirm. This is a working checklist, not legal advice.
+        </PageHeader>
+        <div className="-mt-4 flex flex-wrap gap-2">
+          <Button variant="secondary" disabled={!r} onClick={() => window.print()}>Download report (PDF)</Button>
+          <Link to={`/o/${orgId}/dpdp/scan`} className="inline-flex items-center rounded-lg px-3 text-sm font-semibold text-notary underline-offset-2 hover:underline">Scan a website</Link>
+        </div>
+      </div>
       {data.isError && <Notice tone="error">{errorText(data.error)}</Notice>}
       {flash && <Notice tone={flash.tone}>{flash.text}</Notice>}
       {r && (
         <div className="grid gap-4 sm:grid-cols-3">
+          <ScoreCard score={r.score} verdict={r.verdict} previous={prev} label="DPDP readiness score" />
           <div className="rounded-xl border border-rule bg-surface p-5">
             <p className="text-sm text-muted">Days until 13 May 2027</p>
-            <p className="text-3xl font-semibold">{r.daysLeft > 0 ? r.daysLeft : "In force"}</p>
+            <p className="mt-1 text-4xl font-bold tabular-nums">{r.daysLeft > 0 ? r.daysLeft : "In force"}</p>
+            <p className="mt-1 text-sm text-muted">When notice, consent, rights, breach and children’s duties apply.</p>
           </div>
-          <div className="rounded-xl border border-rule bg-surface p-5">
-            <p className="text-sm text-muted">Ready</p>
-            <p className="text-3xl font-semibold">{r.score === null ? "–" : `${r.score}%`}</p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-rule bg-surface p-5 text-sm">
-            <Badge tone="notary">{r.counts.PASS} done</Badge><Badge tone="caution">{r.counts.WARN} to do</Badge><Badge tone="danger">{r.counts.FAIL} missing</Badge>
+          <div className="flex flex-col gap-2 rounded-xl border border-rule bg-surface p-5 text-sm">
+            <p className="text-sm text-muted">Checks</p>
+            <div className="flex flex-wrap gap-2"><Badge tone="notary">{r.counts.PASS} done</Badge><Badge tone="caution">{r.counts.WARN} to do</Badge><Badge tone="danger">{r.counts.FAIL} missing</Badge></div>
+            {r.counts.NOT_APPLICABLE > 0 && <p className="text-xs text-muted">{r.counts.NOT_APPLICABLE} don’t apply to you and aren’t scored.</p>}
           </div>
         </div>
+      )}
+
+      {r && (
+        <Panel title="Next actions" description="What to do first: missing items before unconfirmed ones, and the duties with the biggest legal risk first.">
+          <NextActions actions={r.actions} fixLink={fixLink} empty="Nothing open. Keep confirming the manual items as things change." />
+        </Panel>
       )}
 
       {r && areas.map((area) => (
@@ -111,7 +135,7 @@ export function DpdpReadinessPage() {
       ))}
 
       {s && (
-        <Panel id="profile" title="Your DPDP profile" description="Used by the checklist, printed on your notices, and used for parental consent.">
+        <div className="no-print"><Panel id="profile" title="Your DPDP profile" description="Used by the checklist, printed on your notices, and used for parental consent.">
           <fieldset disabled={!manage} className="grid gap-4 md:grid-cols-2">
             <TextField label="Contact person or DPO" value={s.contactName} maxLength={200} onChange={(e) => set({ contactName: e.target.value })} hint="Answers people's questions about their personal data (Rule 9)" />
             <SelectField label="Role" value={s.contactRole} onChange={(e) => set({ contactRole: e.target.value as DpdpSettings["contactRole"] })}>
@@ -152,7 +176,7 @@ export function DpdpReadinessPage() {
             </fieldset>
           </fieldset>
           {manage && <div><Button onClick={() => save.mutate()} disabled={save.isPending}>{save.isPending ? "Saving…" : "Save profile"}</Button></div>}
-        </Panel>
+        </Panel></div>
       )}
     </div>
   );
@@ -163,7 +187,7 @@ function CheckRow({ c, orgId, manage, onAttest, busy }: { c: Check; orgId: strin
   const [open, setOpen] = useState(false);
   const fix = FIX[c.fix];
   return (
-    <li className="flex flex-col gap-2 py-3">
+    <li id={`check-${c.code}`} className="flex flex-col gap-2 py-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="font-semibold">{c.title} <span className="text-xs font-normal text-muted">{c.ref}</span></p>
