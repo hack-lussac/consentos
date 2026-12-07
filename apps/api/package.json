@@ -16,6 +16,8 @@
     "db:migrate:prisma": "prisma migrate deploy",
     "db:seed": "pnpm --filter \"@consentos/api^...\" build && prisma generate && tsx prisma/seed.ts",
     "db:migrate:env": "node --env-file=../../.env --import tsx scripts/migrate.ts",
+    "plan:list": "node --env-file=../../.env --import tsx scripts/set-plan.ts list",
+    "plan:set": "node --env-file=../../.env --import tsx scripts/set-plan.ts",
     "db:seed:env": "pnpm --filter \"@consentos/api^...\" build && prisma generate && node --env-file=../../.env --import tsx prisma/seed.ts",
     "start:env": "node --env-file=../../.env dist/server.js",
     "worker:webhooks": "node --env-file=../../.env --import tsx src/modules/integrations/worker-main.ts",

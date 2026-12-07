@@ -6,6 +6,7 @@ import type { AuditService } from "../audit/index.js";
 import { generateOpaqueToken } from "../auth/index.js";
 import { emailDomainAllowed, type OrgContext } from "../permissions/index.js";
 import { uuidv7 } from "../../utils/uuid.js";
+import { fromPlanLimit } from "../../common/plan-limit.js";
 
 export interface AccessActor {
   userId: string;
@@ -220,6 +221,8 @@ export class AccessService {
         await this.log(tx, ctx, actor, "organization.custom_domain_added", id, { hostname });
       });
     } catch (err) {
+      const limit = fromPlanLimit(err);
+      if (limit) throw limit;
       if (err instanceof Prisma.PrismaClientKnownRequestError && /unique|23505|P2010/i.test(`${err.code} ${err.message}`)) {
         throw new ConflictError("This domain is already in use by an organization.");
       }

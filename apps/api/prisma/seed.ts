@@ -11,6 +11,8 @@ const PLANS = [
   { key: "free", name: "Free" },
   { key: "starter", name: "Starter" },
   { key: "professional", name: "Professional" },
+  { key: "growth", name: "Growth" },
+  { key: "business", name: "Business" },
   { key: "enterprise", name: "Enterprise" },
 ] as const;
 

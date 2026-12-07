@@ -14,6 +14,7 @@ import {
 } from "../common/errors.js";
 import { safePath } from "../common/logger.js";
 import { zodToFieldErrors } from "./validate.js";
+import { fromPlanLimit } from "../common/plan-limit.js";
 import { ZodError } from "zod";
 
 export const notFoundHandler: RequestHandler = (_req, _res, next) => next(new NotFoundError());
@@ -40,7 +41,7 @@ export function errorHandler(logger: Logger): ErrorRequestHandler {
     let appErr: AppError;
     if (err instanceof AppError) appErr = err;
     else if (err instanceof ZodError) appErr = new ValidationError(zodToFieldErrors(err));
-    else appErr = fromBodyParser(err) ?? INTERNAL_ERROR;
+    else appErr = fromBodyParser(err) ?? fromPlanLimit(err) ?? INTERNAL_ERROR;
 
     const logCtx = {
       requestId: req.requestId,

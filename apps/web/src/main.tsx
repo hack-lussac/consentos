@@ -45,6 +45,8 @@ import { DpdpRetentionPage } from "./pages/dpdp-retention";
 import { DpdpGuardiansPage } from "./pages/dpdp-guardians";
 import { DpdpConsentManagersPage } from "./pages/dpdp-consent-managers";
 import { DpdpScanPage } from "./pages/dpdp-scan";
+import { PricingPage } from "./pages/pricing";
+import { PlanPage } from "./pages/plan";
 import { GuardianPage } from "./pages/guardian";
 import { OnboardingPage } from "./pages/onboarding";
 import { DataConnectionsPage } from "./pages/data-connections";
@@ -67,6 +69,7 @@ const queryClient = new QueryClient({
 const router = createBrowserRouter([
   { path: "/login", element: <LoginPage /> },
   { path: "/register", element: <RegisterPage /> },
+  { path: "/pricing", element: <PricingPage /> },
   { path: "/verify-email", element: <VerifyEmailPage /> },
   { path: "/forgot-password", element: <ForgotPasswordPage /> },
   { path: "/reset-password", element: <ResetPasswordPage /> },
@@ -121,6 +124,7 @@ const router = createBrowserRouter([
       { path: "/o/:orgId/dpdp/guardians", element: <DpdpGuardiansPage /> },
       { path: "/o/:orgId/dpdp/consent-managers", element: <DpdpConsentManagersPage /> },
       { path: "/o/:orgId/dpdp/scan", element: <DpdpScanPage /> },
+      { path: "/o/:orgId/plan", element: <PlanPage /> },
       { path: "/onboarding", element: <OnboardingPage /> },
       { path: "/o/:orgId/onboarding", element: <OnboardingPage /> },
       { path: "/o/:orgId/members", element: <MembersPage /> },

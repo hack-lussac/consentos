@@ -30,6 +30,7 @@ import { bannerRouter } from "../modules/banner/index.js";
 import { iabRouter, iabPublicRouter } from "../modules/iab/index.js";
 import { ConsentManagerService, DpdpProtector, SiteScanService, DpdpService, GuardianService, RetentionService, dpdpMachineRouter, dpdpPublicRouter, dpdpRouter } from "../modules/dpdp/index.js";
 import { sendSignedWebhook } from "../modules/integrations/index.js";
+import { PlanService, plansPublicRouter, plansRouter } from "../modules/billing/index.js";
 import { BreachService, ContactProtector, breachRouter } from "../modules/breaches/index.js";
 import { quickSetupRouter } from "../modules/consent/quick-setup.routes.js";
 import { loaderRouter } from "../modules/consent/loader.routes.js";
@@ -205,7 +206,10 @@ export function buildApi(deps: ApiDeps): Api {
 
   // Public routers: data-subject portal + token export download (own body parser and rate limits),
   // then the website-facing consent API. Mounted at /public/v1 before the staff CORS policy.
+  const plans = new PlanService(deps.db, deps.config.salesEmail);
+  router.use(plansRouter({ svc: plans, authenticate: auth.authenticate, resolver: permissions }));
   const publicRouter = Router();
+  publicRouter.use(plansPublicRouter(plans));
   publicRouter.use("/dsr-portal", buildSubjectPortalRouter(limiter));
   publicRouter.use("/dsr-exports", buildExportDownloadRouter(limiter));
   publicRouter.use(consent.publicRouter);

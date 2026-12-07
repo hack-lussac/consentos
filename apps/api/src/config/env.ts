@@ -48,6 +48,8 @@ const envSchema = z
     EMAIL_TRANSPORT: z.enum(["console", "capture", "resend"]).default("console"),
     RESEND_API_KEY: z.string().min(1).optional(),
     EMAIL_FROM: z.string().email().default("no-reply@consentos.local"),
+    // Where "Upgrade" and "Talk to us" on the pricing and Plan pages send people (optional).
+    SALES_EMAIL: z.string().email().optional(),
     LOGIN_MAX_ATTEMPTS_PER_EMAIL: z.coerce.number().int().min(1).default(10),
     LOGIN_MAX_ATTEMPTS_PER_IP: z.coerce.number().int().min(1).default(50),
     AUTH_RATE_WINDOW_SECONDS: z.coerce.number().int().min(1).default(900),
@@ -141,6 +143,7 @@ export type Config = Readonly<{
     lockoutThreshold: number;
   }>;
   email: Readonly<{ transport: "console" | "capture" | "resend"; from: string; resendApiKey: string | null }>;
+  salesEmail: string | null;
   rateLimitPrefix: string;
   mfa: Readonly<{ encryptionKey: Buffer; issuer: string }>;
   consent: Readonly<{ subjectRefKey: Buffer }>;
@@ -193,6 +196,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       lockoutThreshold: e.LOCKOUT_THRESHOLD,
     }),
     email: Object.freeze({ transport: e.EMAIL_TRANSPORT, from: e.EMAIL_FROM, resendApiKey: e.RESEND_API_KEY ?? null }),
+    salesEmail: e.SALES_EMAIL ?? null,
     rateLimitPrefix: e.RATE_LIMIT_PREFIX,
     mfa: Object.freeze({ encryptionKey: Buffer.from(e.MFA_ENCRYPTION_KEY, "base64"), issuer: e.MFA_ISSUER }),
     consent: Object.freeze({ subjectRefKey: Buffer.from(e.SUBJECT_REF_KEY, "base64") }),

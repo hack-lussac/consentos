@@ -84,10 +84,11 @@ export class OrganizationsService {
       select: { emailVerifiedAt: true },
     });
     if (!user.emailVerifiedAt) throw new ForbiddenError("Verify your email address before creating an organization.");
-    const plan = await this.db.plan.findFirstOrThrow({
-      where: { key: "free", isActive: true },
-      orderBy: { version: "desc" },
-    });
+    // New organizations start on a 14-day Growth trial and count as Free when it ends (plan limits: migration 202612180001).
+    const plan =
+      (await this.db.plan.findFirst({ where: { key: "growth", isActive: true }, orderBy: { version: "desc" } })) ??
+      (await this.db.plan.findFirstOrThrow({ where: { key: "free", isActive: true }, orderBy: { version: "desc" } }));
+    const trial = plan.key === "growth";
     // Id generated up front so the tenant context can be set before INSERT ... RETURNING (ADR-0002).
     const orgId = uuidv7();
     try {
@@ -119,7 +120,10 @@ export class OrganizationsService {
           data: { id: uuidv7(), organizationId: orgId, userId: actor.userId, roleId: adminRoleId },
         });
         await tx.subscription.create({
-          data: { id: uuidv7(), organizationId: orgId, planId: plan.id, status: "active" },
+          data: {
+            id: uuidv7(), organizationId: orgId, planId: plan.id, status: trial ? "trialing" : "active",
+            currentPeriodEnd: trial ? new Date(Date.now() + 14 * 86_400_000) : null,
+          },
         });
         await this.log(tx, orgId, actor, {
           action: "organization.created",

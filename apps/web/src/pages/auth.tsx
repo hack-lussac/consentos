@@ -273,6 +273,10 @@ export function RegisterPage() {
           <Link className="font-semibold text-notary underline" to="/login">
             Sign in
           </Link>
+          {" · "}
+          <Link className="underline" to="/pricing">
+            See pricing
+          </Link>
         </>
       }
     >
