@@ -521,6 +521,7 @@ enum ConsentMethod {
   preference_center
   api
   import
+  consent_manager
 
   @@map("consent_method")
 }

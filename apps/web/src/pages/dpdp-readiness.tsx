@@ -19,6 +19,7 @@ const TONE: Record<Status, "notary" | "caution" | "danger" | "neutral"> = { PASS
 const WORD: Record<Status, string> = { PASS: "Done", WARN: "To do", FAIL: "Missing", NOT_APPLICABLE: "Not applicable" };
 const FIX: Record<string, [string, string]> = {
   "dpdp-notice": ["dpdp/notice", "Open notices"], "dpdp-retention": ["dpdp/retention", "Open retention"], "dpdp-guardians": ["dpdp/guardians", "Open parental consent"],
+  "dpdp-consent-managers": ["dpdp/consent-managers", "Open Consent Managers"],
   "dpdp-settings": ["dpdp#profile", "Edit profile"], dsr: ["dsr", "Open requests"], breaches: ["breaches", "Open breaches"],
 };
 

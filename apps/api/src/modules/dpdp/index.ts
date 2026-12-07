@@ -2,6 +2,7 @@
 export { DpdpService, type Actor } from "./dpdp.service.js";
 export { RetentionService } from "./retention.service.js";
 export { GuardianService } from "./guardian.service.js";
+export { ConsentManagerService, cmSign, cmVerify } from "./consent-manager.service.js";
 export { DpdpProtector } from "./dpdp.crypto.js";
 export { dpdpRouter, dpdpMachineRouter, dpdpPublicRouter } from "./dpdp.routes.js";
 export * from "./dpdp.rules.js";

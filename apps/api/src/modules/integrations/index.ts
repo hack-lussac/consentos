@@ -7,3 +7,4 @@ export { WebhookWorker } from "./webhook-worker.js";
 export * from "./connectors/index.js";
 export { integrationsOperations } from "./openapi.js";
 export { isPublicIpAddress } from "./webhook-ip.js";
+export { sendSignedWebhook } from "./webhook-transport.js";

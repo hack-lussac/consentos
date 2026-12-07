@@ -3,6 +3,7 @@
  * the dates, schedules and checks ANTIMORA builds on. Pure functions only (no database), so they can be tested alone.
  * These are operational aids, not legal advice.
  */
+import { MORE_LABELS } from "./dpdp.templates.js";
 
 export const DPDP_DATES = {
   rulesNotified: "2025-11-13",
@@ -83,7 +84,7 @@ export interface NoticeContact {
 /** What a published version stores: the draft plus the contact details as they were at publishing. */
 export interface PublishedNotice extends NoticeDraft { contact: NoticeContact; websiteName: string }
 
-export const LABELS: Record<"en" | "hi", NoticeLabels> = {
+export const LABELS: Record<string, NoticeLabels> & Record<"en" | "hi", NoticeLabels> = {
   en: {
     title: "Privacy notice", data: "Personal data we process", purposes: "Why we use it", dataUsed: "Data used", retention: "How long we keep it",
     withdraw: "Withdraw your consent", rights: "Your rights", complaints: "Grievances and complaints", contact: "Contact", version: "Version",
@@ -99,7 +100,7 @@ export const LABELS: Record<"en" | "hi", NoticeLabels> = {
     grievance: "हम शिकायतों का उत्तर {days} दिनों के भीतर देते हैं।",
     board: "यदि आप हमारे उत्तर से संतुष्ट नहीं हैं, तो आप भारतीय डेटा संरक्षण बोर्ड से शिकायत कर सकते हैं।",
     dpo: "डेटा संरक्षण अधिकारी", contactPerson: "आपके व्यक्तिगत डेटा से जुड़े प्रश्नों के लिए संपर्क", languages: "यह सूचना इस भाषा में पढ़ें",
-  },
+  },  ...MORE_LABELS,
 };
 
 export const emptyNotice = (): NoticeDraft => ({
@@ -179,7 +180,7 @@ const para = (t: string) => esc(t).split(/\n{2,}/).map((p) => `<p>${p.replace(/\
 /** The notice in one language as plain data (for the JSON endpoint and the guardian page). */
 export function localise(n: PublishedNotice, lang: string) {
   const t = (lang !== "en" && n.translations[lang]) || {};
-  const L: NoticeLabels = { ...LABELS.en, ...(lang === "hi" ? LABELS.hi : {}), ...(t.labels ?? {}) };
+  const L: NoticeLabels = { ...LABELS.en, ...(lang !== "en" ? LABELS[lang] ?? {} : {}), ...(t.labels ?? {}) };
   return {
     lang, labels: L,
     title: t.title || (lang !== "en" && (!n.title || n.title === LABELS.en.title) ? L.title : n.title || L.title), intro: t.intro || n.intro,

@@ -36,6 +36,7 @@ const paths: Record<string, ReactNode> = {
   flag: <><path d="M5 17V3.5M5 4h9l-1.8 3L14 10H5" /></>,
   hourglass: <><path d="M6 3h8M6 17h8M7 3c0 4 6 4 6 7s-6 3-6 7M13 3c0 4-6 4-6 7s6 3 6 7" /></>,
   family: <><circle cx="7" cy="6" r="2.3" /><circle cx="14" cy="8.5" r="1.7" /><path d="M2.8 16a4.3 4.3 0 0 1 8.4 0M11.3 16a3 3 0 0 1 5.6 0" /></>,
+  handshake: <><path d="M2 8l3.5-3h3L11 7l-2 2a1.4 1.4 0 0 1-2-2" /><path d="M18 8l-3.5-3H12" /><path d="M4 9.5l5.5 5.5a1.4 1.4 0 0 0 2-2M8 12l2.5 2.5a1.4 1.4 0 0 0 2-2l-1-1M11.5 11.5l1 1a1.4 1.4 0 0 0 2-2L16 9" /></>,
   compass: <><circle cx="10" cy="10" r="7" /><path d="m12.8 7.2-1.7 3.9-3.9 1.7 1.7-3.9 3.9-1.7Z" /></>,
   lock: <><rect x="4.5" y="9" width="11" height="8" rx="1.5" /><path d="M7 9V6.5a3 3 0 0 1 6 0V9" /></>,
   exit: <><path d="M8 4H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3M12 6.5 15.5 10 12 13.5M15.5 10H8" /></>,

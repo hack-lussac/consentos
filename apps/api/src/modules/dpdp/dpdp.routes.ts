@@ -10,6 +10,7 @@ import { orgContext, requirePermission, type PermissionResolver } from "../permi
 import { DpdpService, type Actor } from "./dpdp.service.js";
 import type { GuardianService } from "./guardian.service.js";
 import type { RetentionService } from "./retention.service.js";
+import type { ConsentManagerService } from "./consent-manager.service.js";
 import { FOURTH_SCHEDULE, ID_TYPES, NOTICE_CSS, NOTICE_LANGUAGES, ORDER_AUTHORITIES, type PublishedNotice } from "./dpdp.rules.js";
 
 const orgParams = z.object({ orgId: z.string().uuid() });
@@ -66,6 +67,11 @@ const guardianBody = z.strictObject({
   verifiedByRecords: z.strictObject({ note: z.string().trim().min(5).max(500) }).nullable().optional(),
 });
 const reviewBody = z.strictObject({ approve: z.boolean(), note: text(2000) });
+const managerBody = z.strictObject({
+  name: z.string().trim().min(2).max(120), registrationNo: z.string().trim().min(1).max(80), websiteId: z.string().uuid(),
+  callbackUrl: z.string().trim().max(500).nullable(), status: z.enum(["ACTIVE", "PAUSED"]).optional(),
+  purposeMap: z.record(z.string().trim().min(1).max(64), key).refine((m) => Object.keys(m).length <= 100, "At most 100 purposes."),
+});
 
 const actorOf = (req: Request): Actor => ({ userId: req.auth!.userId, requestId: req.requestId, ip: truncateIp(req.ip) });
 const h = (fn: (req: Request, res: Response) => Promise<unknown>, status = 200): RequestHandler => async (req, res, next) => {
@@ -75,7 +81,7 @@ const h = (fn: (req: Request, res: Response) => Promise<unknown>, status = 200):
 /**
  * Staff routes under /organizations/:orgId/dpdp. Reading needs compliance:read; changes need compliance:manage.
  */
-export function dpdpRouter(d: { dpdp: DpdpService; retention: RetentionService; guardians: GuardianService; authenticate: RequestHandler; resolver: PermissionResolver }): Router {
+export function dpdpRouter(d: { dpdp: DpdpService; retention: RetentionService; guardians: GuardianService; managers?: ConsentManagerService; authenticate: RequestHandler; resolver: PermissionResolver }): Router {
   const r = Router();
   const inOrg = orgContext(d.resolver);
   const read = [d.authenticate, inOrg, requirePermission("compliance:read")];
@@ -88,6 +94,7 @@ export function dpdpRouter(d: { dpdp: DpdpService; retention: RetentionService; 
   r.put(`${base}/settings`, ...manage, validate({ params: orgParams, body: settingsBody }), h((req) => d.dpdp.saveSettings(P(req).orgId, actorOf(req), req.body)));
   r.post(`${base}/attestations`, ...manage, validate({ params: orgParams, body: attestBody }), h((req) => d.dpdp.attest(P(req).orgId, actorOf(req), req.body.code, req.body.done, req.body.note)));
 
+  r.get(`${base}/notice-templates`, ...read, validate({ params: orgParams }), h((req) => d.dpdp.templates(P(req).orgId, actorOf(req))));
   r.get(`${base}/notices/:websiteId`, ...read, validate({ params: siteParams }), h(async (req) => ({ ...(await d.dpdp.getNotice(P(req).orgId, actorOf(req), P(req).websiteId)), languages: NOTICE_LANGUAGES })));
   r.put(`${base}/notices/:websiteId`, ...manage, validate({ params: siteParams, body: noticeBody }), h((req) => d.dpdp.saveNotice(P(req).orgId, actorOf(req), P(req).websiteId, req.body)));
   r.post(`${base}/notices/:websiteId/publish`, ...manage, validate({ params: siteParams, body: publishBody }), h((req) => d.dpdp.publishNotice(P(req).orgId, actorOf(req), P(req).websiteId, req.body), 201));
@@ -114,6 +121,17 @@ export function dpdpRouter(d: { dpdp: DpdpService; retention: RetentionService; 
         "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store" }).send(f.content);
     } catch (e) { next(e); }
   });
+
+  // Consent Managers registered with the Data Protection Board (Rule 4)
+  const cm = d.managers;
+  if (cm) {
+    r.get(`${base}/consent-managers`, ...read, validate({ params: orgParams }), h((req) => cm.list(P(req).orgId, actorOf(req))));
+    r.post(`${base}/consent-managers`, ...manage, validate({ params: orgParams, body: managerBody }), h((req) => cm.create(P(req).orgId, actorOf(req), req.body), 201));
+    r.put(`${base}/consent-managers/:id`, ...manage, validate({ params: idParams, body: managerBody }), h((req) => cm.update(P(req).orgId, actorOf(req), P(req).id, req.body)));
+    r.post(`${base}/consent-managers/:id/secret`, ...manage, validate({ params: idParams }), h((req) => cm.rotate(P(req).orgId, actorOf(req), P(req).id)));
+    r.delete(`${base}/consent-managers/:id`, ...manage, validate({ params: idParams }), h((req) => cm.remove(P(req).orgId, actorOf(req), P(req).id)));
+    r.get(`${base}/consent-managers/:id/events`, ...read, validate({ params: idParams }), h((req) => cm.events(P(req).orgId, actorOf(req), P(req).id)));
+  }
   return r;
 }
 
@@ -157,9 +175,11 @@ const submitBody = z.strictObject({
  *   GET  /w/<publicKey>/notice[?lang=hi][&v=3]   the website's DPDP notice as a standalone page
  *   GET  /w/<publicKey>/notice.json              the same as data, to show it in your own design
  *   POST /guardian/view | /guardian/submit | /guardian/withdraw   the guardian's page (token in the body, never in a URL)
+ *   POST /consent-managers/<id>/events                 a registered Consent Manager reports a decision (signed)
+ *   GET  /consent-managers/<id>/status?kind=&ref=      it reads the current consent of a person it manages (signed)
  */
 export function dpdpPublicRouter(d: {
-  db: Db; limiter: RateLimiter; dpdp: DpdpService; guardians: GuardianService;
+  db: Db; limiter: RateLimiter; dpdp: DpdpService; guardians: GuardianService; managers?: ConsentManagerService;
   svc: { resolvePublicKey(key: string): Promise<{ organizationId: string; websiteId: string; name: string } | null> };
 }): Router {
   const r = Router();
@@ -230,5 +250,18 @@ export function dpdpPublicRouter(d: {
   }));
   r.post("/guardian/withdraw", noStore, limit("dpdp-guardian-submit", 10), json, validate({ body: z.strictObject({ token: z.string().min(40).max(60) }) }),
     h((req) => d.guardians.withdraw(req.body.token, truncateIp(req.ip) ?? null)));
+
+  const cm = d.managers;
+  if (cm) {
+    const raw = express.text({ type: "application/json", limit: "64kb" });
+    const sig = (req: Request) => ({ timestamp: req.get("x-consentos-timestamp"), signature: req.get("x-consentos-signature") });
+    r.post("/consent-managers/:id/events", noStore, limit("dpdp-consent-manager", 600), raw, h((req) =>
+      cm.receive(String(req.params.id), { ...sig(req), requestId: req.requestId, ip: truncateIp(req.ip) ?? null }, typeof req.body === "string" ? req.body : "")));
+    r.get("/consent-managers/:id/status", noStore, limit("dpdp-consent-manager", 600), h((req) => {
+      const q = z.object({ kind: z.enum(["user", "visitor"]).default("user"), ref: z.string().trim().min(1).max(200) }).safeParse(req.query);
+      if (!q.success) throw new BadRequestError("Give ref (and kind: user or visitor).");
+      return cm.status(String(req.params.id), sig(req), req.originalUrl, q.data);
+    }));
+  }
   return r;
 }

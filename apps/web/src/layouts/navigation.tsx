@@ -43,6 +43,7 @@ export const NAV: NavSection[] = [
       { label: "Request workflow", path: "/dsr", permission: "dsr:read", hint: "Stages, approvals and deadlines" },
     ] },
     { label: "Parental consent", path: "/dpdp/guardians", icon: "family", permission: "compliance:read", hint: "Parents and guardians agree for children" },
+    { label: "Consent Managers", path: "/dpdp/consent-managers", icon: "handshake", permission: "compliance:read", hint: "Consent people give through a registered Consent Manager" },
     { label: "Data breaches", path: "/breaches", icon: "alert", permission: "compliance:read", also: ["/breaches/*"], hint: "Report and handle a data leak" },
   ] },
   { title: "3 · Check and prove", pages: [

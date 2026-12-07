@@ -4,6 +4,7 @@ import type { AuditService } from "../audit/audit.service.js";
 import type { ConsentService } from "../consent/index.js";
 import { categoryPurposeMap } from "../consent/loader.routes.js";
 import { sha256 } from "./dpdp.crypto.js";
+import { noticeTemplates } from "./dpdp.templates.js";
 import {
   ATTESTATIONS,
   BOARD_URL,
@@ -295,6 +296,11 @@ export class DpdpService extends DpdpBase {
     }
   }
 
+  /** Ready-made notice text in English and eight Indian languages, with the organization's name put in. */
+  async templates(orgId: string, actor: Actor) {
+    return this.tx(orgId, actor, async (tx) => noticeTemplates(await this.orgName(tx, orgId)));
+  }
+
   static html = renderNoticeHtml;
   static localise = localise;
 
@@ -330,6 +336,26 @@ export class DpdpService extends DpdpBase {
           status: !live.length ? "NOT_APPLICABLE" : unlinked.length ? "WARN" : "PASS",
           summary: !live.length ? "No published notices yet." : unlinked.length ? `${plural(unlinked.length, "banner")} not linking to the notice.` : "The consent banner links to the notice on every website.",
           details: unlinked.map((x) => `${x.name}: switch on "Link from the banner" or link the notice next to your own consent forms`) });
+      }
+
+      // Consent Managers (s.6(7)-(9), Rule 4): optional for you, but consent given through one must be honoured.
+      {
+        const cms = await tx.$queryRaw<{ name: string; status: string; callback: boolean; rejected: number; failed: number }[]>`
+          SELECT m.name, m.status, m.callback_url IS NOT NULL AS callback,
+                 (SELECT count(*) FROM dpdp_consent_manager_events e WHERE e.manager_id = m.id AND e.direction = 'IN' AND e.status = 'REJECTED' AND e.created_at > now() - interval '7 days')::int AS rejected,
+                 (SELECT count(*) FROM dpdp_consent_manager_events e WHERE e.manager_id = m.id AND e.direction = 'OUT' AND e.status = 'FAILED')::int AS failed
+            FROM dpdp_consent_managers m WHERE m.organization_id = ${orgId}::uuid ORDER BY m.name`.catch(() => []);
+        const problems = cms.flatMap((m) => [
+          ...(m.status !== "ACTIVE" ? [`${m.name}: paused, so its events are refused`] : []),
+          ...(m.rejected ? [`${m.name}: ${plural(m.rejected, "event")} refused in the last 7 days`] : []),
+          ...(m.failed ? [`${m.name}: ${plural(m.failed, "change")} could not be passed back`] : []),
+          ...(!m.callback ? [`${m.name}: no callback address, so changes people make with you directly are not passed back`] : []),
+        ]);
+        checks.push({ code: "CONSENT_MANAGERS", area: "Notice and consent", ref: "s.6(7)-(9), Rule 4", fix: "dpdp-consent-managers", title: "Consent given through a Consent Manager is honoured",
+          status: !cms.length ? "NOT_APPLICABLE" : problems.length ? "WARN" : "PASS",
+          summary: !cms.length ? "No Consent Manager connected. When your users choose a registered Consent Manager, connect it so their choices reach your consent records."
+            : problems.length ? `${plural(problems.length, "thing")} to check.` : `${plural(cms.length, "Consent Manager")} connected and in sync.`,
+          details: problems });
       }
 
       // Contact person (s.8(9), Rule 9) and grievances (s.13, Rule 14)

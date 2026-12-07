@@ -16,6 +16,12 @@ type Loaded = {
   versions: { version: number; publishedAt: string; publishedBy: string | null; note: string; reconsent: boolean; sha256: string }[];
   problems: Problem[]; publicPath: string; languages: Record<string, string>;
 };
+type Templates = {
+  languages: string[];
+  texts: Record<string, { intro: string; withdraw: string; rights: string }>;
+  items: { id: string; labels: Record<string, string> }[];
+  purposes: { id: string; dataItemIds: string[]; basis: Purpose["basis"]; optional: boolean; text: Record<string, { name: string; description: string }> }[];
+};
 const RTL = new Set(["ur", "ks", "sd"]);
 const nextId = (prefix: string, xs: { id: string }[]) => { let i = xs.length + 1; while (xs.some((x) => x.id === `${prefix}${i}`)) i++; return `${prefix}${i}`; };
 
@@ -27,6 +33,8 @@ export function DpdpNoticePage() {
   const [siteId, setSiteId] = useState("");
   useEffect(() => { if (!siteId && sites.data?.[0]) setSiteId(sites.data[0].id); }, [sites.data, siteId]);
   const loaded = useQuery({ queryKey: ["dpdp-notice", orgId, siteId], enabled: !!siteId, queryFn: () => api.get<Loaded>(`/organizations/${orgId}/dpdp/notices/${siteId}`) });
+  const tpl = useQuery({ queryKey: ["dpdp-notice-templates", orgId], queryFn: () => api.get<Templates>(`/organizations/${orgId}/dpdp/notice-templates`), staleTime: Infinity });
+  const [picking, setPicking] = useState<"items" | "purposes" | null>(null);
   const [d, setD] = useState<Draft | null>(null);
   const [bannerLink, setBannerLink] = useState(true);
   const [dirty, setDirty] = useState(false);
@@ -64,6 +72,49 @@ export function DpdpNoticePage() {
   const langs = loaded.data?.languages ?? {};
   const t: Translation = (lang && d?.translations[lang]) || {};
   const setT = (p: Translation) => d && lang && set({ translations: { ...d.translations, [lang]: { ...t, ...p } } });
+  const T = tpl.data;
+  const hasTpl = (l: string) => !!T?.texts[l];
+  /** Fills only what is still empty, so nothing you wrote is overwritten. */
+  const fillEnglish = () => {
+    if (!d || !T) return;
+    const x = T.texts.en!;
+    set({ intro: d.intro.trim() ? d.intro : x.intro, withdraw: d.withdraw.trim() ? d.withdraw : x.withdraw, rights: d.rights.trim() ? d.rights : x.rights });
+  };
+  const addItems = (ids: string[]) => {
+    if (!d || !T) return;
+    const add = T.items.filter((x) => ids.includes(x.id) && !d.dataItems.some((y) => y.id === x.id)).map((x) => ({ id: x.id, label: x.labels.en! }));
+    set({ dataItems: [...d.dataItems, ...add] });
+  };
+  const addPurposes = (ids: string[]) => {
+    if (!d || !T) return;
+    const chosen = T.purposes.filter((p) => ids.includes(p.id) && !d.purposes.some((y) => y.id === p.id));
+    const needItems = [...new Set(chosen.flatMap((p) => p.dataItemIds))].filter((id) => !d.dataItems.some((y) => y.id === id));
+    const items = [...d.dataItems, ...T.items.filter((x) => needItems.includes(x.id)).map((x) => ({ id: x.id, label: x.labels.en! }))];
+    set({ dataItems: items, purposes: [...d.purposes, ...chosen.map((p) => ({ id: p.id, name: p.text.en!.name, description: p.text.en!.description, dataItemIds: [...p.dataItemIds], basis: p.basis, optional: p.optional, retention: "" }))] });
+  };
+  /**
+   * Fills empty fields of one language, but only where your English is still the ready-made English: a
+   * translation must say the same as your notice, so text you wrote yourself is left for you to translate.
+   */
+  const fillLanguage = (l: string) => {
+    if (!d || !T?.texts[l]) return;
+    const cur: Translation = d.translations[l] ?? {};
+    const x = T.texts[l]!, en = T.texts.en!;
+    const fill = (mine: string | undefined, english: string, tplEnglish: string, tplLang: string) => (mine?.trim() ? mine : english.trim() === tplEnglish ? tplLang : mine ?? "");
+    const items = { ...cur.dataItems };
+    for (const it of d.dataItems) {
+      const lib = T.items.find((y) => y.id === it.id);
+      if (lib?.labels[l] && !items[it.id]?.label?.trim() && it.label.trim() === lib.labels.en) items[it.id] = { ...items[it.id], label: lib.labels[l] };
+    }
+    const ps = { ...cur.purposes };
+    for (const p of d.purposes) {
+      const lib = T.purposes.find((y) => y.id === p.id);
+      const tx = lib?.text[l];
+      if (lib && tx) ps[p.id] = { ...ps[p.id], name: fill(ps[p.id]?.name, p.name, lib.text.en!.name, tx.name), description: fill(ps[p.id]?.description, p.description, lib.text.en!.description, tx.description) };
+    }
+    set({ translations: { ...d.translations, [l]: { ...cur, intro: fill(cur.intro, d.intro, en.intro, x.intro), withdraw: fill(cur.withdraw, d.withdraw, en.withdraw, x.withdraw),
+      rights: fill(cur.rights, d.rights, en.rights, x.rights), dataItems: items, purposes: ps } } });
+  };
 
   return (
     <div className="flex flex-col gap-6">
@@ -92,13 +143,18 @@ export function DpdpNoticePage() {
             </Notice>
           )}
           <fieldset disabled={!manage} className="flex flex-col gap-6">
-            <Panel title="Introduction">
+            <Panel title="Introduction" actions={T && (!d.intro.trim() || !d.withdraw.trim() || !d.rights.trim()) ? <Button variant="secondary" onClick={fillEnglish}>Use ready-made text</Button> : undefined}
+              description={T && (!d.intro.trim() || !d.withdraw.trim() || !d.rights.trim()) ? "Ready-made text fills the introduction, withdrawal and rights sections where they are empty. Edit it to fit how you work." : undefined}>
               <TextField label="Title" value={d.title} maxLength={200} onChange={(e) => set({ title: e.target.value })} />
               <TextArea label="Introduction" value={d.intro} maxLength={4000} rows={4} onChange={(v) => set({ intro: v })} hint="Who you are and what this notice covers, in plain language." />
             </Panel>
 
             <Panel title="Personal data (itemised)" description="One line per item, as people would recognise it: name, email address, delivery address, payment card (last 4 digits)…"
-              actions={<Button variant="secondary" onClick={() => set({ dataItems: [...d.dataItems, { id: nextId("d", d.dataItems), label: "" }] })}>Add item</Button>}>
+              actions={<div className="flex flex-wrap gap-2">
+                {T && <Button variant="secondary" onClick={() => setPicking(picking === "items" ? null : "items")} aria-expanded={picking === "items"}>Add common items</Button>}
+                <Button variant="secondary" onClick={() => set({ dataItems: [...d.dataItems, { id: nextId("d", d.dataItems), label: "" }] })}>Add item</Button></div>}>
+              {picking === "items" && T && <Picker options={T.items.map((x) => ({ id: x.id, label: x.labels.en! }))} taken={d.dataItems.map((x) => x.id)}
+                onAdd={(ids) => { addItems(ids); setPicking(null); }} onCancel={() => setPicking(null)} note="Common items come with translations in eight Indian languages." />}
               {d.dataItems.length === 0 && <p className="text-sm text-muted">No items yet.</p>}
               {d.dataItems.map((x, i) => (
                 <div key={x.id} className="grid items-end gap-2 md:grid-cols-[1fr_1.4fr_auto]">
@@ -110,7 +166,11 @@ export function DpdpNoticePage() {
             </Panel>
 
             <Panel title="Purposes" description="What each use of the data is for, the goods or services it enables, and which items it needs."
-              actions={<Button variant="secondary" onClick={() => set({ purposes: [...d.purposes, { id: nextId("p", d.purposes), name: "", description: "", dataItemIds: [], basis: "CONSENT", optional: true, retention: "" }] })}>Add purpose</Button>}>
+              actions={<div className="flex flex-wrap gap-2">
+                {T && <Button variant="secondary" onClick={() => setPicking(picking === "purposes" ? null : "purposes")} aria-expanded={picking === "purposes"}>Add common purposes</Button>}
+                <Button variant="secondary" onClick={() => set({ purposes: [...d.purposes, { id: nextId("p", d.purposes), name: "", description: "", dataItemIds: [], basis: "CONSENT", optional: true, retention: "" }] })}>Add purpose</Button></div>}>
+              {picking === "purposes" && T && <Picker options={T.purposes.map((p) => ({ id: p.id, label: p.text.en!.name, hint: p.optional ? "optional" : "needed for the service" }))} taken={d.purposes.map((x) => x.id)}
+                onAdd={(ids) => { addPurposes(ids); setPicking(null); }} onCancel={() => setPicking(null)} note="The data each purpose uses is added too. Fill in how long you keep it." />}
               {d.purposes.map((p) => {
                 const up = (q: Partial<Purpose>) => set({ purposes: d.purposes.map((y) => (y.id === p.id ? { ...y, ...q } : y)) });
                 return (
@@ -152,15 +212,19 @@ export function DpdpNoticePage() {
               <p className="text-sm text-muted">The contact person and grievance period come from <Link className="underline" to={`/o/${orgId}/dpdp#profile`}>your DPDP profile</Link>.</p>
             </Panel>
 
-            <Panel title="Languages" description="People can read the notice in English or any of the 22 languages of the Eighth Schedule (section 5(3)). Headings are built in for Hindi; for other languages, untranslated parts show in English.">
+            <Panel title="Languages" description="People can read the notice in English or any of the 22 languages of the Eighth Schedule (section 5(3)). Headings and ready-made text are built in for Hindi, Bengali, Marathi, Tamil, Telugu, Gujarati, Kannada and Malayalam; elsewhere, untranslated parts show in English.">
               <div className="flex flex-wrap items-end gap-3">
                 <SelectField label="Language" value={lang} onChange={(e) => setLang(e.target.value)}>
                   <option value="">Choose…</option>
                   {Object.entries(langs).filter(([k]) => k !== "en").map(([k, v]) => <option key={k} value={k}>{v}{d.translations[k] ? " ✓" : ""}</option>)}
                 </SelectField>
-                {lang && !d.translations[lang] && <Button variant="secondary" onClick={() => setT({})}>Add {langs[lang]}</Button>}
+                {lang && !d.translations[lang] && <Button variant="secondary" onClick={() => (hasTpl(lang) ? fillLanguage(lang) : setT({}))}>Add {langs[lang]}{hasTpl(lang) ? " with ready-made text" : ""}</Button>}
+                {lang && d.translations[lang] && hasTpl(lang) && <Button variant="secondary" onClick={() => fillLanguage(lang)}>Fill empty fields with ready-made text</Button>}
                 {lang && d.translations[lang] && <Button variant="danger" onClick={() => { const { [lang]: _gone, ...rest } = d.translations; set({ translations: rest }); }}>Remove {langs[lang]}</Button>}
               </div>
+              {lang && d.translations[lang] && hasTpl(lang) && (
+                <p className="text-sm text-muted">Ready-made text is filled in only where your English is still the ready-made English (from “Use ready-made text”, “Add common items” and “Add common purposes”). Anything you wrote or changed yourself still needs translating, and a fluent speaker should check it all before you publish.</p>
+              )}
               {lang && d.translations[lang] && (
                 <div className="flex flex-col gap-3" lang={lang} dir={RTL.has(lang) ? "rtl" : undefined}>
                   <TextField label={`Title (${d.title || "Privacy notice"})`} value={t.title ?? ""} onChange={(e) => setT({ title: e.target.value })} />
@@ -212,6 +276,33 @@ export function DpdpNoticePage() {
           )}
         </>
       )}
+    </div>
+  );
+}
+
+function Picker({ options, taken, onAdd, onCancel, note }: { options: { id: string; label: string; hint?: string }[]; taken: string[]; onAdd: (ids: string[]) => void; onCancel: () => void; note: string }) {
+  const [sel, setSel] = useState<string[]>([]);
+  const open = options.filter((o) => !taken.includes(o.id));
+  return (
+    <div className="flex flex-col gap-3 rounded-lg border border-rule bg-paper p-4">
+      {open.length === 0 ? <p className="text-sm text-muted">All of them are already in the notice.</p> : (
+        <fieldset>
+          <legend className="sr-only">Choose what to add</legend>
+          <div className="grid gap-x-4 gap-y-1.5 sm:grid-cols-2">
+            {open.map((o) => (
+              <label key={o.id} className="flex items-start gap-2 text-sm">
+                <input type="checkbox" className="mt-1" checked={sel.includes(o.id)} onChange={(e) => setSel(e.target.checked ? [...sel, o.id] : sel.filter((x) => x !== o.id))} />
+                <span>{o.label}{o.hint && <span className="text-muted"> · {o.hint}</span>}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      )}
+      <p className="text-xs text-muted">{note}</p>
+      <div className="flex flex-wrap gap-2">
+        <Button variant="secondary" disabled={!sel.length} onClick={() => onAdd(sel)}>Add {sel.length || ""} selected</Button>
+        <Button variant="quiet" onClick={onCancel}>Cancel</Button>
+      </div>
     </div>
   );
 }

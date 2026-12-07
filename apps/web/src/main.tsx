@@ -43,6 +43,7 @@ import { StartHerePage } from "./pages/start";
 import { DpdpNoticePage } from "./pages/dpdp-notice";
 import { DpdpRetentionPage } from "./pages/dpdp-retention";
 import { DpdpGuardiansPage } from "./pages/dpdp-guardians";
+import { DpdpConsentManagersPage } from "./pages/dpdp-consent-managers";
 import { GuardianPage } from "./pages/guardian";
 import { OnboardingPage } from "./pages/onboarding";
 import { DataConnectionsPage } from "./pages/data-connections";
@@ -117,6 +118,7 @@ const router = createBrowserRouter([
       { path: "/o/:orgId/dpdp/notice", element: <DpdpNoticePage /> },
       { path: "/o/:orgId/dpdp/retention", element: <DpdpRetentionPage /> },
       { path: "/o/:orgId/dpdp/guardians", element: <DpdpGuardiansPage /> },
+      { path: "/o/:orgId/dpdp/consent-managers", element: <DpdpConsentManagersPage /> },
       { path: "/onboarding", element: <OnboardingPage /> },
       { path: "/o/:orgId/onboarding", element: <OnboardingPage /> },
       { path: "/o/:orgId/members", element: <MembersPage /> },

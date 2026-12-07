@@ -28,7 +28,8 @@ import { orgContext, PermissionResolver } from "../modules/permissions/index.js"
 import { cookieRouter, cookieOperations, cookieAuditRouter, cookieGovernanceRouter } from "../modules/cookies/index.js";
 import { bannerRouter } from "../modules/banner/index.js";
 import { iabRouter, iabPublicRouter } from "../modules/iab/index.js";
-import { DpdpProtector, DpdpService, GuardianService, RetentionService, dpdpMachineRouter, dpdpPublicRouter, dpdpRouter } from "../modules/dpdp/index.js";
+import { ConsentManagerService, DpdpProtector, DpdpService, GuardianService, RetentionService, dpdpMachineRouter, dpdpPublicRouter, dpdpRouter } from "../modules/dpdp/index.js";
+import { sendSignedWebhook } from "../modules/integrations/index.js";
 import { BreachService, ContactProtector, breachRouter } from "../modules/breaches/index.js";
 import { quickSetupRouter } from "../modules/consent/quick-setup.routes.js";
 import { loaderRouter } from "../modules/consent/loader.routes.js";
@@ -173,7 +174,8 @@ export function buildApi(deps: ApiDeps): Api {
   const dpdp = new DpdpService(deps.db, audit, consent.service, { publicWebUrl: config.publicWebUrl });
   const dpdpRetention = new RetentionService(deps.db, audit, email, dpdpProtect);
   const dpdpGuardians = new GuardianService(deps.db, audit, email, dpdpProtect, dpdp, { publicWebUrl: config.publicWebUrl });
-  router.use(dpdpRouter({ dpdp, retention: dpdpRetention, guardians: dpdpGuardians, authenticate: auth.authenticate, resolver: permissions }));
+  const dpdpManagers = new ConsentManagerService(deps.db, audit, consent.service, dpdpProtect, sendSignedWebhook);
+  router.use(dpdpRouter({ dpdp, retention: dpdpRetention, guardians: dpdpGuardians, managers: dpdpManagers, authenticate: auth.authenticate, resolver: permissions }));
   router.use(dpdpMachineRouter({ db: deps.db, limiter, retention: dpdpRetention, guardians: dpdpGuardians }));
   const privacy = privacyRouter({ db: deps.db, authenticate: auth.authenticate, resolver: permissions });
   router.use(privacy);
@@ -209,7 +211,7 @@ export function buildApi(deps: ApiDeps): Api {
   publicRouter.use(consent.publicRouter);
   publicRouter.use(loaderRouter({ svc: consent.service, db: deps.db, limiter, log: (msg, err) => deps.logger.error({ err }, msg) }));
   publicRouter.use(iabPublicRouter({ db: deps.db, svc: consent.service }));
-  publicRouter.use(dpdpPublicRouter({ db: deps.db, limiter, dpdp, guardians: dpdpGuardians, svc: consent.service }));
+  publicRouter.use(dpdpPublicRouter({ db: deps.db, limiter, dpdp, guardians: dpdpGuardians, managers: dpdpManagers, svc: consent.service }));
   if (!config.isProduction) {
     // Machine-readable API descriptions (OpenAPI 3.1). Not exposed in production.
     const doc = buildOpenApi(operations, { version: "0.2.0" });
