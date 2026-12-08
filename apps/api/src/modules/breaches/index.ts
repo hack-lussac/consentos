@@ -3,3 +3,5 @@ export { BreachService, type Actor } from "./breach.service.js";
 export { breachRouter } from "./breach.routes.js";
 export { ContactProtector } from "./breach.crypto.js";
 export * from "./breach.rules.js";
+export { BreachWatchService } from "./watch.service.js";
+export { breachWatchRouter, breachWatchPublicRouter } from "./watch.routes.js";

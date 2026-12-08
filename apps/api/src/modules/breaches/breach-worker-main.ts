@@ -4,6 +4,7 @@ import { AuditService } from "../audit/audit.service.js";
 import { ConsoleEmailSender, ResendEmailSender } from "../notifications/index.js";
 import { ContactProtector } from "./breach.crypto.js";
 import { BreachService } from "./breach.service.js";
+import { BreachWatchService } from "./watch.service.js";
 
 /**
  * Breach deadline worker: reminders (24 h left, 6 h left, daily when overdue), continues large people
@@ -19,6 +20,9 @@ const email = config.email.transport === "resend"
   : new ConsoleEmailSender({ info: () => undefined } as never);
 const service = new BreachService(db, new AuditService(db), email,
   new ContactProtector(config.consent.subjectRefKey, config.dsrEvidence.encryptionKeyBase64), { publicWebUrl: config.publicWebUrl });
+// Breach alerts: each organization's website, account and leak checks run when they are due.
+const watch = new BreachWatchService(db, new AuditService(db), email,
+  new ContactProtector(config.consent.subjectRefKey, config.dsrEvidence.encryptionKeyBase64), service, { publicWebUrl: config.publicWebUrl });
 const log = (msg: string) => process.stdout.write(`${new Date().toISOString()} breach-worker ${msg}\n`);
 
 let busy = false;
@@ -40,6 +44,17 @@ async function run() {
       }
     }
     log(`run: ${orgs.length} organizations, ${reminded} deadline reminders (${emails} emails), ${notified} people notified, ${purged} contacts removed`);
+    const watched = (await db.$queryRaw<{ organization_id: string }[]>`SELECT organization_id FROM breach_watch_organization_ids()`).map((r) => r.organization_id);
+    let pages = 0, alerts = 0;
+    for (const orgId of watched) {
+      try {
+        const r = await watch.runOrg(orgId);
+        pages += r.pages; alerts += r.alerts;
+      } catch (error) {
+        log(`breach alerts for ${orgId} failed: ${error instanceof Error ? error.message : "unknown error"}`);
+      }
+    }
+    log(`breach alerts: ${watched.length} organizations, ${pages} pages checked, ${alerts} new alerts`);
   } catch (error) {
     log(`run failed: ${error instanceof Error ? error.message : "unknown error"}`);
   } finally {

@@ -45,6 +45,7 @@ export const NAV: NavSection[] = [
     { label: "Parental consent", path: "/dpdp/guardians", icon: "family", permission: "compliance:read", hint: "Parents and guardians agree for children" },
     { label: "Consent Managers", path: "/dpdp/consent-managers", icon: "handshake", permission: "compliance:read", hint: "Consent people give through a registered Consent Manager" },
     { label: "Data breaches", path: "/breaches", icon: "alert", permission: "compliance:read", also: ["/breaches/*"], hint: "Report and handle a data leak" },
+    { label: "Breach alerts", path: "/breach-alerts", icon: "radar", permission: "compliance:read", hint: "Warning signs found automatically" },
   ] },
   { title: "3 · Check and prove", pages: [
     { label: "Compliance", path: "/dpdp", icon: "scale", children: [

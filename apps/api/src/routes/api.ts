@@ -31,7 +31,7 @@ import { iabRouter, iabPublicRouter } from "../modules/iab/index.js";
 import { ConsentManagerService, DpdpProtector, SiteScanService, DpdpService, GuardianService, RetentionService, dpdpMachineRouter, dpdpPublicRouter, dpdpRouter } from "../modules/dpdp/index.js";
 import { sendSignedWebhook } from "../modules/integrations/index.js";
 import { PlanService, plansPublicRouter, plansRouter } from "../modules/billing/index.js";
-import { BreachService, ContactProtector, breachRouter } from "../modules/breaches/index.js";
+import { BreachService, BreachWatchService, ContactProtector, breachRouter, breachWatchPublicRouter, breachWatchRouter } from "../modules/breaches/index.js";
 import { quickSetupRouter } from "../modules/consent/quick-setup.routes.js";
 import { loaderRouter } from "../modules/consent/loader.routes.js";
 import {
@@ -157,12 +157,12 @@ export function buildApi(deps: ApiDeps): Api {
   router.use(orgs.router);
   router.use(auditR);
   router.use(consent.router);
-  router.use(breachRouter({
-    service: new BreachService(deps.db, audit, email,
-      new ContactProtector(config.consent.subjectRefKey, config.dsrEvidence.encryptionKeyBase64), { publicWebUrl: config.publicWebUrl }),
-    authenticate: auth.authenticate,
-    resolver: permissions,
-  }));
+  const breachProtect = new ContactProtector(config.consent.subjectRefKey, config.dsrEvidence.encryptionKeyBase64);
+  const breachService = new BreachService(deps.db, audit, email, breachProtect, { publicWebUrl: config.publicWebUrl });
+  router.use(breachRouter({ service: breachService, authenticate: auth.authenticate, resolver: permissions }));
+  // Breach alerts: website watch, account activity, security-tool alerts and leak checks, reviewed before becoming a breach.
+  const breachWatch = new BreachWatchService(deps.db, audit, email, breachProtect, breachService, { publicWebUrl: config.publicWebUrl });
+  router.use(breachWatchRouter({ service: breachWatch, authenticate: auth.authenticate, resolver: permissions }));
   router.use(quickSetupRouter({ db: deps.db, consent: consent.service, authenticate: auth.authenticate, resolver: permissions }));
   const cookies = cookieRouter({ db: deps.db, authenticate: auth.authenticate, resolver: permissions });
   router.use(cookies);
@@ -213,6 +213,7 @@ export function buildApi(deps: ApiDeps): Api {
   publicRouter.use("/dsr-portal", buildSubjectPortalRouter(limiter));
   publicRouter.use("/dsr-exports", buildExportDownloadRouter(limiter));
   publicRouter.use(consent.publicRouter);
+  publicRouter.use(breachWatchPublicRouter({ service: breachWatch, limiter }));
   publicRouter.use(loaderRouter({ svc: consent.service, db: deps.db, limiter, log: (msg, err) => deps.logger.error({ err }, msg) }));
   publicRouter.use(iabPublicRouter({ db: deps.db, svc: consent.service }));
   publicRouter.use(dpdpPublicRouter({ db: deps.db, limiter, dpdp, guardians: dpdpGuardians, managers: dpdpManagers, svc: consent.service }));

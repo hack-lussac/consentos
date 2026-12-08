@@ -38,6 +38,7 @@ import { RecordsPage } from "./pages/records";
 import { CompliancePosturePage } from "./pages/compliance-posture";
 import { BreachesPage } from "./pages/breaches";
 import { BreachDetailPage } from "./pages/breach-detail";
+import { BreachAlertsPage } from "./pages/breach-alerts";
 import { DpdpReadinessPage } from "./pages/dpdp-readiness";
 import { StartHerePage } from "./pages/start";
 import { DpdpNoticePage } from "./pages/dpdp-notice";
@@ -117,6 +118,7 @@ const router = createBrowserRouter([
       { path: "/o/:orgId/compliance/posture", element: <CompliancePosturePage /> },
       { path: "/o/:orgId/breaches", element: <BreachesPage /> },
       { path: "/o/:orgId/breaches/:breachId", element: <BreachDetailPage /> },
+      { path: "/o/:orgId/breach-alerts", element: <BreachAlertsPage /> },
       { path: "/o/:orgId/start", element: <StartHerePage /> },
       { path: "/o/:orgId/dpdp", element: <DpdpReadinessPage /> },
       { path: "/o/:orgId/dpdp/notice", element: <DpdpNoticePage /> },

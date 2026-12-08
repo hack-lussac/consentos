@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { Badge, Button, Empty, Notice, PageHeader, TextField } from "../components/ui";
 import { api, ApiError } from "../lib/api";
 import { useCan } from "../lib/hooks";
+import { BreachAlertsBanner } from "./breach-alerts";
 
 // ------------------------------------------------------------------------------------ shared
 export type Stage = "REPORTED" | "ASSESSING" | "CONTAINING" | "NOTIFYING" | "REMEDIATING" | "CLOSED" | "NOT_REPORTABLE";
@@ -111,6 +112,7 @@ export function BreachesPage() {
         Record personal data breaches, assess them, and send the Data Protection Board report (within 72 hours of becoming aware) and
         the notice to affected people. Deadlines and reminders are automatic.
       </PageHeader>
+      <BreachAlertsBanner orgId={orgId} />
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div className="rounded-xl border border-rule bg-surface p-4">
