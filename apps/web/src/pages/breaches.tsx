@@ -5,6 +5,7 @@ import { Badge, Button, Empty, Notice, PageHeader, TextField } from "../componen
 import { api, ApiError } from "../lib/api";
 import { useCan } from "../lib/hooks";
 import { BreachAlertsBanner } from "./breach-alerts";
+import { fmtDateTime } from "../lib/format";
 
 // ------------------------------------------------------------------------------------ shared
 export type Stage = "REPORTED" | "ASSESSING" | "CONTAINING" | "NOTIFYING" | "REMEDIATING" | "CLOSED" | "NOT_REPORTABLE";
@@ -37,7 +38,7 @@ export const toLocalInput = (iso: string | null) => {
   return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 };
 export const fromLocalInput = (v: string) => (v ? new Date(v).toISOString() : null);
-export const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "–");
+export const fmt = (iso: string | null) => (iso ? fmtDateTime(iso) : "–");
 
 type Row = {
   id: string; reference: string; title: string; stage: Stage; severity: Severity; awareAt: string; peopleEstimate: number | null;
@@ -108,7 +109,7 @@ export function BreachesPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title="Breaches">
+      <PageHeader title="Data breaches">
         Record personal data breaches, assess them, and send the Data Protection Board report (within 72 hours of becoming aware) and
         the notice to affected people. Deadlines and reminders are automatic.
       </PageHeader>

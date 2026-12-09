@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useParams } from "react-router-dom";
 import { api, ApiError } from "../lib/api";
 import { CustomerSystemsPanel } from "./privacy-systems";
+import { fmtDate, fmtDateTime } from "../lib/format";
 
 const types = [
   "ACCESS", "RECTIFICATION", "ERASURE", "DATA_PORTABILITY",
@@ -90,7 +91,7 @@ function exportCsv(rows: RequestRow[]) {
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = url;
-  anchor.download = "consentos-privacy-requests.csv";
+  anchor.download = "antimora-privacy-requests.csv";
   anchor.click();
   URL.revokeObjectURL(url);
 }
@@ -299,12 +300,10 @@ export function PrivacyRequestsPage() {
   return (
     <div className="space-y-7">
       <header>
-        <p className="text-xs font-semibold uppercase tracking-wide text-muted">
-          ANTIMORA / Privacy Operations
-        </p>
-        <h1 className="mt-2 text-2xl font-bold">Privacy rights management</h1>
+        <h1 className="text-2xl font-bold">Privacy requests</h1>
         <p className="mt-2 text-sm text-muted">
-          Manage data subject requests, assignments, deadlines and request history.
+          People asking to see, correct or delete their data: who asked, who is handling it and the deadline. For stages, approvals and
+          evidence on a request, start its workflow under Request workflow.
         </p>
       </header>
 
@@ -320,7 +319,9 @@ export function PrivacyRequestsPage() {
         </p>
       )}
 
-      <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      {metrics.total === 0 ? (
+        <p className="text-sm text-muted">No privacy requests yet. They arrive from your request portal, or you can add one below when someone asks by email or phone.</p>
+      ) : <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {[
           ["Total requests", metrics.total],
           ["Pending", metrics.pending],
@@ -332,7 +333,7 @@ export function PrivacyRequestsPage() {
             <p className="mt-2 text-2xl font-semibold tabular-nums">{value}</p>
           </div>
         ))}
-      </section>
+      </section>}
 
       <section className="space-y-4 rounded-xl border border-rule bg-surface p-5">
         <h2 className="font-semibold">Create privacy request</h2>
@@ -367,7 +368,7 @@ export function PrivacyRequestsPage() {
           </label>
 
           <label className="text-sm">
-            Data subject name
+            Person's name
             <input
               required
               maxLength={160}
@@ -430,7 +431,7 @@ export function PrivacyRequestsPage() {
 
       <section className="space-y-4 rounded-xl border border-rule bg-surface p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="font-semibold">DSR register</h2>
+          <h2 className="font-semibold">Request list</h2>
           <button
             disabled={!filtered.length}
             onClick={() => exportCsv(filtered)}
@@ -507,7 +508,7 @@ export function PrivacyRequestsPage() {
                       <td className="py-3 pr-3">{row.status}</td>
                       <td className="py-3 pr-3">
                         <span className={overdue ? "font-semibold text-red-700" : ""}>
-                          {row.dueAt ? new Date(row.dueAt).toLocaleDateString() : "Not set"}
+                          {row.dueAt ? fmtDate(row.dueAt) : "Not set"}
                         </span>
                       </td>
                       <td className="py-3">
@@ -715,7 +716,7 @@ export function PrivacyRequestsPage() {
                       </span>
                     </div>
                     <p className="text-xs text-muted">
-                      Submitted: {new Date(attempt.createdAt).toLocaleString()}
+                      Submitted: {fmtDateTime(attempt.createdAt)}
                     </p>
                     {attempt.evidenceReference && (
                       <p className="break-all text-xs">
@@ -724,12 +725,12 @@ export function PrivacyRequestsPage() {
                     )}
                     {attempt.expiresAt && (
                       <p className="text-xs text-muted">
-                        Expires: {new Date(attempt.expiresAt).toLocaleString()}
+                        Expires: {fmtDateTime(attempt.expiresAt)}
                       </p>
                     )}
                     {attempt.decidedAt && (
                       <div className="text-xs text-muted">
-                        <p>Reviewed: {new Date(attempt.decidedAt).toLocaleString()}</p>
+                        <p>Reviewed: {fmtDateTime(attempt.decidedAt)}</p>
                         {attempt.reviewerNote && <p>Reviewer note: {attempt.reviewerNote}</p>}
                       </div>
                     )}
@@ -789,7 +790,7 @@ export function PrivacyRequestsPage() {
                   <div key={item.id} className="rounded-md bg-paper p-3 text-sm">
                     <p>{item.body}</p>
                     <p className="mt-1 text-xs text-muted">
-                      {item.visibility} · {new Date(item.createdAt).toLocaleString()}
+                      {item.visibility} · {fmtDateTime(item.createdAt)}
                     </p>
                   </div>
                 ))}
@@ -822,7 +823,7 @@ export function PrivacyRequestsPage() {
                   <div key={event.id} className="border-l-2 border-rule pl-3 text-sm">
                     <strong>{event.type}</strong>
                     <p className="text-xs text-muted">
-                      {new Date(event.createdAt).toLocaleString()}
+                      {fmtDateTime(event.createdAt)}
                     </p>
                   </div>
                 ))}

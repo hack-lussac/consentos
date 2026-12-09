@@ -4,6 +4,7 @@ import { Link, useParams } from "react-router-dom";
 import { Badge, Button, Empty, Notice, PageHeader, SelectField } from "../components/ui";
 import { api, ApiError } from "../lib/api";
 import { useCan } from "../lib/hooks";
+import { fmtDateTime } from "../lib/format";
 
 type Website = { id: string; name: string };
 type Cookie = { name: string; domain: string; path: string; category: string; provider: string | null; purpose: string; previousCategory?: string };
@@ -18,7 +19,7 @@ type Request = { id: string; status: string; change: Record<string, string | nul
 const CAT: Record<string, string> = { NECESSARY: "Necessary", FUNCTIONAL: "Functional", ANALYTICS: "Analytics", ADVERTISING: "Advertising", UNCLASSIFIED: "Unclassified" };
 const OPTIONAL = ["FUNCTIONAL", "ANALYTICS", "ADVERTISING"];
 const tone = (c: string) => (c === "ADVERTISING" ? "danger" : c === "ANALYTICS" ? "caution" : c === "UNCLASSIFIED" ? "caution" : "neutral") as "neutral" | "caution" | "danger";
-const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "–");
+const fmt = (iso: string | null) => (iso ? fmtDateTime(iso) : "–");
 const errorText = (e: unknown) => (e instanceof ApiError ? e.message : "Something went wrong. Try again.");
 
 export function CookiePolicyPage() {
@@ -26,7 +27,7 @@ export function CookiePolicyPage() {
   const [tab, setTab] = useState<"policy" | "reviews">("policy");
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title="Cookie policy">
+      <PageHeader title="Cookie policy page">
         Publish your cookie list as numbered, dated versions. When a new version adds cookies to a category, visitors who chose before can be asked
         again. With reviews on, changes to how cookies are classified wait for a second person.
       </PageHeader>

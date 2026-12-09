@@ -61,6 +61,8 @@ export async function sendSignedWebhook(input: { url: string; secret: string; ev
       "user-agent": "ANTIMORA-Webhooks/1.0", "x-consentos-event": input.eventType,
       "x-consentos-delivery": input.eventId, "x-consentos-timestamp": timestamp,
       "x-consentos-signature": `v1=${signature}`, "x-request-id": requestId,
+      // Same values under the product name; receivers may check either pair.
+      "x-antimora-event": input.eventType, "x-antimora-delivery": input.eventId, "x-antimora-timestamp": timestamp, "x-antimora-signature": `v1=${signature}`,
     } }, res => {
       let response = "";
       let responseBytes = 0;

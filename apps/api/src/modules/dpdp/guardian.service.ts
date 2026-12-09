@@ -5,6 +5,7 @@ import type { EmailSender } from "../notifications/index.js";
 import { DpdpBase, DpdpService, type Actor } from "./dpdp.service.js";
 import { maskEmail, newToken, sha256, type DpdpProtector } from "./dpdp.crypto.js";
 import { ageOn, ID_TYPES, ORDER_AUTHORITIES, type PublishedNotice } from "./dpdp.rules.js";
+import { humanDate } from "../../common/dates.js";
 
 export interface GuardianPurpose { key: string; name: string; description: string }
 export interface CreateGuardianInput {
@@ -88,7 +89,7 @@ export class GuardianService extends DpdpBase {
       subject: `${orgName} asks for your consent ${r.kind === "CHILD" ? "as a parent" : "as a guardian"}`,
       body: `${orgName} needs your verifiable consent ${who} before it can process their personal data.\n\n`
         + `Open this private link to read what will be processed and why, and to give or refuse consent:\n${this.link(r.token)}\n\n`
-        + `The link works until ${r.expires.toISOString().slice(0, 10)}. If you did not expect this message, you can ignore it.` } } as never);
+        + `The link works until ${humanDate(r.expires)}. If you did not expect this message, you can ignore it.` } } as never);
     return true;
   }
 

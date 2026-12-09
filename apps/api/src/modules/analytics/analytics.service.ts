@@ -1,5 +1,6 @@
 import { withTenant, type Db } from "../../database/index.js";
 import { NotFoundError } from "../../common/errors.js";
+import { humanDate } from "../../common/dates.js";
 
 /**
  * Dashboard analytics: one report that pulls together banner interactions, consent decisions, cookies,
@@ -343,9 +344,9 @@ export class AnalyticsService {
             if (!s.origins) issues.push("No address added");
             if (!s.last_consent) issues.push("No visitor choices in 90 days");
             if (s.banner_live === false || s.banner_live === null) issues.push("Banner design not published");
-            if (!s.last_scan) issues.push("Never scanned");
+            if (!s.last_scan) issues.push("Never scanned for cookies");
             else if (Date.now() - s.last_scan.getTime() > 30 * DAY) issues.push("Last scan over 30 days ago");
-            if (s.last_scan_status === "FAILED") issues.push("Last scan failed");
+            if (s.last_scan_status === "FAILED") issues.push("Last cookie scan failed");
             if (s.early) issues.push(`${s.early} tracker${s.early === 1 ? "" : "s"} before consent`);
             if (s.unclassified) issues.push(`${s.unclassified} cookie${s.unclassified === 1 ? "" : "s"} not sorted`);
           }
@@ -382,7 +383,7 @@ export class AnalyticsService {
         const late = reqs.filter((r) => r.due_at && r.due_at.getTime() < Date.now());
         const soon = reqs.filter((r) => r.due_at && r.due_at.getTime() >= Date.now());
         if (late.length) todos.push({ area: "Privacy requests", severity: "urgent", title: "Requests past their deadline",
-          detail: `${late.length} request${late.length === 1 ? " is" : "s are"} late. Oldest due ${late[0]!.due_at!.toISOString().slice(0, 10)}.`, path: "privacy", count: late.length, dueAt: late[0]!.due_at!.toISOString() });
+          detail: `${late.length} request${late.length === 1 ? " is" : "s are"} late. Oldest due ${humanDate(late[0]!.due_at!)}.`, path: "privacy", count: late.length, dueAt: late[0]!.due_at!.toISOString() });
         if (soon.length) todos.push({ area: "Privacy requests", severity: "soon", title: "Requests due this week",
           detail: `${soon.length} request${soon.length === 1 ? "" : "s"} due in the next 7 days.`, path: "privacy", count: soon.length, dueAt: soon[0]!.due_at!.toISOString() });
         const [o] = await tx.$queryRaw<{ open: number }[]>`

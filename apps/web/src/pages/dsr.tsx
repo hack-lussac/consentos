@@ -25,16 +25,16 @@ export function DsrPage() {
   if (!can("dsr:read"))
     return (
       <>
-        <PageHeader title="DSR Management" />
+        <PageHeader title="Request workflow" />
         <Notice tone="warning">This page requires the dsr:read permission. Ask your organization administrator to assign it to your role.</Notice>
       </>
     );
 
   return (
     <>
-      <PageHeader title="DSR Management">Fulfil data subject requests within their deadlines, with approvals, evidence and a tamper-evident audit trail.</PageHeader>
-      <div role="tablist" aria-label="DSR views" className="mb-6 flex gap-1 overflow-x-auto border-b border-rule pb-2">
-        {([["requests", "Requests"], ["work", "My work"], ["policies", "SLA policies"], ["reports", "Reports"]] as const).map(([id, l]) => (
+      <PageHeader title="Request workflow">Stages, approvals and evidence for privacy requests, so each one is finished before its deadline. Requests themselves arrive under Privacy requests.</PageHeader>
+      <div role="tablist" aria-label="Request workflow views" className="mb-6 flex gap-1 overflow-x-auto border-b border-rule pb-2">
+        {([["requests", "Workflows"], ["work", "My work"], ["policies", "Deadlines"], ["reports", "Reports"]] as const).map(([id, l]) => (
           <button key={id} role="tab" aria-selected={view === id} onClick={() => setView(id)}
             className={clsx("shrink-0 rounded-md px-3 py-1.5 text-sm", view === id ? "bg-notary/10 font-semibold text-notary" : "text-muted hover:bg-rule/40")}>{l}</button>
         ))}
@@ -89,16 +89,18 @@ function RequestsView({ orgId, can, selected, open }: { orgId: string; can: (p: 
     <div className="flex flex-col gap-8">
       {notice && <Notice tone={notice.tone}>{notice.text}</Notice>}
       {selected && deep.isFetched && !row && <Notice tone="error">That request was not found in this organization.</Notice>}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      {!dashboard.isLoading && kpis.every(([, v]) => v === 0) ? (
+        <p className="text-sm text-muted">No workflows are running. To track stages, approvals and evidence for a request, start its workflow in the list below.</p>
+      ) : <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {kpis.map(([k, v, tone]) => (
           <div key={k} className="rounded-md border border-rule bg-surface p-4">
             <p className="text-xs text-muted">{k}</p>
             <p className={clsx("mt-1 text-2xl font-semibold tabular", tone === "danger" && v > 0 && "text-danger", tone === "caution" && v > 0 && "text-caution")}>{dashboard.isLoading ? "…" : v}</p>
           </div>
         ))}
-      </div>
+      </div>}
       {dashboard.isError && <Notice tone="error">Could not load the dashboard: {errorText(dashboard.error)}</Notice>}
-      <Section title="Request register" description="Privacy requests of DSR types. NOMINATION and OTHER requests stay in Privacy Operations.">
+      <Section title="Request list" description="Requests to see, correct or delete data, which can have a workflow. Nominations and other requests are handled under Privacy requests only.">
         <div className="grid gap-3 md:grid-cols-3">
           <TextField label="Search" placeholder="Subject name, email or request ID" value={q} onChange={(e) => { setQ(e.target.value); setOffset(0); }} />
           <SelectField label="Type" value={type} onChange={(e) => { setType(e.target.value); setOffset(0); }}>
@@ -108,7 +110,7 @@ function RequestsView({ orgId, can, selected, open }: { orgId: string; can: (p: 
         </div>
         {register.isError && <Notice tone="error">{errorText(register.error)}</Notice>}
         {register.isLoading ? <p className="text-sm text-muted">Loading requests…</p> : !register.data?.data.length ? <Empty title="No matching requests">Requests are created in Privacy Operations.</Empty> : (
-          <Table caption="DSR register" head={["Data subject", "Type", "Identity", "Workflow", "Deadline", ""]}>
+          <Table caption="Request list" head={["Person", "Type", "Identity", "Workflow", "Deadline", ""]}>
             {register.data.data.map((r) => {
               const identity = !r.identityVerificationRequired ? "Not required" : r.identityDecision === "VERIFIED" ? "Verified" : r.identityDecision === "REJECTED" ? "Rejected" : "Pending";
               const blocked = r.identityVerificationRequired && identity !== "Verified";
@@ -121,7 +123,7 @@ function RequestsView({ orgId, can, selected, open }: { orgId: string; can: (p: 
                   <td className="px-3 py-2">{fmtDate(r.workflowDueAt ?? r.dueAt)}</td>
                   <td className="px-3 py-2 text-right">
                     {r.workflowStage ? <Button variant="secondary" onClick={() => open(r.id)}>Open</Button> : can("dsr:manage") ? (
-                      <Button disabled={start.isPending || blocked} title={blocked ? "Identity must be verified in Privacy Operations first" : undefined} onClick={() => { setNotice(null); start.mutate(r.id); }}>
+                      <Button disabled={start.isPending || blocked} title={blocked ? "Verify the person's identity under Privacy requests first" : undefined} onClick={() => { setNotice(null); start.mutate(r.id); }}>
                         {start.isPending && start.variables === r.id ? "Starting…" : "Start workflow"}
                       </Button>
                     ) : null}
@@ -140,11 +142,11 @@ function RequestsView({ orgId, can, selected, open }: { orgId: string; can: (p: 
             </div>
           </div>
         )}
-        <p className="text-xs text-muted">A workflow starts only after identity verification (when required) and needs an active SLA policy for the request type.</p>
+        <p className="text-xs text-muted">A workflow starts once the person's identity is verified (when needed) and there is a deadline rule for that kind of request (see Deadlines).</p>
       </Section>
-      <Section title="SLA monitor" description="Open workflows, soonest deadline first.">
+      <Section title="Deadlines coming up" description="Open workflows, soonest deadline first.">
         {!dashboard.data?.items.length ? <Empty title="No workflows yet" /> : (
-          <Table caption="SLA monitor" head={["Request", "Stage", "SLA", "Deadline", "Escalation"]}>
+          <Table caption="Deadlines coming up" head={["Request", "Stage", "On time?", "Deadline", "Escalation"]}>
             {dashboard.data.items.filter((i) => i.stage !== "CLOSED").slice(0, 50).map((i) => (
               <tr key={i.requestId}>
                 <td className="px-3 py-2"><button className="font-medium text-notary underline tabular" onClick={() => open(i.requestId)}>{i.requestId.slice(0, 8)}</button><p className="text-xs text-muted">{i.policyName}</p></td>
@@ -182,7 +184,7 @@ function MyWorkView({ orgId, open, can }: { orgId: string; open: (id: string) =>
         )}
       </Section>
       <Section title="Approvals waiting for me" description="Approvals assigned to you or open to any eligible approver, excluding ones you requested.">
-        {!can("dsr:approve") ? <p className="text-sm text-muted">Your role cannot approve DSR actions.</p> : approvals.isError ? <Notice tone="error">{errorText(approvals.error)}</Notice> : !approvals.data?.length ? <Empty title="No pending approvals" /> : (
+        {!can("dsr:approve") ? <p className="text-sm text-muted">Your role can't approve steps on privacy requests.</p> : approvals.isError ? <Notice tone="error">{errorText(approvals.error)}</Notice> : !approvals.data?.length ? <Empty title="No pending approvals" /> : (
           <Table caption="My approvals" head={["Approval", "Requested", ""]}>
             {approvals.data.map((a) => (
               <tr key={a.id}>
@@ -231,9 +233,9 @@ function PoliciesView({ orgId, can }: { orgId: string; can: (p: string) => boole
   return (
     <div className="flex flex-col gap-8">
       {notice && <Notice tone={notice.tone}>{notice.text}</Notice>}
-      <Section title="SLA policies" description="Deadlines are configured per request type and optionally per jurisdiction; a jurisdiction-specific policy wins over DEFAULT. No single legal regime is assumed.">
-        {policies.isError ? <Notice tone="error">{errorText(policies.error)}</Notice> : !policies.data?.length ? <Empty title="No policies configured">Workflows cannot start until a policy exists for the request type.</Empty> : (
-          <Table caption="SLA policies" head={["Type", "Jurisdiction", "Policy", "Deadline", "Extensions", "Status", ""]}>
+      <Section title="Deadlines" description="How long you have for each kind of request, optionally per country or law. A rule for a specific law wins over the default one.">
+        {policies.isError ? <Notice tone="error">{errorText(policies.error)}</Notice> : !policies.data?.length ? <Empty title="No deadline rules yet">Workflows can't start until there is a deadline rule for the kind of request.</Empty> : (
+          <Table caption="Deadline rules" head={["Type", "Jurisdiction", "Policy", "Deadline", "Extensions", "Status", ""]}>
             {policies.data.map((x) => (
               <tr key={x.id}>
                 <td className="px-3 py-2">{label(x.requestType)}</td>
@@ -301,7 +303,7 @@ function ReportsView({ orgId }: { orgId: string }) {
       {r && (
         <>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-            {([["Workflows", r.totals.workflows], ["Open", r.totals.open], ["Completed", r.totals.completed], ["SLA met", r.totals.slaComplianceRate === null ? "—" : `${r.totals.slaComplianceRate}%`], ["Avg. days to respond", r.totals.averageDaysToRespond ?? "—"]] as const).map(([k, v]) => (
+            {([["Workflows", r.totals.workflows], ["Open", r.totals.open], ["Completed", r.totals.completed], ["On time", r.totals.slaComplianceRate === null ? "—" : `${r.totals.slaComplianceRate}%`], ["Avg. days to respond", r.totals.averageDaysToRespond ?? "—"]] as const).map(([k, v]) => (
               <div key={k} className="rounded-md border border-rule bg-surface p-4"><p className="text-xs text-muted">{k}</p><p className="mt-1 text-2xl font-semibold tabular">{v}</p></div>
             ))}
           </div>
@@ -316,7 +318,7 @@ function ReportsView({ orgId }: { orgId: string }) {
           </Section>
           <div className="grid gap-6 lg:grid-cols-2">
             <Section title="By stage"><Counts data={r.byStage} order={STAGES} /></Section>
-            <Section title="By SLA status"><Counts data={r.bySlaStatus} order={SLA_STATUSES} /></Section>
+            <Section title="By deadline status"><Counts data={r.bySlaStatus} order={SLA_STATUSES} /></Section>
             <Section title="Extensions"><Counts data={r.extensions} /></Section>
             <Section title="Escalations"><Counts data={r.escalations} /></Section>
           </div>

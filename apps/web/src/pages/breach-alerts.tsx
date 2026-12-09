@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { Badge, Button, Empty, Notice, PageHeader, Section, SelectField, TextField } from "../components/ui";
 import { api, ApiError } from "../lib/api";
 import { useCan } from "../lib/hooks";
+import { fmtDateTime } from "../lib/format";
 
 type Severity = "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
 type Source = "WEBSITE" | "ACCOUNT" | "SECURITY_TOOL" | "LEAK";
@@ -27,7 +28,7 @@ const SOURCE_LABEL: Record<Source, string> = { WEBSITE: "Website watch", ACCOUNT
 const SEVERITY_LABEL: Record<Severity, string> = { CRITICAL: "Critical", HIGH: "High", MEDIUM: "Medium", LOW: "Low" };
 const tone = (s: Severity) => (s === "CRITICAL" || s === "HIGH" ? "danger" : s === "MEDIUM" ? "caution" : "neutral") as "danger" | "caution" | "neutral";
 const errorText = (e: unknown) => (e instanceof ApiError ? e.message : "Something went wrong. Try again.");
-const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "not yet");
+const when = (iso: string | null) => (iso ? fmtDateTime(iso) : "not yet");
 const fullAlertUrl = (u: string) => (u.startsWith("/") ? `${window.location.origin}${u}` : u);
 
 /** Shown on the Breaches page when alerts are waiting for review. */

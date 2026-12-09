@@ -1,4 +1,5 @@
 import { api, ApiError } from "../../lib/api";
+import { fmtDate as fmtDay, fmtDateTime as fmtStamp } from "../../lib/format";
 
 /** Typed client for /organizations/:orgId/privacy-workflow. Display types only; the API is authoritative. */
 export const REQUEST_TYPES = ["ACCESS", "DATA_PORTABILITY", "RECTIFICATION", "ERASURE", "RESTRICTION", "OBJECTION", "GRIEVANCE"] as const;
@@ -111,8 +112,8 @@ export const errorText = (e: unknown) => {
 };
 
 export const label = (v: string | null | undefined) => (v ? v.replace(/_/g, " ").toLowerCase().replace(/^./, (c) => c.toUpperCase()) : "—");
-export const fmtDate = (v: string | null | undefined) => (v ? new Date(v).toLocaleDateString() : "—");
-export const fmtDateTime = (v: string | null | undefined) => (v ? new Date(v).toLocaleString() : "—");
+export const fmtDate = (v: string | null | undefined) => (v ? fmtDay(v) || "—" : "—");
+export const fmtDateTime = (v: string | null | undefined) => (v ? fmtStamp(v) || "—" : "—");
 export const slaTone = (s: string | null | undefined): "neutral" | "notary" | "caution" | "danger" =>
   s === "OVERDUE" || s === "BREACHED" ? "danger" : s === "AT_RISK" || s === "PAUSED" ? "caution" : s === "MET" || s === "ON_TRACK" ? "notary" : "neutral";
 export const remaining = (ms: number) => {

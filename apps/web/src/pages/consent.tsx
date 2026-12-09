@@ -4,6 +4,7 @@ import { useParams } from "react-router-dom";
 import { Badge, Button, Empty, Notice, PageHeader, Section, SelectField, Table, TextField } from "../components/ui";
 import { api, ApiError } from "../lib/api";
 import { useCan } from "../lib/hooks";
+import { fmtDateTime } from "../lib/format";
 
 type Website = { id: string; name: string; status: string };
 type Purpose = {
@@ -28,7 +29,7 @@ const BASIS: Record<string, string> = {
   consent: "Consent", dpdp_legitimate_use: "Legitimate use (DPDP s.7)", contract: "Contract", legal_obligation: "Legal obligation",
   vital_interests: "Vital interests", public_task: "Public task", legitimate_interests: "Legitimate interests (GDPR)",
 };
-const when = (d: string) => new Date(d).toLocaleString();
+const when = (d: string) => fmtDateTime(d);
 function Status({ s }: { s: string }) {
   const [w, t] = ACTION[s] ?? [s, "neutral" as const];
   return <Badge tone={t}>{w}</Badge>;

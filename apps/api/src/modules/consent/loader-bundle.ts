@@ -108,6 +108,9 @@ ConsentOS.setChild = function (on) {
 };
 window.ConsentOS = ConsentOS;
 window.ConsentOSBlocker = blocker;
+// The product is called ANTIMORA: the same object under that name (the old names keep working).
+window.Antimora = ConsentOS;
+window.AntimoraBlocker = blocker;
 ConsentOS.on("consentChanged", function (state) { blocker.release((state && state.categories) || {}); });
 var patterns = {};
 (settings.cookiePatterns || []).forEach(function (p) {
@@ -123,8 +126,9 @@ function ping() {
   try { fetch(url, { mode: "no-cors", credentials: "omit", keepalive: true }).catch(function () {}); } catch (e) { /* ignore */ }
 }
 function start() {
+  if (window.AntimoraRegion && !window.ConsentOSRegion) window.ConsentOSRegion = window.AntimoraRegion;
   document.addEventListener("click", function (e) {
-    var t = e.target && e.target.closest ? e.target.closest("[data-consentos-open]") : null;
+    var t = e.target && e.target.closest ? e.target.closest("[data-consentos-open],[data-antimora-open]") : null;
     if (t) { e.preventDefault(); ConsentOS.openPreferences(); }
   });
   ConsentOS.init({
@@ -136,7 +140,7 @@ function start() {
   }).then(function () {
     // TCF visitors get the IAB banner; if that module can't load, fall back to the ANTIMORA choices.
     if (tcfApplies && !preview) setTimeout(function () { if (!window.__consentosIabLoaded && !ConsentOS.getConsent()) ConsentOS.openPreferences(); }, 8000);
-    document.querySelectorAll("[data-consentos-cookie-policy]").forEach(function (el) { ConsentOS.renderCookieTable(el).catch(function () {}); });
+    document.querySelectorAll("[data-consentos-cookie-policy],[data-antimora-cookie-policy]").forEach(function (el) { ConsentOS.renderCookieTable(el).catch(function () {}); });
   }).catch(function (e) { console.warn("ANTIMORA:", e && e.message ? e.message : e); });
   if (!preview) ping();
 }

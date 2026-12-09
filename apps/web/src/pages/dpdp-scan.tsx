@@ -7,6 +7,8 @@ import { api } from "../lib/api";
 import { useCan, useOrg } from "../lib/hooks";
 import { errorText, Panel } from "./dpdp-readiness";
 import "./dpdp-report.css";
+import { fmtDateTime } from "../lib/format";
+import { ScoreNote } from "../components/help";
 
 type Status = "PASS" | "WARN" | "FAIL" | "NOT_APPLICABLE";
 type Check = { code: string; area: string; title: string; ref: string; status: Status; summary: string; details: string[] };
@@ -50,6 +52,7 @@ export function DpdpScanPage() {
           Check any website against the DPDP basics: a consent banner, no tracking before consent, a privacy notice that covers withdrawal, rights,
           a grievance contact and the Data Protection Board. You get a score and what to fix first. Useful for your own sites and for prospects.
         </PageHeader>
+        <ScoreNote orgId={orgId} current="scan" />
         <form onSubmit={submit} className="flex flex-wrap items-end gap-3" autoComplete="off">
           <TextField label="Website address" placeholder="https://example.in" value={url} onChange={(e) => setUrl(e.target.value)} className="min-w-72 flex-1" maxLength={2000} />
           <Button type="submit" disabled={!canScan || !url.trim() || run.isPending}>{run.isPending ? "Scanning… (up to 30 seconds)" : "Scan website"}</Button>
@@ -67,7 +70,7 @@ export function DpdpScanPage() {
             <div className="rounded-xl border border-rule bg-surface p-5 sm:col-span-2">
               <p className="text-sm text-muted">Scanned</p>
               <p className="mt-1 break-all font-semibold">{s.finalUrl}</p>
-              <p className="text-sm text-muted">{new Date(s.createdAt).toLocaleString()}</p>
+              <p className="text-sm text-muted">{fmtDateTime(s.createdAt)}</p>
               <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
                 <div><dt className="text-muted">Consent tool</dt><dd className="font-semibold">{s.findings.cmp ?? "None found"}</dd></div>
                 <div><dt className="text-muted">Privacy notice</dt><dd className="break-all font-semibold">{s.findings.privacyUrl ?? "None found"}</dd></div>
@@ -131,7 +134,7 @@ export function DpdpScanPage() {
                 <li key={i.id} className="flex flex-wrap items-center justify-between gap-3 py-2.5">
                   <button type="button" className="min-w-0 flex-1 text-left" onClick={() => setOpenId(i.id)}>
                     <span className="block break-all font-semibold underline-offset-2 hover:underline">{i.finalUrl ?? i.url}</span>
-                    <span className="text-xs text-muted">{new Date(i.createdAt).toLocaleString()}</span>
+                    <span className="text-xs text-muted">{fmtDateTime(i.createdAt)}</span>
                   </button>
                   <div className="flex items-center gap-2">
                     <Badge tone={scoreTone(i.score)}>{i.score ?? "–"} / 100</Badge>

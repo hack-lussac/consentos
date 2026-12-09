@@ -9,6 +9,7 @@ import {
   BUILTIN_TEXTS, DEFAULT_DESIGN, DEFAULT_RULES, LANGUAGE_NAMES, REGIONS, buttonStyle, containerStyle, designFor, enabledLanguages, ruleFor, textsFor, withVariant,
   type AbTest, type BannerDesign, type BannerSettings, type Mode, type Region, type TextKey,
 } from "../../../sdk/src/banner";
+import { fmtDate } from "../lib/format";
 
 type Website = { id: string; name: string };
 type Loaded = { websiteName: string; publicKey: string | null; draft: BannerSettings; published: BannerSettings | null; version: number; publishedAt: string | null; publishedBy: string | null; unpublishedChanges: boolean };
@@ -74,7 +75,7 @@ export function BannerPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title="Banner">
+      <PageHeader title="Banner design and rules">
         Choose how the consent banner looks, what it says in each language, and how it behaves in each region. Changes go live when you publish.
       </PageHeader>
 
@@ -217,7 +218,7 @@ function RegionsTab({ s, langs, update }: { s: BannerSettings; langs: string[]; 
   return (
     <div className="flex flex-col gap-4">
       <p className="text-sm text-muted">
-        The region comes from the visitor's time zone, which is approximate. For exact countries, your site can set <code>window.ConsentOSRegion = "IN"</code> (or
+        The region comes from the visitor's time zone, which is approximate. For exact countries, your site can set <code>window.AntimoraRegion = "IN"</code> (or
         a two-letter country code from your CDN) before the ANTIMORA snippet.
       </p>
       <div className="overflow-x-auto">
@@ -363,7 +364,7 @@ function AbTab({ s, langs, update, orgId }: { s: BannerSettings; langs: string[]
       </p>
       {ab.enabled ? (
         <Notice tone="info">
-          Test running{started && !Number.isNaN(started.getTime()) ? ` since ${started.toLocaleDateString()}` : ""} once published. Results:{" "}
+          Test running{started && !Number.isNaN(started.getTime()) ? ` since ${fmtDate(started)}` : ""} once published. Results:{" "}
           <Link to={`/o/${orgId}/banner-analytics`} className="font-semibold underline">Banner analytics</Link>.
         </Notice>
       ) : ab.id ? <Notice tone="info">The last test is stopped. Start a new one to compare again.</Notice> : null}

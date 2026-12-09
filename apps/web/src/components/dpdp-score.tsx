@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import clsx from "clsx";
 import { Badge, Button } from "./ui";
+import { fmtDate, fmtDateTime } from "../lib/format";
 
 export type Verdict = { label: string; tone: "good" | "fair" | "poor" };
 export type NextAction = { code: string; action: string; why: string; priority: "High" | "Medium" | "Low"; status: "FAIL" | "WARN"; area: string; ref: string; fix: string; gain: number };
@@ -22,7 +23,7 @@ export function ScoreCard({ score, verdict, previous, label = "DPDP score" }: { 
       <p className={clsx("mt-1 text-sm font-semibold", TONE_TEXT[verdict.tone])}>{verdict.label}</p>
       {diff !== null && (
         <p className="mt-1 text-xs text-muted">
-          {diff === 0 ? "No change" : `${diff > 0 ? "Up" : "Down"} ${Math.abs(diff)} point${Math.abs(diff) === 1 ? "" : "s"}`} since {new Date(`${previous!.day}T00:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short" })}
+          {diff === 0 ? "No change" : `${diff > 0 ? "Up" : "Down"} ${Math.abs(diff)} point${Math.abs(diff) === 1 ? "" : "s"}`} since {fmtDate(`${previous!.day}T00:00:00`)}
         </p>
       )}
       <p className="mt-2 text-xs text-muted">Weighted by risk: a missing item counts fully against you, an unconfirmed one half.</p>
@@ -66,7 +67,7 @@ export function ReportHeader({ title, org, subtitle }: { title: string; org: str
     <div className="print-only mb-4 border-b border-rule pb-3">
       <p className="text-sm font-semibold">ANTIMORA</p>
       <h1 className="text-2xl font-bold">{title}</h1>
-      <p className="text-sm">{org}{subtitle ? ` · ${subtitle}` : ""} · {new Date().toLocaleString()}</p>
+      <p className="text-sm">{org}{subtitle ? ` · ${subtitle}` : ""} · {fmtDateTime(Date.now())}</p>
       <p className="mt-1 text-xs">A working checklist to help you comply with India’s Digital Personal Data Protection Act, 2023 and DPDP Rules, 2025. Not legal advice.</p>
     </div>
   );

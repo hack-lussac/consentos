@@ -4,6 +4,7 @@
  * These are operational aids, not legal advice.
  */
 import { MORE_LABELS } from "./dpdp.templates.js";
+import { humanDate } from "../../common/dates.js";
 
 export const DPDP_DATES = {
   rulesNotified: "2025-11-13",
@@ -218,7 +219,7 @@ export function renderNoticeHtml(n: PublishedNotice, o: { lang: string; version:
 <title>${esc(v.title)} – ${esc(c.fiduciary)}</title>
 <link rel="stylesheet" href="${esc(o.cssHref)}"></head><body><main>
 <h1>${esc(v.title)}</h1>
-<p class="meta">${esc(c.fiduciary)}${v.websiteName ? ` · ${esc(v.websiteName)}` : ""} · ${esc(L.version)} ${o.version} · ${o.publishedAt.toISOString().slice(0, 10)}</p>
+<p class="meta">${esc(c.fiduciary)}${v.websiteName ? ` · ${esc(v.websiteName)}` : ""} · ${esc(L.version)} ${o.version} · ${humanDate(o.publishedAt)}</p>
 ${langs.length > 1 ? `<nav aria-label="${esc(L.languages)}">${esc(L.languages)}: ${langs.map((l) => l === o.lang ? `<strong>${esc(NOTICE_LANGUAGES[l])}</strong>` : `<a href="${esc(`${o.selfUrl}${sep}lang=${l}`)}" hreflang="${l}">${esc(NOTICE_LANGUAGES[l])}</a>`).join(" ")}</nav>` : ""}
 ${para(v.intro)}
 <h2>${esc(L.data)}</h2>
@@ -268,7 +269,7 @@ export const NOTICE_MIN_MS = 48 * 3_600_000;
 export function erasureNoticeText(o: { orgName: string; purpose: string; dueAt: Date }) {
   const when = o.dueAt.toISOString().slice(0, 16).replace("T", " ") + " UTC";
   return {
-    subject: `Your data with ${o.orgName} will be erased on ${o.dueAt.toISOString().slice(0, 10)}`,
+    subject: `Your data with ${o.orgName} will be erased on ${humanDate(o.dueAt)}`,
     body: `We keep your personal data for "${o.purpose}" only as long as needed. Because you have not used this service or contacted us for some time, `
       + `we will erase this data on ${when}.\n\nIf you want us to keep it, log in to your account or contact us before then. `
       + `You don't need to do anything if you are happy for it to be erased.`,

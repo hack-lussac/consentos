@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { useParams, useSearchParams } from "react-router-dom";
 import { Badge, PageHeader } from "../components/ui";
 import { api } from "../lib/api";
 import { useCan } from "../lib/hooks";
@@ -7,6 +7,8 @@ import { RecordsDataTab } from "./records-data";
 import { RecordsRisksTab } from "./records-risks";
 import { RecordsDpiaTab } from "./records-dpia";
 import { RecordsChecklistTab } from "./records-checklist";
+import { fmtDate, fmtDateTime } from "../lib/format";
+import { Term } from "../components/help";
 
 export type Member = { userId: string; displayName: string; status?: string };
 export type Catalog = {
@@ -28,7 +30,7 @@ export const CATEGORY: Record<string, string> = {
   THIRD_PARTY: "Vendors", CROSS_BORDER_TRANSFER: "Data leaving India", ACCESS_CONTROL: "Who can see data", OTHER: "Other",
 };
 export const splitList = (s: string) => s.split(/[,\n]/).map((x) => x.trim()).filter(Boolean);
-export const day = (s: string | null | undefined) => (s ? new Date(s).toLocaleDateString() : "–");
+export const day = (s: string | null | undefined) => (s ? fmtDate(s) : "–");
 export const toIso = (d: string) => (d ? new Date(`${d}T00:00:00`).toISOString() : null);
 export const fromIso = (s: string | null | undefined) => (s ? new Date(s).toISOString().slice(0, 10) : "");
 export function useMembers(orgId: string) {
@@ -43,7 +45,7 @@ export function downloadReport(title: string, bodyHtml: string, fileName: string
 body{font:14px/1.5 system-ui,"Segoe UI","Noto Sans",sans-serif;color:#1b2430;max-width:900px;margin:32px auto;padding:0 20px}h1{font-size:22px}h2{font-size:17px;margin-top:28px;border-top:1px solid #dde2e8;padding-top:12px}
 table{border-collapse:collapse;width:100%;font-size:13px;margin:8px 0}th,td{border:1px solid #dde2e8;padding:6px;text-align:left;vertical-align:top}th{background:#f3f5f8}.muted{color:#5b6573}
 .tag{display:inline-block;border:1px solid #c5ccd5;border-radius:99px;padding:0 7px;font-size:12px;margin-right:4px}@media print{body{margin:0}}
-</style></head><body><h1>${esc(title)}</h1><p class="muted">Generated ${new Date().toLocaleString()} by ANTIMORA</p>${bodyHtml}</body></html>`;
+</style></head><body><h1>${esc(title)}</h1><p class="muted">Generated ${fmtDateTime(Date.now())} by ANTIMORA</p>${bodyHtml}</body></html>`;
   const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
   const a = document.createElement("a"); a.href = url; a.download = fileName; a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
@@ -79,7 +81,7 @@ export function RecordsPage() {
           <button key={t.key} type="button" onClick={() => go(t.key)} aria-current={t.key === tab.key ? "step" : undefined}
             className={`flex flex-col items-start gap-0.5 rounded-xl border p-3 text-left ${t.key === tab.key ? "border-notary bg-notary/[0.06]" : "border-rule bg-surface hover:border-muted/40"}`}>
             <span className="text-xs font-semibold text-muted">Step {t.step}</span>
-            <span className="font-semibold">{t.title} <span className="text-xs font-normal text-muted">({t.legal})</span></span>
+            <span className="font-semibold">{t.title} <span className="text-xs font-normal text-muted">(<Term k={t.legal}>{t.legal}</Term>)</span></span>
             {count[t.key] && <span className="text-xs text-muted">{count[t.key]}</span>}
           </button>
         ))}
@@ -104,7 +106,7 @@ export function RecordsPage() {
       {tab.key === "dpia" && <RecordsDpiaTab orgId={orgId} manage={manage} />}
       {tab.key === "checklist" && <RecordsChecklistTab orgId={orgId} manage={manage} />}
       <p className="text-xs text-muted">
-        <Badge>Note</Badge> These are working records, not legal advice. The previous screen is still at <Link className="underline" to={`/o/${orgId}/compliance/classic`}>Compliance (classic)</Link>.
+        <Badge>Note</Badge> These are working records, not legal advice.
       </p>
     </div>
   );

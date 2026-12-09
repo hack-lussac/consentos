@@ -160,6 +160,7 @@ export class AccessService {
       return {
         emailDomains: domains,
         yourEmailDomain: domainOf(me.email),
+        yourEmailDomainIsFree: PUBLIC_EMAIL_DOMAINS.has(domainOf(me.email)),
         membersOutsideDomains: domains.length ? outside : [],
         customDomains: rows.map((r) => ({
           id: r.id,

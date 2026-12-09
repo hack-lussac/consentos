@@ -144,7 +144,7 @@ function OverviewTab({ ws, client, rid, can, run, busy, members }: TabProps & { 
     ["No open fulfillment tasks", r.openFulfillmentTasks === 0],
     ["Fulfillment reviewer-verified", r.fulfillmentStatus === "VERIFIED" || r.fulfillmentStatus === "EXCEPTION" || r.fulfillmentStatus === "COMPLETED"],
     ["Final response approved", r.approvedFinalResponse],
-    ["Outcome sent to the data subject", r.subjectNotifiedOfOutcome],
+    ["Outcome sent to the person", r.subjectNotifiedOfOutcome],
   ];
   const canExtend = ws.sla.policy.maxExtensions > 0 && ws.sla.policy.maxExtensionDays > 0 && !ws.workflow.completedAt;
   return (
@@ -457,7 +457,7 @@ function CommunicationTab({ client, rid, orgId, can, run, busy, who, stage }: Ta
           {(messages.data ?? []).map((m) => (
             <li key={m.id} className={clsx("rounded-md border p-3 text-sm", m.visibility === "INTERNAL" ? "border-dashed border-rule bg-paper" : m.direction === "INBOUND" ? "border-notary/40 bg-notary/5" : "border-rule bg-surface")}>
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-semibold">{m.direction === "INBOUND" ? "Data subject" : m.authorType === "SYSTEM" ? "System" : who(m.authorId)} · {label(m.kind)}</span>
+                <span className="font-semibold">{m.direction === "INBOUND" ? "The person" : m.authorType === "SYSTEM" ? "System" : who(m.authorId)} · {label(m.kind)}</span>
                 <span className="flex items-center gap-2 text-xs text-muted">
                   {m.visibility === "INTERNAL" ? <Badge>Internal</Badge> : m.direction === "OUTBOUND" && <Badge tone={m.deliveryStatus === "SENT" ? "notary" : m.deliveryStatus === "QUEUED" ? "neutral" : "danger"}>{label(m.deliveryStatus)}</Badge>}
                   {fmtDateTime(m.createdAt)}
@@ -474,7 +474,7 @@ function CommunicationTab({ client, rid, orgId, can, run, busy, who, stage }: Ta
       <form className={clsx(card, "grid gap-3")} onSubmit={send}>
         <h3 className="font-semibold">New message or note</h3>
         <SelectField label="Type" value={kind} onChange={(e) => setKind(e.target.value)}>
-          <optgroup label="To the data subject">{OUTBOUND.map((k) => <option key={k} value={k} disabled={!can("dsr:communicate") || (k === "COMPLETION_NOTICE" && stage !== "APPROVED") || (k === "REJECTION_NOTICE" && stage !== "REJECTED")}>{label(k)}</option>)}</optgroup>
+          <optgroup label="To the person">{OUTBOUND.map((k) => <option key={k} value={k} disabled={!can("dsr:communicate") || (k === "COMPLETION_NOTICE" && stage !== "APPROVED") || (k === "REJECTION_NOTICE" && stage !== "REJECTED")}>{label(k)}</option>)}</optgroup>
           <optgroup label="Internal only"><option value="COMMENT">Comment</option><option value="REVIEWER_NOTE" disabled={!can("dsr:resolve")}>Reviewer note</option></optgroup>
         </SelectField>
         <Area label="Message" rows={4} value={body} onChange={setBody} hint={internal ? "Never shown to the data subject." : "Emailed to the subject and shown in their portal. Do not include other people’s data."} />

@@ -4,6 +4,7 @@ import { useParams } from "react-router-dom";
 import { Badge, Button, Empty, Notice, PageHeader, SelectField, TextField } from "../components/ui";
 import { api, ApiError } from "../lib/api";
 import { useCan } from "../lib/hooks";
+import { Term } from "../components/help";
 
 type Website = { id: string; name: string };
 type Settings = { tcfEnabled: boolean; gppEnabled: boolean; cmpId: number; cmpVersion: number; publisherCc: string; tcfRegions: string[]; vendorIds: number[]; gppStateSections: boolean };
@@ -39,7 +40,7 @@ export function IabPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title="IAB TCF & GPP">
+      <PageHeader title="Advanced: ad networks (IAB TCF and GPP)">
         Industry consent signals for websites that sell advertising through ad exchanges: TCF v2.2 for Europe and GPP for US state privacy laws.
         Most websites don't need these; Google Consent Mode and blocking already cover ordinary analytics and ad tags.
       </PageHeader>
@@ -61,14 +62,14 @@ export function IabPage() {
           <section className="grid gap-5 rounded-xl border border-rule bg-surface p-5 md:grid-cols-2">
             <div className="flex flex-col gap-3">
               <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-0.5" checked={s.tcfEnabled} onChange={(e) => set({ tcfEnabled: e.target.checked })} />
-                <span><strong>TCF v2.2</strong> (Europe): visitors in the regions below see the TCF banner with purposes and partners; ad tags read the TC string through <code>__tcfapi</code>.</span></label>
+                <span><strong><Term k="TCF">TCF v2.2</Term></strong> (Europe): visitors in the regions below see the TCF banner with purposes and partners; ad tags read the TC string through <code>__tcfapi</code>.</span></label>
               <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-0.5" checked={s.gppEnabled} onChange={(e) => set({ gppEnabled: e.target.checked })} />
-                <span><strong>GPP</strong> (US): the GPP string (US national section) follows the visitor's "Do not sell or share" choice and the GPC signal; ad tags read it through <code>__gpp</code>.</span></label>
+                <span><strong><Term k="GPP">GPP</Term></strong> (US): the GPP string (US national section) follows the visitor's "Do not sell or share" choice and the GPC signal; ad tags read it through <code>__gpp</code>.</span></label>
               <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-0.5" checked={s.gppStateSections} disabled={!s.gppEnabled} onChange={(e) => set({ gppStateSections: e.target.checked })} />
                 <span>Also send the California section for US Pacific visitors</span></label>
             </div>
             <div className="grid grid-cols-2 gap-3">
-              <TextField label="CMP ID" type="number" min={0} max={4095} value={s.cmpId} onChange={(e) => set({ cmpId: Number(e.target.value) || 0 })} hint="Issued by IAB Europe on registration" />
+              <TextField label="CMP ID" type="number" min={0} max={4095} value={s.cmpId} onChange={(e) => set({ cmpId: Number(e.target.value) || 0 })} hint="The number IAB Europe gives a registered consent tool. Only needed for TCF." />
               <TextField label="CMP version" type="number" min={1} max={4095} value={s.cmpVersion} onChange={(e) => set({ cmpVersion: Number(e.target.value) || 1 })} />
               <TextField label="Publisher country" maxLength={2} value={s.publisherCc} onChange={(e) => set({ publisherCc: e.target.value.toUpperCase().replace(/[^A-Z]/g, "").slice(0, 2) })} hint="Two letters, e.g. IN" />
               <div className="text-xs text-muted">

@@ -5,6 +5,9 @@ import { Badge, Button, Empty, Notice, PageHeader, SelectField, Table, TextField
 import { api } from "../lib/api";
 import { useCan } from "../lib/hooks";
 import { errorText, Panel } from "./dpdp-readiness";
+import { fmtDate } from "../lib/format";
+import { ForDevelopers } from "../components/help";
+import { Term } from "../components/help";
 
 type Rule = { id: string; key: string; name: string; description: string; anchor: "LAST_ACTIVITY" | "PURPOSE_END" | "COLLECTED"; periodDays: number; lawDays: number | null;
   lawBasis: string; notify: boolean; thirdSchedule: boolean; active: boolean; tracked?: number; due?: number; erased?: number; notified?: number; nextDueAt?: string | null };
@@ -14,7 +17,7 @@ const ANCHOR: Record<Rule["anchor"], string> = { LAST_ACTIVITY: "after the perso
 const blank: Rule = { id: "", key: "", name: "", description: "", anchor: "LAST_ACTIVITY", periodDays: 365, lawDays: null, lawBasis: "", notify: true, thirdSchedule: false, active: true };
 const THIRD: Rule = { ...blank, key: "inactive-users", name: "Inactive users (Third Schedule)", anchor: "LAST_ACTIVITY", periodDays: 1095, thirdSchedule: true,
   description: "Erase after three years without the person using the service or exercising a right, except what is needed to access their account or virtual tokens." };
-const date = (s: string | null | undefined) => (s ? new Date(s).toLocaleDateString() : "–");
+const date = (s: string | null | undefined) => (s ? fmtDate(s) : "–");
 const years = (d: number) => (d % 365 === 0 ? `${d / 365} year${d === 365 ? "" : "s"}` : d % 30 === 0 ? `${d / 30} months` : `${d} days`);
 
 export function DpdpRetentionPage() {
@@ -50,9 +53,9 @@ export function DpdpRetentionPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title="Retention and erasure">
+      <PageHeader title="Keep and delete data">
         Personal data must be erased once its purpose is served (section 8(7)). Set how long each purpose keeps data; your systems tell ANTIMORA when people
-        use the service; ANTIMORA tells people 48 hours before erasure (Rule 8(2)) and asks your systems to erase on the day.
+        use the service; ANTIMORA tells people 48 hours before erasure (<Term k="Rule 8(2)" />) and asks your systems to erase on the day.
       </PageHeader>
       {data.isError && <Notice tone="error">{errorText(data.error)}</Notice>}
       {flash && <Notice tone={flash.tone}>{flash.text}</Notice>}
@@ -135,8 +138,9 @@ export function DpdpRetentionPage() {
         )}
       </Panel>
 
-      <Panel title="Connect your systems" description={<>Use an API key from the <Link className="underline" to={`/o/${orgId}/developer`}>Developer Portal</Link> (consent:write to send, consent:read to list).</>}>
-        <pre className="overflow-x-auto rounded-lg bg-paper p-3 text-xs">{`# Each time a person logs in, buys or contacts you (resets their clock, cancels a pending notice)
+      <Panel title="Connect your systems" description={<>Your own systems tell ANTIMORA when people are active, and confirm when data is erased. A developer sets this up once with an API key from the <Link className="underline" to={`/o/${orgId}/developer`}>Developer portal</Link>.</>}>
+        <ForDevelopers title="Show the API calls">
+          <pre className="overflow-x-auto rounded-lg bg-paper p-3 text-xs">{`# Each time a person logs in, buys or contacts you (resets their clock, cancels a pending notice)
 POST /api/v1/integrations/machine/dpdp/activity
 { "subjectId": "your-user-id", "purposes": ["newsletter"], "email": "optional, for the 48-hour notice" }
 
@@ -149,6 +153,7 @@ GET  /api/v1/integrations/machine/dpdp/erasures
 # After you erased them
 POST /api/v1/integrations/machine/dpdp/erasures/confirm
 { "subjectId": "your-user-id", "purpose": "newsletter", "reference": "job-123" }`}</pre>
+        </ForDevelopers>
       </Panel>
     </div>
   );

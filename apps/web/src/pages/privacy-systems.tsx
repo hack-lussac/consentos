@@ -5,6 +5,7 @@ import { Badge, Button, Notice } from "../components/ui";
 import { api, ApiError } from "../lib/api";
 import { useCan } from "../lib/hooks";
 import { useConnections } from "./data-connections";
+import { fmtDateTime } from "../lib/format";
 
 type Found = { kind: string; id: string; label: string; fields: Record<string, string | number | null> };
 type FindResult = { connectionId: string; providerName: string; name: string; status: "found" | "not_found" | "error"; records: Found[]; error: string | null };
@@ -128,7 +129,7 @@ export function CustomerSystemsPanel({ orgId, requestId, requestType, email }: {
           <ul className="mt-2 space-y-1">
             {runs.data.map((r) => (
               <li key={r.id} className="text-muted">
-                {new Date(r.createdAt).toLocaleString()}: {r.action === "find" ? "Search" : "Deletion"} in {r.connectionName}: {STATUS[r.status]?.label ?? r.status}
+                {fmtDateTime(r.createdAt)}: {r.action === "find" ? "Search" : "Deletion"} in {r.connectionName}: {STATUS[r.status]?.label ?? r.status}
                 {r.action === "find" && typeof r.summary.count === "number" ? ` (${r.summary.count})` : ""}{r.actorName ? `, by ${r.actorName}` : ""}{r.error ? `: ${r.error}` : ""}
               </li>
             ))}

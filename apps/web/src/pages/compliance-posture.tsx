@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
 import { api, ApiError } from "../lib/api";
+import { fmtDateTime } from "../lib/format";
+import { ScoreNote, Term } from "../components/help";
 
 type CheckStatus = "PASS" | "WARN" | "FAIL" | "NOT_APPLICABLE";
 type Check = { code: string; area: string; title: string; status: CheckStatus; summary: string; details: string[]; controls: string[]; fix: string; scope?: "website" | "organization" };
@@ -120,12 +122,12 @@ export function CompliancePosturePage() {
     <div className="space-y-7">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted">ANTIMORA / Compliance</p>
-          <h1 className="mt-2 text-2xl font-bold">Compliance posture</h1>
+          <h1 className="text-2xl font-bold">Compliance score</h1>
           <p className="mt-2 max-w-2xl text-sm text-muted">
-            Checked automatically from your live data: cookie scans, consent records, data subject requests, records of
-            processing, risks, DPIAs and findings. These are operational indicators, not legal advice or certification.
+            Checked automatically from your live data: cookie scans, consent records, privacy requests, records of
+            processing, risks, deep reviews (<Term k="DPIA" />) and findings. These are operational indicators, not legal advice or certification.
           </p>
+          <div className="mt-2"><ScoreNote orgId={orgId} current="compliance" /></div>
         </div>
         <button
           onClick={() => void posture.refetch()}
@@ -144,7 +146,7 @@ export function CompliancePosturePage() {
           </p>
           <p className={`mt-1 text-5xl font-bold tabular-nums ${scoreTone(scoreOf(inLaw))}`}>{scoreOf(inLaw) ?? "-"}</p>
           <p className="mt-1 text-xs text-muted">
-            out of 100 · {new Date(data.generatedAt).toLocaleString()}
+            out of 100 · {fmtDateTime(data.generatedAt)}
             {view.law !== "ALL" && <> · all laws: {data.score ?? "-"}</>}
           </p>
         </div>

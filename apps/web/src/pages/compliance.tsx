@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useParams } from "react-router-dom";
 import { api, ApiError } from "../lib/api";
+import { fmtDate } from "../lib/format";
 
 type Row = Record<string, unknown> & { id: string; name?: string; title?: string; status?: string; risk_score?: number; framework?: string };
 const msg = (e: unknown) => e instanceof ApiError ? e.message : "The operation could not be completed.";
@@ -64,7 +65,7 @@ export function CompliancePage() {
       const href = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
       anchor.href = href;
-      anchor.download = "consentos-compliance-export.json";
+      anchor.download = "antimora-compliance-export.json";
       anchor.click();
       URL.revokeObjectURL(href);
       setMessage("Compliance export downloaded.");
@@ -116,7 +117,7 @@ export function CompliancePage() {
       {query.isLoading && <p className="text-sm text-muted">Loading records…</p>}
       {query.error && <p role="alert" className="text-sm text-red-700">{msg(query.error)}</p>}
       {!query.isLoading && !query.error && !query.data?.length && <p className="text-sm text-muted">No records yet. Create your first record above.</p>}
-      {!!query.data?.length && <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr className="border-b border-rule"><th className="py-2">Name</th><th>Status</th><th>Details</th><th>Updated</th></tr></thead><tbody>{query.data.map(row=><tr key={row.id} className="border-b border-rule/60"><td className="py-3 font-medium">{String(row.name ?? row.title ?? "Untitled")}</td><td>{String(row.status ?? "—")}</td><td>{row.risk_score!==undefined?`Risk score ${row.risk_score}/25`:String(row.framework ?? row.lawful_basis ?? "—")}</td><td>{row.updated_at?new Date(String(row.updated_at)).toLocaleDateString():"—"}</td></tr>)}</tbody></table></div>}
+      {!!query.data?.length && <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr className="border-b border-rule"><th className="py-2">Name</th><th>Status</th><th>Details</th><th>Updated</th></tr></thead><tbody>{query.data.map(row=><tr key={row.id} className="border-b border-rule/60"><td className="py-3 font-medium">{String(row.name ?? row.title ?? "Untitled")}</td><td>{String(row.status ?? "—")}</td><td>{row.risk_score!==undefined?`Risk score ${row.risk_score}/25`:String(row.framework ?? row.lawful_basis ?? "—")}</td><td>{row.updated_at?fmtDate(String(row.updated_at)):"—"}</td></tr>)}</tbody></table></div>}
     </section>
     <section className="rounded-xl border border-rule bg-surface p-5 space-y-4">
       <h2 className="font-semibold">Framework control library and assessment mapping</h2>
@@ -155,7 +156,7 @@ export function CompliancePage() {
       <h3 className="pt-2 text-sm font-semibold">Due items</h3>
       {dueRows.isLoading && <p className="text-sm text-muted">Loading due items…</p>}
       {!dueRows.data?.length && !dueRows.isLoading && <p className="text-sm text-muted">No due items recorded.</p>}
-      {dueRows.data?.map(d=><div key={`${d.type}-${d.id}`} className="flex flex-wrap justify-between gap-2 border-b border-rule py-2 text-sm"><span>{String(d.type)} · {String(d.title)}</span><span>{d.dueAt?new Date(String(d.dueAt)).toLocaleDateString():"No due date"} · {String(d.status)}</span></div>)}
+      {dueRows.data?.map(d=><div key={`${d.type}-${d.id}`} className="flex flex-wrap justify-between gap-2 border-b border-rule py-2 text-sm"><span>{String(d.type)} · {String(d.title)}</span><span>{d.dueAt?fmtDate(String(d.dueAt)):"No due date"} · {String(d.status)}</span></div>)}
       <button type="button" onClick={downloadExport} className="text-sm text-notary underline">Download compliance JSON export</button>
       <p className="text-xs text-muted">Due items are displayed from stored due dates. Scheduled email reminders are not enabled in this release.</p>
     </section>

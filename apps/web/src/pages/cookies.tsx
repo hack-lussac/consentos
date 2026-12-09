@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useParams } from "react-router-dom";
 import { api, ApiError } from "../lib/api";
+import { durationText, fmtDateTime } from "../lib/format";
 
 type Website = {
   id: string;
@@ -118,7 +119,7 @@ function downloadCsv(rows: Cookie[]) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  link.download = "consentos-cookie-inventory.csv";
+  link.download = "antimora-cookie-inventory.csv";
   link.click();
   URL.revokeObjectURL(url);
 }
@@ -151,6 +152,8 @@ export function CookieManagementPage() {
     websites.data?.[0];
 
   const selectedId = websiteId || activeWebsite?.id || "";
+  // The first address is picked for you, so the scan button is never greyed out without a reason.
+  const scanOrigin = origin || activeWebsite?.origins?.[0] || "";
 
   const cookies = useQuery({
     enabled: Boolean(selectedId),
@@ -200,7 +203,7 @@ export function CookieManagementPage() {
     enabled: schedule.data?.enabled ?? false,
     frequency: schedule.data?.frequency ?? "WEEKLY",
     notifyEmails: schedule.data?.notifyEmails ?? true,
-    origin: schedule.data?.origin ?? origin,
+    origin: schedule.data?.origin ?? scanOrigin,
   };
 
   const saveSchedule = useMutation({
@@ -247,7 +250,7 @@ export function CookieManagementPage() {
         note: string;
       }>(
         `/organizations/${orgId}/websites/${selectedId}/cookie-scans`,
-        { origin, mode: scanMode },
+        { origin: scanOrigin, mode: scanMode },
       ),
     onSuccess: async (result) => {
       const violations = result.violationCount ?? 0;
@@ -353,12 +356,9 @@ export function CookieManagementPage() {
   return (
     <div className="space-y-7">
       <header>
-        <p className="text-xs font-semibold uppercase tracking-wide text-muted">
-          ANTIMORA / Cookie Management
-        </p>
-        <h1 className="mt-2 text-2xl font-bold">Cookie Management</h1>
+        <h1 className="text-2xl font-bold">Cookie list and scans</h1>
         <p className="mt-2 text-sm text-muted">
-          Discover, classify and monitor cookies on registered websites.
+          Find the cookies your websites set, sort them into groups, and scan again on a schedule.
         </p>
       </header>
 
@@ -382,7 +382,7 @@ export function CookieManagementPage() {
                   {alert.severity === "HIGH" ? "Action needed" : "Cookie changes"} · {alert.websiteName}
                 </p>
                 <p>Scheduled scan found: {alert.summary}.</p>
-                <p className="text-xs opacity-80">{new Date(alert.createdAt).toLocaleString()}</p>
+                <p className="text-xs opacity-80">{fmtDateTime(alert.createdAt)}</p>
               </div>
               <div className="flex gap-2">
                 <button onClick={() => setChangesScanId(alert.scanId)} className="rounded-md border border-current px-3 py-1.5 text-xs font-semibold">
@@ -461,13 +461,13 @@ export function CookieManagementPage() {
         </label>
 
         <label className="block text-sm">
-          Registered origin
+          Address to scan
           <select
             className="mt-1 block w-full rounded-md border border-rule bg-paper p-2"
-            value={origin}
+            value={scanOrigin}
             onChange={(event) => setOrigin(event.target.value)}
           >
-            <option value="">Select an authorized origin</option>
+            <option value="">Choose an address</option>
             {activeWebsite?.origins?.map((item) => (
               <option key={item} value={item}>{item}</option>
             ))}
@@ -490,7 +490,7 @@ export function CookieManagementPage() {
         </label>
 
         <button
-          disabled={!selectedId || !origin || scan.isPending}
+          disabled={!selectedId || !scanOrigin || scan.isPending}
           onClick={() => {
             setMessage("");
             scan.mutate();
@@ -499,6 +499,11 @@ export function CookieManagementPage() {
         >
           {scan.isPending ? "Scanning… (a browser scan can take up to a minute)" : "Start cookie scan"}
         </button>
+        {!scan.isPending && (!selectedId || !scanOrigin) && (
+          <p className="text-sm text-muted">
+            {!selectedId ? "Add a website first, under Websites." : "This website has no address yet. Add its address (such as https://www.example.in) under Websites, then scan."}
+          </p>
+        )}
 
         {message && (
           <p role="status" className="rounded-md bg-paper p-3 text-sm">
@@ -547,7 +552,7 @@ export function CookieManagementPage() {
             value={form.origin}
             onChange={(event) => setScheduleForm({ ...form, origin: event.target.value })}
           >
-            <option value="">Select an authorized origin</option>
+            <option value="">Choose an address</option>
             {activeWebsite?.origins?.map((item) => (
               <option key={item} value={item}>{item}</option>
             ))}
@@ -574,18 +579,15 @@ export function CookieManagementPage() {
           {schedule.data && (
             <p className="text-xs text-muted">
               {schedule.data.enabled
-                ? `Next scan: ${new Date(schedule.data.nextRunAt).toLocaleString()}`
+                ? `Next scan: ${fmtDateTime(schedule.data.nextRunAt)}`
                 : "Automatic scans are off."}
-              {schedule.data.lastRunAt && ` · Last run: ${new Date(schedule.data.lastRunAt).toLocaleString()}`}
+              {schedule.data.lastRunAt && ` · Last run: ${fmtDateTime(schedule.data.lastRunAt)}`}
             </p>
           )}
         </div>
         {schedule.data?.lastError && (
           <p role="alert" className="text-xs text-red-700">Last automatic scan failed: {schedule.data.lastError}</p>
         )}
-        <p className="text-xs text-muted">
-          Requires the cookie scan worker to be running (<code>pnpm --filter @consentos/api worker:cookie-scans</code>).
-        </p>
       </section>
 
       {changesScanId && (
@@ -742,7 +744,7 @@ export function CookieManagementPage() {
                         {consentLabel[consentKey(cookie)]!.text}
                       </span>
                     </td>
-                    <td className="py-3 pr-3">{cookie.duration}</td>
+                    <td className="py-3 pr-3">{durationText(cookie.duration)}</td>
                     <td className="py-3 pr-3 text-xs">
                       {[
                         cookie.secure && "Secure",
@@ -854,7 +856,7 @@ export function CookieManagementPage() {
             <div>
               <p className="font-medium">{item.origin}</p>
               <p className="text-xs text-muted">
-                {new Date(item.startedAt).toLocaleString()}
+                {fmtDateTime(item.startedAt)}
                 {item.mode && ` · ${item.mode === "BROWSER" ? "Browser scan" : "HTTP scan"}`}
                 {item.consentAction === "ACCEPTED" && " · banner accepted"}
                 {item.consentAction === "NO_BANNER_FOUND" && " · no banner found"}

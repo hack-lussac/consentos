@@ -6,6 +6,7 @@ import { Notice, PageHeader, Section } from "../components/ui";
 import { BillingToggle, Comparison, LIMIT_ROWS, PlanCards, amount, type Catalog, type Plan, type Resource } from "../components/pricing";
 import { api, ApiError } from "../lib/api";
 import { useOrg } from "../lib/hooks";
+import { fmtDate } from "../lib/format";
 
 type OrgPlan = {
   plan: Plan | null;
@@ -43,12 +44,12 @@ export function PlanPage() {
         <Section title={`${m.plan.name} plan`} description={m.plan.monthlyInr === null ? "Priced for your organization." : m.plan.monthlyInr === 0 ? "Free, with no time limit." : `₹${m.plan.monthlyInr.toLocaleString("en-IN")} a month or ₹${m.plan.yearlyInr!.toLocaleString("en-IN")} a year, plus GST.`}>
           {m.subscription?.trial && m.subscription.endsAt && (
             <Notice tone={daysLeft(m.subscription.endsAt, now) <= 3 ? "warning" : "info"}>
-              Growth trial: {daysLeft(m.subscription.endsAt, now)} day{daysLeft(m.subscription.endsAt, now) === 1 ? "" : "s"} left. After {new Date(m.subscription.endsAt).toLocaleDateString()} you move to Free unless you choose a plan.
+              Growth trial: {daysLeft(m.subscription.endsAt, now)} day{daysLeft(m.subscription.endsAt, now) === 1 ? "" : "s"} left. After {fmtDate(m.subscription.endsAt)} you move to Free unless you choose a plan.
             </Notice>
           )}
           {m.subscription?.expired && <Notice tone="warning">Your {m.subscription.trial ? "trial" : "paid period"} has ended, so the Free limits apply. Choose a plan below to add more.</Notice>}
           {m.over.length > 0 && <Notice tone="warning">You’re above your plan on {m.over.map((r) => LIMIT_ROWS.find((x) => x.key === r)?.label.toLowerCase()).join(", ")}. Everything keeps working, but you can’t add more until you upgrade.</Notice>}
-          {!m.subscription?.trial && m.subscription?.endsAt && !m.subscription.expired && <p className="text-sm text-muted">Paid until {new Date(m.subscription.endsAt).toLocaleDateString()}.</p>}
+          {!m.subscription?.trial && m.subscription?.endsAt && !m.subscription.expired && <p className="text-sm text-muted">Paid until {fmtDate(m.subscription.endsAt)}.</p>}
           <ul className="grid gap-x-8 gap-y-4 md:grid-cols-2">
             {LIMIT_ROWS.map((r) => {
               const lim = m.plan!.limits[r.key];
@@ -90,6 +91,17 @@ export function PlanPage() {
               return href ? <a href={href} className="rounded-lg border border-rule px-4 py-2.5 text-center text-sm font-semibold hover:bg-paper">Choose {p.name}</a>
                 : <span className="text-sm text-muted">Contact us to switch</span>;
             }} />
+            {catalog.data.plans.some((p) => p.key === "enterprise") && (
+              <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-rule bg-surface p-6">
+                <div>
+                  <h3 className="text-lg font-bold">Enterprise{m?.plan?.key === "enterprise" && <span className="ml-2 align-middle text-xs font-semibold text-notary">Your plan</span>}</h3>
+                  <p className="text-sm text-muted">Unlimited websites, people and connections, India hosting, an uptime commitment and help to get set up. Priced for you.</p>
+                </div>
+                {m?.plan?.key === "enterprise" ? <p className="text-sm font-semibold text-notary">This is your plan</p>
+                  : contact ? <a href={`mailto:${contact}?subject=${encodeURIComponent("ANTIMORA Enterprise")}`} className="rounded-lg border border-rule px-4 py-2.5 text-sm font-semibold hover:bg-paper">Talk to us</a>
+                  : <span className="text-sm text-muted">Contact the ANTIMORA team</span>}
+              </div>
+            )}
             <Comparison plans={catalog.data.plans} />
             <p className="text-xs text-muted">{catalog.data.gstNote} <Link to="/pricing" className="underline">Public pricing page</Link></p>
           </div>

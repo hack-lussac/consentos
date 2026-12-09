@@ -53,7 +53,7 @@ function Icon({ name, className }: { name: keyof typeof paths; className?: strin
 
 const navLink = ({ isActive }: { isActive: boolean }) =>
   clsx(
-    "group flex items-center gap-3 rounded-lg px-3 py-2 text-sm",
+    "group flex items-center gap-3 rounded-lg px-3 py-1.5 text-sm",
     isActive
       ? "bg-white/10 font-semibold text-white shadow-[inset_2px_0_0_rgb(var(--seal))]"
       : "text-white/70 hover:bg-white/5 hover:text-white",
@@ -124,7 +124,7 @@ export function AppLayout() {
         )}
       </div>
 
-      <nav aria-label="Organization" className="nav-scroll flex-1 space-y-5 overflow-y-auto px-3 pb-4">
+      <nav aria-label="Organization" className="nav-scroll flex-1 space-y-4 overflow-y-auto px-3 pb-4">
         {orgId ? (
           <SideNav orgId={orgId} can={can} linkClass={navLink}
             icon={(name, className) => <Icon name={name as keyof typeof paths} className={className} />} />
@@ -143,24 +143,22 @@ export function AppLayout() {
         )}
       </nav>
 
-      <div className="border-t border-white/10 p-3">
-        <div className="flex items-center gap-3 px-2 pb-2">
-          <span aria-hidden="true" className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white/10 text-xs font-semibold text-white">
-            {(user?.displayName || user?.email || "?").slice(0, 1).toUpperCase()}
-          </span>
-          <div className="min-w-0">
-            {user?.displayName && <p className="truncate text-sm font-medium text-white">{user.displayName}</p>}
-            <p className="truncate text-xs text-white/55">{user?.email}</p>
-          </div>
+      {/* Account: one compact row, so the whole menu fits on a laptop screen without scrolling. */}
+      <div className="flex items-center gap-2 border-t border-white/10 px-3 py-2.5">
+        <span aria-hidden="true" className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white/10 text-xs font-semibold text-white">
+          {(user?.displayName || user?.email || "?").slice(0, 1).toUpperCase()}
+        </span>
+        <div className="min-w-0 flex-1">
+          {user?.displayName && <p className="truncate text-sm font-medium text-white">{user.displayName}</p>}
+          <p className="truncate text-xs text-white/55">{user?.email}</p>
         </div>
-        <nav aria-label="Account" className="flex flex-col gap-0.5">
-          <NavLink to="/settings/security" className={navLink}>
+        <nav aria-label="Account" className="flex shrink-0 items-center gap-0.5">
+          <NavLink to="/settings/security" title="Security" aria-label="Security"
+            className={({ isActive }) => clsx("rounded-md p-1.5 hover:bg-white/10 hover:text-white", isActive ? "bg-white/10 text-white" : "text-white/65")}>
             <Icon name="lock" />
-            Security
           </NavLink>
-          <button onClick={signOut} className="flex items-center gap-3 rounded-lg px-3 py-2 text-left text-sm text-white/70 hover:bg-white/5 hover:text-white">
+          <button onClick={signOut} title="Sign out" aria-label="Sign out" className="rounded-md p-1.5 text-white/65 hover:bg-white/10 hover:text-white">
             <Icon name="exit" />
-            Sign out
           </button>
         </nav>
       </div>

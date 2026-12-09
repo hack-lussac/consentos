@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { Badge, Button, Notice, TextField } from "../components/ui";
+import { fmtDate, fmtDateTime } from "../lib/format";
 
 /**
  * Data-subject request portal (public; no staff session).
@@ -149,8 +150,8 @@ export function SubjectPortalPage() {
               <Badge tone={view.workflow.completed ? "notary" : "neutral"}>{STAGE_TEXT[view.workflow.stage] ?? view.workflow.stage}</Badge>
             </div>
             <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
-              <div><dt className="text-muted">Received</dt><dd>{new Date(view.request.receivedAt).toLocaleDateString()}</dd></div>
-              <div><dt className="text-muted">Response due by</dt><dd>{new Date(view.workflow.dueAt).toLocaleDateString()}</dd></div>
+              <div><dt className="text-muted">Received</dt><dd>{fmtDate(view.request.receivedAt)}</dd></div>
+              <div><dt className="text-muted">Response due by</dt><dd>{fmtDate(view.workflow.dueAt)}</dd></div>
               <div><dt className="text-muted">Identity check</dt><dd>{{ NOT_REQUIRED: "Not required", VERIFIED: "Completed", REJECTED: "Could not be completed", PENDING: "In progress" }[view.identityVerification]}</dd></div>
             </dl>
           </section>
@@ -159,7 +160,7 @@ export function SubjectPortalPage() {
               <h2 className="text-lg font-semibold">Files for you</h2>
               {view.downloads.map((d) => (
                 <div key={d.grantId} className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-rule bg-surface p-3 text-sm">
-                  <div><p className="font-medium">{d.fileName}</p><p className="text-xs text-muted">{(d.sizeBytes / 1024).toFixed(1)} KB · available until {new Date(d.expiresAt).toLocaleDateString()} · {d.downloadsRemaining} download(s) left</p></div>
+                  <div><p className="font-medium">{d.fileName}</p><p className="text-xs text-muted">{(d.sizeBytes / 1024).toFixed(1)} KB · available until {fmtDate(d.expiresAt)} · {d.downloadsRemaining} download(s) left</p></div>
                   <Button variant="secondary" disabled={busy} onClick={() => void download(d)}>Download</Button>
                 </div>
               ))}
@@ -171,7 +172,7 @@ export function SubjectPortalPage() {
               <ol className="flex flex-col gap-2">
                 {view.messages.map((m) => (
                   <li key={m.id} className={m.from === "YOU" ? "ml-8 rounded-md border border-notary/40 bg-notary/5 p-3 text-sm" : "mr-8 rounded-md border border-rule bg-surface p-3 text-sm"}>
-                    <p className="text-xs text-muted">{m.from === "YOU" ? "You" : view.organizationName} · {new Date(m.sentAt).toLocaleString()}</p>
+                    <p className="text-xs text-muted">{m.from === "YOU" ? "You" : view.organizationName} · {fmtDateTime(m.sentAt)}</p>
                     <p className="mt-1 whitespace-pre-wrap">{m.body}</p>
                   </li>
                 ))}

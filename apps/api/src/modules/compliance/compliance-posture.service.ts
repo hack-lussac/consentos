@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { withTenant, type Db } from "../../database/index.js";
 import { BadRequestError, NotFoundError } from "../../common/errors.js";
+import { humanDate } from "../../common/dates.js";
 
 /**
  * Automated compliance posture: checks evaluated from live ANTIMORA data (cookie scans, consent records,
@@ -99,7 +100,7 @@ export class CompliancePostureService {
             : stale.length ? `${plural(stale.length, "website")} not scanned for over 30 days.`
             : `All ${plural(sites.length, "website")} scanned in the last 30 days${unscheduled.length ? `; ${unscheduled.length} without automatic scans` : ", with automatic scans"}.`,
           details: [
-            ...stale.map((s) => `${s.name}: last scanned ${new Date(s.last_scan!).toISOString().slice(0, 10)}`),
+            ...stale.map((s) => `${s.name}: last scanned ${humanDate(s.last_scan!)}`),
             ...unscheduled.map((s) => `${s.name}: automatic scans are off`),
           ],
         });

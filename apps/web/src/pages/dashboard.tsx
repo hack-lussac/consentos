@@ -6,6 +6,8 @@ import { Notice, PageHeader, SelectField } from "../components/ui";
 import { api, ApiError } from "../lib/api";
 import { useOrg } from "../lib/hooks";
 import "./dashboard.css";
+import { fmtDate, fmtTime, MIN_SAMPLE } from "../lib/format";
+import { ScoreNote } from "../components/help";
 
 // ------------------------------------------------------------------------------------------------- types
 type BannerTotals = { views: number; accept: number; reject: number; custom: number; other: number; decided: number; ignored: number; prefs: number;
@@ -58,7 +60,7 @@ function bucketLabel(b: string, bucket: Report["bucket"]) {
   if (bucket === "month") return `${MONTHS[m - 1]} ${String(y).slice(2)}`;
   return `${d} ${MONTHS[m - 1]}`;
 }
-const dateText = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+const dateText = (iso: string) => fmtDate(iso, { utc: true });
 const periodText = (days: number) => (days === 365 ? "12 months" : `${days} days`);
 
 /** "▲ 12% vs the previous 30 days", or points for rates. Direction only; whether that is good depends on the number. */
@@ -133,7 +135,7 @@ export function DashboardPage() {
         <div className={`flex flex-col gap-8 ${q.isFetching ? "opacity-70 transition-opacity" : ""}`} aria-busy={q.isFetching}>
           <p className="text-xs text-muted">
             {dateText(r.range.from)} to {dateText(r.range.to)} (UTC){site ? `, ${r.websites.find((w) => w.id === site)?.name}` : ", all websites"}.
-            Shown by {r.bucket}. Updated {new Date(r.generatedAt).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}.
+            Shown by {r.bucket}. Updated {fmtTime(r.generatedAt)}.
           </p>
           {r.websites.length === 0 && (
             <Notice tone="info">No websites yet. <Link className="font-semibold underline" to={`/o/${orgId}/websites`}>Add your website</Link> and install the banner; numbers appear here as visitors make choices.</Notice>
@@ -192,8 +194,8 @@ function Headline({ r }: { r: Report }) {
   const b = r.banner, c = r.consent, q = r.requests, k = r.compliance;
   if (b) {
     tiles.push(<Tile key="views" label="Banner shown" value={fmtNumber(b.current.views)} foot={change(b.current.views, b.previous.views, r.days)} />);
-    tiles.push(<Tile key="acc" label="Accepted all" value={b.current.acceptRate == null ? "–" : `${b.current.acceptRate}%`}
-      foot={b.previous.views ? change(b.current.acceptRate, b.previous.acceptRate, r.days, "points") : "Share of banner views"} />);
+    tiles.push(<Tile key="acc" label="Accepted all" value={b.current.acceptRate == null ? "–" : b.current.views < MIN_SAMPLE ? "Too few" : `${b.current.acceptRate}%`}
+      foot={b.current.views < MIN_SAMPLE ? `Shown from ${MIN_SAMPLE} banner views (${b.current.views} so far)` : b.previous.views >= MIN_SAMPLE ? change(b.current.acceptRate, b.previous.acceptRate, r.days, "points") : "Share of banner views"} />);
   }
   if (c) {
     tiles.push(<Tile key="dec" label="Choices recorded" value={fmtNumber(c.current.total)} foot={`By ${fmtNumber(c.current.people)} people. ${change(c.current.total, c.previous.total, r.days)}`} />);
@@ -237,7 +239,7 @@ function BannerSection({ r, orgId }: { r: Report; orgId: string }) {
   return (
     <section className="flex min-w-0 flex-col gap-4">
       <SectionTitle title="Banner interactions" link={{ to: `/o/${orgId}/banner-analytics`, label: "Open banner analytics" }}>
-        What visitors did when the banner appeared. {b.current.views ? `${b.current.interactionRate}% made a choice.` : ""}
+        What visitors did when the banner appeared. {b.current.views >= MIN_SAMPLE ? `${b.current.interactionRate}% made a choice.` : ""}
       </SectionTitle>
       <div className="viz print-break rounded-xl border border-rule bg-surface p-4 md:p-5">
         <SplitBar parts={parts} label="Banner choices this period" />
@@ -339,7 +341,7 @@ function CookieSection({ r, orgId }: { r: Report; orgId: string }) {
           <Fact label="Tracking before consent" value={k.beforeConsent} tone={k.beforeConsent ? "danger" : undefined}>{k.beforeConsent ? <Link className="no-print underline" to={`/o/${orgId}/cookie-audit`}>See which</Link> : "None found"}</Fact>
           <Fact label="Not sorted yet" value={k.unclassified} tone={k.unclassified ? "caution" : undefined} />
           <Fact label="New this period" value={k.newInPeriod} />
-          <Fact label="Scans this period" value={k.scans.completed} tone={k.scans.failed ? "caution" : undefined}>{k.scans.failed ? `${k.scans.failed} failed` : "None failed"}</Fact>
+          <Fact label="Cookie scans this period" value={k.scans.completed + k.scans.failed} tone={k.scans.failed ? "caution" : undefined}>{k.scans.failed ? `${k.scans.completed} finished, ${k.scans.failed} failed` : "All finished"}</Fact>
         </dl>
       </ChartCard>
     </section>
@@ -390,6 +392,7 @@ function ComplianceSection({ r, orgId }: { r: Report; orgId: string }) {
           ? "The automatic checks about this website: cookie scans, tracking before consent, sorted cookies and recorded choices."
           : "Checked automatically from your live data. Covers all websites."}
       </SectionTitle>
+      {k?.scope !== "website" && <ScoreNote orgId={orgId} current="compliance" />}
       <div className="grid gap-4 xl:grid-cols-3">
         {k && (k.unavailable ? <Notice tone="warning">The compliance score couldn't be worked out just now.</Notice> : (
           <ChartCard title={k.scope === "website" ? "Score for this website" : "Score over time"} note={k.scope === "website" ? "Worked out from this website's checks only." : hist.length > 1 ? "One point per day the score was checked." : "The trend builds up from today: the score is saved once a day."}
@@ -599,7 +602,7 @@ function downloadCsv(r: Report, orgName: string) {
   };
   const csv = "﻿" + rows.map((row) => row.map(cell).join(",")).join("\r\n");
   const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-  const a = Object.assign(document.createElement("a"), { href: url, download: `consentos-report-${r.range.from.slice(0, 10)}-to-${r.range.to.slice(0, 10)}.csv` });
+  const a = Object.assign(document.createElement("a"), { href: url, download: `antimora-report-${r.range.from.slice(0, 10)}-to-${r.range.to.slice(0, 10)}.csv` });
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

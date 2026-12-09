@@ -5,6 +5,7 @@ import { Badge, Button, Empty, Notice, PageHeader, SelectField, TextField } from
 import { api } from "../lib/api";
 import { useCan } from "../lib/hooks";
 import { errorText, Panel, TextArea } from "./dpdp-readiness";
+import { fmtDateTime } from "../lib/format";
 
 type Item = { id: string; label: string; detail?: string };
 type Purpose = { id: string; name: string; description: string; dataItemIds: string[]; basis: "CONSENT" | "LEGITIMATE_USE"; optional: boolean; retention: string };
@@ -118,7 +119,7 @@ export function DpdpNoticePage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title="DPDP notice">
+      <PageHeader title="Privacy notice">
         The notice people read before they consent (section 5, Rule 3): each item of personal data, why it's used, and how to withdraw consent, use their
         rights and complain to the Data Protection Board. Each website gets its own public page, linked from the consent banner.
       </PageHeader>
@@ -264,7 +265,7 @@ export function DpdpNoticePage() {
               <ul className="flex flex-col divide-y divide-rule text-sm">
                 {loaded.data.versions.map((v) => (
                   <li key={v.version} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                    <span><strong>Version {v.version}</strong> · {new Date(v.publishedAt).toLocaleString()} · {v.publishedBy ?? "someone"}{v.reconsent ? " · visitors asked again" : ""}{v.note ? ` · ${v.note}` : ""}</span>
+                    <span><strong>Version {v.version}</strong> · {fmtDateTime(v.publishedAt)} · {v.publishedBy ?? "someone"}{v.reconsent ? " · visitors asked again" : ""}{v.note ? ` · ${v.note}` : ""}</span>
                     <span className="flex items-center gap-3">
                       <code className="text-xs text-muted" title="SHA-256">{v.sha256.slice(0, 12)}…</code>
                       <a className="text-notary underline" href={`${publicUrl}?v=${v.version}`} target="_blank" rel="noreferrer">View</a>

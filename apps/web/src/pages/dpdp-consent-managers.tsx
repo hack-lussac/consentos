@@ -5,6 +5,8 @@ import { Badge, Button, Notice, PageHeader, SelectField, TextField } from "../co
 import { api } from "../lib/api";
 import { useCan } from "../lib/hooks";
 import { errorText, Panel } from "./dpdp-readiness";
+import { fmtDateTime } from "../lib/format";
+import { ForDevelopers } from "../components/help";
 
 type Manager = {
   id: string; name: string; registrationNo: string; websiteId: string; websiteName: string; callbackUrl: string | null;
@@ -110,7 +112,7 @@ export function DpdpConsentManagersPage() {
                     <p className="font-semibold">{m.name} <span className="font-normal text-muted">· {m.registrationNo}</span></p>
                     <p className="text-sm text-muted">
                       {m.websiteName} · {m.people} {m.people === 1 ? "person" : "people"} · {m.receivedCount} event{m.receivedCount === 1 ? "" : "s"} recorded
-                      {m.lastEventAt ? ` · last ${new Date(m.lastEventAt).toLocaleString()}` : ""}{m.pendingOut ? ` · ${m.pendingOut} waiting to be passed back` : ""}
+                      {m.lastEventAt ? ` · last ${fmtDateTime(m.lastEventAt)}` : ""}{m.pendingOut ? ` · ${m.pendingOut} waiting to be passed back` : ""}
                     </p>
                   </div>
                   <Badge tone={m.status === "ACTIVE" ? (issues.length ? "caution" : "notary") : "neutral"}>{m.status === "ACTIVE" ? (issues.length ? "Check" : "Active") : "Paused"}</Badge>
@@ -170,9 +172,10 @@ export function DpdpConsentManagersPage() {
       )}
       {!manage && <Notice tone="info">An administrator connects Consent Managers here.</Notice>}
 
-      <Panel title="For the Consent Manager's developers" description="One signed HTTPS interface; the Act and Rules don't fix a format, so this is what ANTIMORA accepts.">
+      <Panel title="Technical details for the Consent Manager" description="Send this to the Consent Manager's technical team. The law doesn't fix a format, so this is what ANTIMORA accepts.">
+        <ForDevelopers title="Show the technical details">
         <div className="flex flex-col gap-3 text-sm">
-          <p>Sign every request with two headers: <code>X-Consentos-Timestamp</code> (Unix seconds, within 5 minutes) and <code>X-Consentos-Signature: v1=&lt;hex&gt;</code>,
+          <p>Sign every request with two headers: <code>X-Antimora-Timestamp</code> (Unix seconds, within 5 minutes) and <code>X-Antimora-Signature: v1=&lt;hex&gt;</code>,
             the HMAC-SHA256 of <code>&lt;timestamp&gt;.&lt;body&gt;</code> with the secret. For the status call the body is <code>GET &lt;path and query&gt;</code>.</p>
           <p>A consent event (POST). <code>id</code> is the Consent Manager's own event id: sending the same id again returns the first answer.
             <code> consent.withdrawn</code> with no purposes withdraws everything the person granted.</p>
@@ -186,6 +189,7 @@ export function DpdpConsentManagersPage() {
           <p>The answer lists what was recorded and a signed consent receipt. When the person changes consent with the organization directly, ANTIMORA sends
             <code> consent.changed</code> to the callback address, signed the same way, with the same principal, artefact id and purpose ids, and retries for about a day if it can't be delivered.</p>
         </div>
+        </ForDevelopers>
       </Panel>
     </div>
   );
@@ -219,7 +223,7 @@ function Activity({ orgId, id }: { orgId: string; id: string }) {
             const [word, tone] = STATUS_WORD[e.status] ?? [e.status, "neutral" as const];
             return (
               <tr key={e.id} className="align-top">
-                <td className="py-1.5 pr-3 whitespace-nowrap">{new Date(e.createdAt).toLocaleString()}</td>
+                <td className="py-1.5 pr-3 whitespace-nowrap">{fmtDateTime(e.createdAt)}</td>
                 <td className="py-1.5 pr-3">{e.direction === "IN" ? "From it" : "To it"}</td>
                 <td className="py-1.5 pr-3"><span className="font-mono text-xs">{e.type}</span><br /><span className="text-xs text-muted">{e.externalId}</span></td>
                 <td className="py-1.5 pr-3">{e.purposes.length ? e.purposes.map((p) => `${p.id}: ${p.status}`).join(", ") : "all granted"}</td>

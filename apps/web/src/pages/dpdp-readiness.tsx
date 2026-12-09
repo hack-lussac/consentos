@@ -6,6 +6,7 @@ import { api, ApiError } from "../lib/api";
 import { useCan, useOrg } from "../lib/hooks";
 import { NextActions, ReportHeader, ScoreCard, type NextAction, type Verdict } from "../components/dpdp-score";
 import "./dpdp-report.css";
+import { ScoreNote } from "../components/help";
 
 type Status = "PASS" | "WARN" | "FAIL" | "NOT_APPLICABLE";
 type Check = { code: string; area: string; title: string; ref: string; status: Status; summary: string; details: string[]; fix: string; manual?: boolean; note?: string; confirmedAt?: string | null };
@@ -95,6 +96,7 @@ export function DpdpReadinessPage() {
           India's Digital Personal Data Protection Act, 2023 and the DPDP Rules, 2025. The main duties apply from 13 May 2027. ANTIMORA checks what it can see
           and lists the rest for you to confirm. This is a working checklist, not legal advice.
         </PageHeader>
+        <div className="-mt-2 mb-6"><ScoreNote orgId={orgId} current="readiness" /></div>
         <div className="-mt-4 flex flex-wrap gap-2">
           <Button variant="secondary" disabled={!r} onClick={() => window.print()}>Download report (PDF)</Button>
           <Link to={`/o/${orgId}/dpdp/scan`} className="inline-flex items-center rounded-lg px-3 text-sm font-semibold text-notary underline-offset-2 hover:underline">Scan a website</Link>

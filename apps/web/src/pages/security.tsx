@@ -3,6 +3,7 @@ import QRCode from "qrcode";
 import { useEffect, useState } from "react";
 import { Badge, Button, Notice, PageHeader, Section, Table, TextField } from "../components/ui";
 import { api, ApiError } from "../lib/api";
+import { fmtDateTime } from "../lib/format";
 
 interface MfaStatus {
   enabled: boolean;
@@ -23,7 +24,7 @@ interface LoginRow {
   createdAt: string;
 }
 
-const when = (iso: string) => new Date(iso).toLocaleString();
+const when = (iso: string) => fmtDateTime(iso);
 const msg = (e: unknown) => (e instanceof ApiError ? e.message : "The service could not be reached.");
 
 export function SecurityPage() {

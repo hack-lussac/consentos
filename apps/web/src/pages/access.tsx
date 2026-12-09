@@ -17,6 +17,8 @@ interface CustomDomain {
 interface AccessSettings {
   emailDomains: string[];
   yourEmailDomain: string;
+  /** Your own address is at a free provider (gmail.com…), which can't be locked to. */
+  yourEmailDomainIsFree?: boolean;
   membersOutsideDomains: string[];
   customDomains: CustomDomain[];
   automaticHosting: boolean;
@@ -131,10 +133,12 @@ function EmailDomains({ orgId, data, editable, onSaved }: { orgId: string; data:
           <div className="min-w-0 flex-1 basis-60">
             <TextField
               label={locked ? "Add another domain" : "Company domain"}
-              placeholder={data.yourEmailDomain}
+              placeholder={data.yourEmailDomainIsFree ? "yourcompany.in" : data.yourEmailDomain}
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
-              hint={`The part after @. Your address is at ${data.yourEmailDomain}, so that domain must be on the list. Free providers like gmail.com are not allowed.`}
+              hint={data.yourEmailDomainIsFree
+                ? `The part after @ in your company's email addresses. You sign in with a ${data.yourEmailDomain} address, a free provider anyone can use, so first change your own sign-in to a work address (below), then lock.`
+                : `The part after @. Your address is at ${data.yourEmailDomain}, so that domain must be on the list. Free providers like gmail.com are not allowed.`}
             />
           </div>
           <Button type="submit" disabled={save.isPending || !draft.trim()}>

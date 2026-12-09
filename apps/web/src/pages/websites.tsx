@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
 import { api, ApiError } from "../lib/api";
 import { useCan } from "../lib/hooks";
+import { Term } from "../components/help";
 
 type Install = { loaderUrl: string; snippet: string; cookiePolicySnippet: string; settingsLinkSnippet: string };
 type InstallState = "INSTALLED" | "NOT_SEEN" | "UNREGISTERED_ORIGIN" | "SNIPPET_NOT_FIRST" | "NOT_SEEN_RECENTLY";
@@ -73,7 +74,7 @@ function InstallSteps({ install }: { install: Install }) {
       <p className="mt-3 text-xs text-muted">
         That's all. ANTIMORA shows the banner, holds back Google Analytics, Google Ads, Meta Pixel, Hotjar, LinkedIn, TikTok,
         Clarity, YouTube and map embeds until the visitor agrees, records every choice, and keeps the cookie list up to date with
-        automatic scans. Scripts it doesn't recognise can be held back by adding <code>data-consentos-category="ANALYTICS"</code>{" "}
+        automatic scans. Scripts it doesn't recognise can be held back by adding <code>data-antimora-category="ANALYTICS"</code>{" "}
         (or ADVERTISING / FUNCTIONAL) and <code>type="text/plain"</code> to the tag.
       </p>
     </div>
@@ -181,7 +182,7 @@ export function WebsitesPage() {
         <h1 className="text-display">Websites</h1>
         <p className="max-w-prose text-sm text-muted">
           Enter the site's address. ANTIMORA registers it, creates the consent purposes, turns on weekly cookie scans and gives you one
-          line to paste into the site. Everything else is automatic.
+          line to paste into the site (the <Term k="snippet" />). Everything else is automatic.
         </p>
       </header>
       {notice && <div role="status" className="rounded-md border border-rule bg-surface p-3 text-sm">{notice}</div>}

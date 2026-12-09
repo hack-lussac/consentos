@@ -6,6 +6,8 @@ import { Badge, Button, Empty, Notice, PageHeader, Section, SelectField, Table, 
 import { api, ApiError } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { REGION_LABEL, useCan, useOrg } from "../lib/hooks";
+import { fmtDate, fmtDateTime } from "../lib/format";
+import { PERMISSION_GROUPS, permissionSummary } from "../lib/permissions";
 
 const msg = (e: unknown) => (e instanceof ApiError ? e.message : "The service could not be reached.");
 const useOrgId = () => useParams().orgId!;
@@ -274,7 +276,7 @@ function InviteSection({ orgId, roles, onChange }: { orgId: string; roles: Role[
             <tr key={i.id}>
               <td className="px-3 py-2">{i.email}</td>
               <td className="px-3 py-2">{roles.find((r) => r.key === i.role)?.name ?? i.role}</td>
-              <td className="px-3 py-2 text-muted">{new Date(i.expiresAt).toLocaleDateString()}</td>
+              <td className="px-3 py-2 text-muted">{fmtDate(i.expiresAt)}</td>
               <td className="px-3 py-2 text-right">
                 <Button variant="quiet" onClick={() => revoke.mutate(i.id)}>
                   Revoke
@@ -331,10 +333,7 @@ export function RolesPage() {
                   {r.name} {!r.isSystem && <Badge>Custom</Badge>}
                 </td>
                 <td className="tabular px-3 py-2">{r.memberCount}</td>
-                <td className="px-3 py-2 text-muted">
-                  {r.permissions.length} of {PERMISSIONS.length}: {r.permissions.slice(0, 6).join(", ")}
-                  {r.permissions.length > 6 ? "…" : ""}
-                </td>
+                <td className="px-3 py-2 text-muted">{permissionSummary(r.permissions)}</td>
               </tr>
             ))}
           </Table>
@@ -355,27 +354,34 @@ export function RolesPage() {
                 value={name}
                 onChange={(e) => setName(e.target.value)}
               />
-              <fieldset className="grid gap-x-6 gap-y-1.5 sm:grid-cols-2 lg:grid-cols-3">
-                <legend className="mb-2 text-sm font-semibold">Permissions</legend>
-                {PERMISSIONS.map((p) => (
-                  <label key={p} className={`flex items-center gap-2 text-sm ${mine.has(p) ? "" : "text-muted"}`}>
-                    <input
-                      type="checkbox"
-                      disabled={!mine.has(p)}
-                      checked={picked.has(p)}
-                      onChange={(e) =>
-                        setPicked((s) => {
-                          const n = new Set(s);
-                          if (e.target.checked) n.add(p);
-                          else n.delete(p);
-                          return n;
-                        })
-                      }
-                    />
-                    {p}
-                  </label>
+              <div className="flex flex-col gap-4">
+                <p className="text-sm font-semibold">What people with this role can do</p>
+                {PERMISSION_GROUPS.map((g) => (
+                  <fieldset key={g.area} className="rounded-lg border border-rule p-3">
+                    <legend className="px-1 text-sm font-semibold">{g.area}</legend>
+                    <div className="grid gap-x-6 gap-y-1.5 sm:grid-cols-2 lg:grid-cols-3">
+                      {g.keys.filter(([p]) => (PERMISSIONS as readonly string[]).includes(p)).map(([p, label]) => (
+                        <label key={p} className={`flex items-center gap-2 text-sm ${mine.has(p) ? "" : "text-muted"}`} title={mine.has(p) ? p : `${p} (you don't have this yourself, so you can't give it)`}>
+                          <input
+                            type="checkbox"
+                            disabled={!mine.has(p)}
+                            checked={picked.has(p)}
+                            onChange={(e) =>
+                              setPicked((s) => {
+                                const n = new Set(s);
+                                if (e.target.checked) n.add(p);
+                                else n.delete(p);
+                                return n;
+                              })
+                            }
+                          />
+                          {label}
+                        </label>
+                      ))}
+                    </div>
+                  </fieldset>
                 ))}
-              </fieldset>
+              </div>
               <div>
                 <Button type="submit" disabled={name.trim().length < 2 || picked.size === 0 || create.isPending}>
                   Create role
@@ -451,9 +457,48 @@ function describeEntry(r: AuditRow, people: Map<string, string>): string {
       return `${titleCase(r.resourceId)}: +${(m.permissionsAdded ?? []).length} / −${(m.permissionsRemoved ?? []).length} permissions`;
     case "role.deleted":
       return titleCase(r.resourceId);
-    default:
-      return Object.keys(m).length ? JSON.stringify(m) : r.resourceType;
+    default: {
+      if (typeof m.url === "string" && typeof m.score === "number") return `Scanned ${hostOf(m.url)}, score ${m.score}`;
+      const text = plainDetails(m);
+      return text || humanWords(r.resourceType);
+    }
   }
+}
+
+// Activity log entries for every other action, in words instead of raw data.
+const WORD: Record<string, string> = { dpdp: "DPDP", dsr: "privacy request", iab: "IAB", api: "API", url: "address", ids: "IDs", id: "ID", hibp: "Have I Been Pwned", sla: "deadline", ropa: "data list", dpia: "deep review", cm: "Consent Manager" };
+const hostOf = (u: string) => { try { return new URL(u).hostname; } catch { return u; } };
+function humanWords(raw: string): string {
+  const words = raw.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[._:-]+/g, " ").trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const out = words.filter((w, i) => w !== words[i - 1]).map((w) => WORD[w] ?? w).join(" ");
+  return out.charAt(0).toUpperCase() + out.slice(1);
+}
+/** "dpdp.dpdp_site_scanned" → "DPDP site scanned"; "breach_watch.alert_dismissed" → "Breach watch: alert dismissed". */
+export function actionText(action: string): string {
+  const [area = "", ...rest] = action.split(".");
+  const what = rest.join(" ");
+  if (!what) return humanWords(area);
+  if (what.replace(/_/g, " ").startsWith(area.replace(/_/g, " "))) return humanWords(what);
+  return `${humanWords(area)}: ${humanWords(what).toLowerCase().replace(/\bdpdp\b/g, "DPDP").replace(/\biab\b/g, "IAB")}`;
+}
+/** Details as "Name: value" pairs, leaving out internal ids. */
+function plainDetails(m: Record<string, unknown>): string {
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-/i;
+  const val = (v: unknown): string | null => {
+    if (v === null || v === undefined || v === "") return null;
+    if (typeof v === "boolean") return v ? "yes" : "no";
+    if (typeof v === "number") return v.toLocaleString();
+    if (typeof v === "string") return uuid.test(v) ? null : /^https?:\/\//.test(v) ? hostOf(v) : v.length > 60 ? `${v.slice(0, 59)}…` : v;
+    if (Array.isArray(v)) { const items = v.map(val).filter(Boolean) as string[]; return items.length ? items.slice(0, 3).join(", ") + (items.length > 3 ? ` and ${items.length - 3} more` : "") : null; }
+    if (typeof v === "object" && "from" in (v as object) && "to" in (v as object)) return `${val((v as { from: unknown }).from) ?? "none"} → ${val((v as { to: unknown }).to) ?? "none"}`;
+    return null;
+  };
+  return Object.entries(m)
+    .filter(([k]) => !/(^id$|Id$|_id$|^requestId$|hash|secret|token)/i.test(k))
+    .map(([k, v]) => { const t = val(v); return t ? `${humanWords(k)}: ${t}` : null; })
+    .filter(Boolean)
+    .slice(0, 5)
+    .join(" · ");
 }
 
 export function AuditPage() {
@@ -491,7 +536,7 @@ export function AuditPage() {
   const v = verify.data;
   return (
     <>
-      <PageHeader title="Audit log">
+      <PageHeader title="Activity log">
         Every change in this organization, in order. Each entry is sealed to the one before it, so any later edit or
         deletion breaks the chain.
       </PageHeader>
@@ -539,13 +584,13 @@ export function AuditPage() {
                 {r.seq}
               </span>
               <div>
-                <p className="font-semibold">{ACTION_LABEL[r.action] ?? r.action}</p>
+                <p className="font-semibold">{ACTION_LABEL[r.action] ?? actionText(r.action)}</p>
                 <p className="text-sm text-muted">{describeEntry(r, people)}</p>
               </div>
               <p className="text-sm text-muted sm:text-right">
                 {people.get(r.actorUserId ?? "") ?? "Unknown person"}
                 <br />
-                <time dateTime={r.createdAt}>{new Date(r.createdAt).toLocaleString()}</time>
+                <time dateTime={r.createdAt}>{fmtDateTime(r.createdAt)}</time>
               </p>
             </li>
           ))}

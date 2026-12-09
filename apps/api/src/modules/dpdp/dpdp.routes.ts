@@ -265,7 +265,7 @@ export function dpdpPublicRouter(d: {
   const cm = d.managers;
   if (cm) {
     const raw = express.text({ type: "application/json", limit: "64kb" });
-    const sig = (req: Request) => ({ timestamp: req.get("x-consentos-timestamp"), signature: req.get("x-consentos-signature") });
+    const sig = (req: Request) => ({ timestamp: req.get("x-antimora-timestamp") ?? req.get("x-consentos-timestamp"), signature: req.get("x-antimora-signature") ?? req.get("x-consentos-signature") });
     r.post("/consent-managers/:id/events", noStore, limit("dpdp-consent-manager", 600), raw, h((req) =>
       cm.receive(String(req.params.id), { ...sig(req), requestId: req.requestId, ip: truncateIp(req.ip) ?? null }, typeof req.body === "string" ? req.body : "")));
     r.get("/consent-managers/:id/status", noStore, limit("dpdp-consent-manager", 600), h((req) => {

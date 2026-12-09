@@ -4,6 +4,8 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { Badge, Button, Notice, PageHeader, SelectField, TextField } from "../components/ui";
 import { api, ApiError } from "../lib/api";
 import { REGION_LABEL, useCan, useMyOrgs, useOrg } from "../lib/hooks";
+import { fmtDate } from "../lib/format";
+import { useSetupProgress } from "../lib/setup-progress";
 
 // ------------------------------------------------------------------------------------------------- types
 type Org = { id: string; name: string; slug: string; dataRegion: string };
@@ -143,6 +145,7 @@ function Wizard({ orgId }: { orgId: string }) {
     { key: "privacy", title: "Privacy details", state: !can("compliance:read") ? "unknown" : ready.isLoading ? "unknown" : fromChecks(r("CONTACT"), r("NOTICE")) },
     { key: "team", title: "Invite the team", optional: true, state: (members.data?.length ?? 0) > 1 || (invitations.data?.length ?? 0) > 0 ? "done" : "optional" },
   ];
+  const progress = useSetupProgress(orgId);
   const required = required0.filter((s) => !s.optional);
   const doneCount = required.filter((s) => s.state === "done").length;
   const allDone = doneCount === required.length;
@@ -167,11 +170,11 @@ function Wizard({ orgId }: { orgId: string }) {
 
       <section className="rounded-xl border border-rule bg-surface p-4" aria-label="Progress">
         <div className="flex items-baseline justify-between gap-3">
-          <p className="text-sm font-semibold">{allDone ? "Setup complete" : `${doneCount} of ${required.length} essential steps done`}</p>
-          <p className="text-sm text-muted">Banner look and team are optional</p>
+          <p className="text-sm font-semibold">{progress.loading ? "Checking…" : `Setup: ${progress.done} of ${progress.total} steps done`}</p>
+          <p className="text-sm text-muted">The same steps and count as <Link className="underline" to={`${o}/start`}>Start here</Link>. Banner look and team are optional.</p>
         </div>
-        <div className="mt-2 h-2 overflow-hidden rounded-full bg-rule" role="progressbar" aria-valuemin={0} aria-valuemax={required.length} aria-valuenow={doneCount}>
-          <div className="h-full rounded-full bg-notary transition-[width]" style={{ width: `${(doneCount / required.length) * 100}%` }} />
+        <div className="mt-2 h-2 overflow-hidden rounded-full bg-rule" role="progressbar" aria-valuemin={0} aria-valuemax={progress.total} aria-valuenow={progress.done}>
+          <div className="h-full rounded-full bg-notary transition-[width]" style={{ width: `${progress.total ? (progress.done / progress.total) * 100 : 0}%` }} />
         </div>
       </section>
 
@@ -421,7 +424,7 @@ function TeamStep({ orgId, canInvite, canReadRoles, invitations }: { orgId: stri
         <div>
           <p className="text-xs font-semibold text-muted">Waiting to accept</p>
           <ul className="mt-1.5 divide-y divide-rule rounded-lg border border-rule">
-            {invitations.map((i) => <li key={i.id} className="flex justify-between gap-3 px-3 py-2"><span className="font-medium">{i.email}</span><span className="text-muted">{i.role} · until {new Date(i.expiresAt).toLocaleDateString()}</span></li>)}
+            {invitations.map((i) => <li key={i.id} className="flex justify-between gap-3 px-3 py-2"><span className="font-medium">{i.email}</span><span className="text-muted">{i.role} · until {fmtDate(i.expiresAt)}</span></li>)}
           </ul>
         </div>
       )}

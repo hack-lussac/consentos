@@ -4,6 +4,7 @@ import { Link, useParams } from "react-router-dom";
 import { Button, Notice, PageHeader, TextField } from "../components/ui";
 import { api, ApiError } from "../lib/api";
 import { REGION_LABEL, useCan, useOrg } from "../lib/hooks";
+import { useSetupProgress, type Check } from "../lib/setup-progress";
 
 type Todo = { area: string; severity: "urgent" | "soon" | "info"; title: string; detail: string; path: string; count?: number; dueAt?: string | null };
 type Site = { id: string; name: string; active: boolean; installed: boolean; lastConsentAt: string | null; consents7d: number; bannerPublished: boolean;
@@ -48,6 +49,28 @@ function plainAccess(perms: string[]) {
 }
 
 /**
+ * Failing checks from Compliance score and DPDP readiness, as to-dos, so "Nothing urgent" never hides a legal gap.
+ * Checks that the server already turns into to-dos (cookies, requests, breaches, risks) are left out.
+ */
+const COVERED = new Set(["COOKIE_PRECONSENT", "COOKIE_CLASSIFIED", "COOKIE_MONITORING", "DSR_DEADLINES", "BREACHES", "HIGH_RISKS"]);
+const LEGAL_NOW = new Set(["NOTICE", "CONTACT", "RETENTION_RULES"]);
+function checkTodos(posture: Check[] | undefined, readiness: Check[] | undefined): Todo[] {
+  const out: Todo[] = [];
+  const seen = new Set<string>();
+  for (const [checks, path, area] of [[posture, "compliance/posture", "Compliance score"], [readiness, "dpdp", "DPDP readiness"]] as const) {
+    for (const c of checks ?? []) {
+      if (c.status !== "FAIL" || COVERED.has(c.code) || seen.has(c.code)) continue;
+      seen.add(c.code);
+      out.push({ area, severity: path === "compliance/posture" || LEGAL_NOW.has(c.code) ? "urgent" : "soon", title: c.title ?? c.code, detail: c.summary, path });
+    }
+  }
+  const urgent = out.filter((t) => t.severity === "urgent");
+  const soon = out.filter((t) => t.severity === "soon");
+  // A long list of readiness gaps becomes one line; the readiness page ranks them.
+  return soon.length > 3 ? [...urgent, ...soon.slice(0, 2), { area: "DPDP readiness", severity: "soon", title: `${soon.length - 2} more DPDP checks to fix`, detail: "Ranked by how much each one adds to your score.", path: "dpdp" }] : out;
+}
+
+/**
  * Overview: the state of things today. What needs someone now, how each website is doing, how far setup has
  * got, and the organization's details. Trends and charts are on the Dashboard.
  */
@@ -62,15 +85,18 @@ export function OverviewPage() {
     refetchInterval: 2 * 60_000,
   });
   const o = `/o/${orgId}`;
-  const v = q.data;
+  const progress = useSetupProgress(orgId);
+  const v = q.data && { ...q.data, todos: [...q.data.todos, ...checkTodos(progress.posture?.checks, progress.readiness?.checks)].sort((a, b) => (a.severity === "urgent" ? 0 : 1) - (b.severity === "urgent" ? 0 : 1)) };
 
   if (error) return <Notice tone="error">{error instanceof ApiError && error.status === 404 ? "This organization doesn't exist or you're not a member." : "The organization could not be loaded."}</Notice>;
   if (!org) return <p className="text-muted">Loading…</p>;
 
   const urgent = v?.todos.filter((t) => t.severity === "urgent") ?? [];
   const soon = v?.todos.filter((t) => t.severity !== "urgent") ?? [];
-  const setupDone = v?.setup?.filter((s) => s.done).length ?? 0;
-  const setupTotal = v?.setup?.length ?? 0;
+  // One progress count everywhere: the same steps as Start here and Customer onboarding.
+  const setupDone = progress.done;
+  const setupTotal = progress.total;
+  const setupSteps = progress.phases[0]?.steps ?? [];
 
   return (
     <div className="flex flex-col gap-8">
@@ -86,11 +112,11 @@ export function OverviewPage() {
         <>
           {/* ------------------------------------------------------------------ status strip */}
           <section aria-label="Status" className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-rule bg-rule md:grid-cols-4">
-            <Stat label="Needs you now" value={urgent.length} tone={urgent.length ? "danger" : "notary"} foot={urgent.length ? "Late or due within days" : "Nothing urgent"} />
+            <Stat label="Needs you now" value={urgent.length} tone={urgent.length ? "danger" : "notary"} foot={urgent.length ? "Late, due within days, or failing a legal check" : soon.length ? "Nothing urgent; see Coming up" : "Nothing urgent"} />
             <Stat label="Coming up" value={soon.length} tone={soon.length ? "caution" : undefined} foot="Worth doing this week" />
             {v.websites && <Stat label="Websites live" value={`${v.websites.filter((s) => s.active && s.installed).length} of ${v.websites.filter((s) => s.active).length}`}
               foot="Visitor choices seen in the last 90 days" />}
-            {v.setup ? <Stat label="Setup" value={`${setupDone} of ${setupTotal}`} tone={setupDone === setupTotal ? "notary" : undefined} foot={setupDone === setupTotal ? "All steps done" : "Steps done"} />
+            {v.setup ? <Stat label="Setup" value={progress.loading ? "…" : `${setupDone} of ${setupTotal}`} tone={setupDone === setupTotal ? "notary" : undefined} foot={setupDone === setupTotal ? "All steps done" : "Steps done, as in Start here"} />
               : v.requests && <Stat label="Open privacy requests" value={v.requests.open} foot={`${v.requests.late} late`} />}
           </section>
 
@@ -142,7 +168,7 @@ export function OverviewPage() {
                       <dl className="grid grid-cols-3 gap-2 text-sm">
                         <div><dt className="text-xs text-muted">Choices, 7 days</dt><dd className="font-semibold tabular-nums">{s.consents7d.toLocaleString()}</dd></div>
                         <div><dt className="text-xs text-muted">Cookies</dt><dd className="font-semibold tabular-nums">{s.cookies}</dd></div>
-                        <div><dt className="text-xs text-muted">Last scan</dt><dd className={`font-semibold ${s.lastScanFailed ? "text-caution" : ""}`}>{s.lastScanAt ? when(s.lastScanAt) : "Never"}</dd></div>
+                        <div><dt className="text-xs text-muted">Last cookie scan</dt><dd className={`font-semibold ${s.lastScanFailed ? "text-caution" : ""}`}>{!s.lastScanAt ? "Never" : s.lastScanFailed ? `Failed, ${when(s.lastScanAt)}` : when(s.lastScanAt)}</dd></div>
                       </dl>
                       {s.active && (s.issues.length ? (
                         <ul className="flex flex-wrap gap-1.5">
@@ -167,17 +193,21 @@ export function OverviewPage() {
                 <div className="h-2 overflow-hidden rounded-full bg-rule/70" role="progressbar" aria-valuemin={0} aria-valuemax={setupTotal} aria-valuenow={setupDone} aria-label="Setup steps done">
                   <span className="block h-full rounded-full bg-notary" style={{ width: `${setupTotal ? (setupDone / setupTotal) * 100 : 0}%` }} />
                 </div>
+                <p className="text-sm text-muted">{setupDone} of {setupTotal} steps done. The first ones:</p>
                 <ol className="flex flex-col gap-1.5 text-sm">
-                  {v.setup.map((s, i) => (
-                    <li key={s.key} className="flex items-center gap-2.5">
-                      <span aria-hidden="true" className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${s.done ? "bg-notary text-white" : "border border-rule text-muted"}`}>
-                        {s.done ? "✓" : i + 1}
-                      </span>
-                      {s.done ? <span className="text-muted line-through decoration-rule">{s.label}</span>
-                        : <Link to={`${o}/${s.path}`} className="font-semibold hover:text-notary hover:underline">{s.label}</Link>}
-                      <span className="sr-only">{s.done ? "(done)" : "(to do)"}</span>
-                    </li>
-                  ))}
+                  {setupSteps.map((s, i) => {
+                    const done = s.state === "done" || s.state === "skip";
+                    return (
+                      <li key={s.title} className="flex items-center gap-2.5">
+                        <span aria-hidden="true" className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${done ? "bg-notary text-white" : "border border-rule text-muted"}`}>
+                          {done ? "✓" : i + 1}
+                        </span>
+                        {done ? <span className="text-muted line-through decoration-rule">{s.title}</span>
+                          : <Link to={s.to} className="font-semibold hover:text-notary hover:underline">{s.title}</Link>}
+                        <span className="sr-only">{done ? "(done)" : "(to do)"}</span>
+                      </li>
+                    );
+                  })}
                 </ol>
               </section>
             )}

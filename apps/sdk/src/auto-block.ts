@@ -27,7 +27,8 @@ export function installAutoBlocker(initial: Allowed): AutoBlocker {
   const heldScripts: HTMLScriptElement[] = [];
   const isAllowed = (c: TrackerCategory) => allowed[c] === true;
   const abs = (src: string) => { try { return new URL(src, document.baseURI).href; } catch { return ""; } };
-  const siteManaged = (el: Element) => el.hasAttribute("data-consentos-category") || el.hasAttribute("data-consentos-ignore");
+  const siteManaged = (el: Element) =>
+    el.hasAttribute("data-consentos-category") || el.hasAttribute("data-consentos-ignore") || el.hasAttribute("data-antimora-category") || el.hasAttribute("data-antimora-ignore");
   const scriptProto = HTMLScriptElement.prototype;
   const srcDesc = Object.getOwnPropertyDescriptor(scriptProto, "src")!;
   const typeDesc = Object.getOwnPropertyDescriptor(scriptProto, "type")!;
@@ -144,7 +145,7 @@ export function installAutoBlocker(initial: Allowed): AutoBlocker {
 export function countLateTrackers(self: Element | null): number {
   let n = 0;
   document.querySelectorAll<HTMLScriptElement>("script[src]").forEach((s) => {
-    if (s === self || s.hasAttribute("data-consentos-category") || s.hasAttribute("data-consentos-ignore")) return;
+    if (s === self || s.hasAttribute("data-consentos-category") || s.hasAttribute("data-consentos-ignore") || s.hasAttribute("data-antimora-category") || s.hasAttribute("data-antimora-ignore")) return;
     try { if (matchTracker(new URL(s.getAttribute("src")!, document.baseURI).href)) n++; } catch { /* ignore */ }
   });
   return n;

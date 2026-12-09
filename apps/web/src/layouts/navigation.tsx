@@ -13,12 +13,13 @@ export type NavPage = {
   children?: NavPage[];
 };
 export type NavSection = { title?: string; pages: NavPage[] };
+const FOLDABLE = new Set(["Connect", "Organization"]);
 
 export const NAV: NavSection[] = [
   { pages: [
     { label: "Start here", path: "/start", icon: "compass", hint: "Every step in order" },
-    { label: "Dashboard", path: "/dashboard", icon: "dashboard", also: ["/dashboard/classic"], hint: "Charts, trends and the report" },
-    { label: "Overview", path: "", icon: "overview", also: ["/overview/classic"], hint: "To-dos and website status today" },
+    { label: "Dashboard", path: "/dashboard", icon: "dashboard", hint: "Charts, trends and the report" },
+    { label: "Overview", path: "", icon: "overview", hint: "To-dos and website status today" },
   ] },
   { title: "1 · Set up", pages: [
     { label: "Websites", path: "/websites", icon: "globe", hint: "Add a website and get the one-line code" },
@@ -31,7 +32,7 @@ export const NAV: NavSection[] = [
     { label: "Banner", path: "/banner", icon: "palette", children: [
       { label: "Design and rules", path: "/banner", hint: "Look, languages and rules per country" },
       { label: "Banner analytics", path: "/banner-analytics", hint: "Choices and A/B tests" },
-      { label: "IAB TCF & GPP", path: "/iab", hint: "Only for websites selling ads through ad exchanges" },
+      { label: "Advanced: ad networks", path: "/iab", hint: "IAB TCF and GPP. Only for websites selling ads through ad exchanges" },
     ] },
     { label: "Privacy notice", path: "/dpdp/notice", icon: "doc", permission: "compliance:read", hint: "What you collect and why (DPDP)" },
     { label: "Keep and delete data", path: "/dpdp/retention", icon: "hourglass", permission: "compliance:read", hint: "How long data is kept, and erasure" },
@@ -51,7 +52,7 @@ export const NAV: NavSection[] = [
     { label: "Compliance", path: "/dpdp", icon: "scale", children: [
       { label: "DPDP readiness", path: "/dpdp", permission: "compliance:read", hint: "What is still missing for Indian law" },
       { label: "DPDP website scan", path: "/dpdp/scan", permission: "compliance:read", hint: "Score any website against DPDP basics" },
-      { label: "Records and risks", path: "/compliance", permission: "compliance:read", also: ["/compliance/classic"], hint: "Data list, risks, deep reviews, law checklist" },
+      { label: "Records and risks", path: "/compliance", permission: "compliance:read", hint: "Data list, risks, deep reviews, law checklist" },
       { label: "Compliance score", path: "/compliance/posture", permission: "compliance:read", hint: "Automatic checks of live data" },
     ] },
     { label: "Activity log", path: "/audit", icon: "ledger", permission: "audit_log:read", hint: "Who did what, tamper-evident" },
@@ -59,7 +60,7 @@ export const NAV: NavSection[] = [
   { title: "Connect", pages: [
     { label: "Integrations", path: "/integrations", icon: "plug", hint: "Webhooks and connected apps" },
     { label: "Customer systems", path: "/data-connections", icon: "radar", permission: "privacy_ops:read", hint: "Shopify, HubSpot, Salesforce: find and delete a person's data" },
-    { label: "Developer Portal", path: "/developer", icon: "code", hint: "API keys and documentation" },
+    { label: "Developer portal", path: "/developer", icon: "code", hint: "API keys and documentation" },
   ] },
   { title: "Organization", pages: [
     { label: "Members", path: "/members", icon: "people", permission: "member:read" },
@@ -113,14 +114,26 @@ export function SideNav({ orgId, can, linkClass, icon }: {
   const rel = relPath(pathname, orgId);
   const here = locate(rel, can);
   const [open, setOpen] = useState<Record<string, boolean>>({});
+  // The last sections fold away so the whole menu fits a laptop screen; the one you are in stays open.
+  const [openSections, setOpenSections] = useState<Record<string, boolean>>({});
   useEffect(() => { if (here?.child) setOpen((o) => ({ ...o, [here.page.label]: true })); }, [here?.page.label, here?.child]);
   const o = `/o/${orgId}`;
   return (
     <>
-      {visibleNav(can).map((s, i) => (
+      {visibleNav(can).map((s, i) => {
+        const foldable = !!s.title && FOLDABLE.has(s.title);
+        const sectionOpen = !foldable || (openSections[s.title!] ?? here?.section.title === s.title);
+        return (
         <div key={s.title ?? i}>
-          {s.title && <p className="px-3 pb-1.5 text-[0.72rem] font-medium text-white/45">{s.title}</p>}
-          <div className="flex flex-col gap-0.5">
+          {s.title && !foldable && <p className="px-3 pb-1.5 text-[0.72rem] font-medium text-white/45">{s.title}</p>}
+          {foldable && (
+            <button type="button" aria-expanded={sectionOpen} onClick={() => setOpenSections((x) => ({ ...x, [s.title!]: !sectionOpen }))}
+              className="flex w-full items-center justify-between rounded-md px-3 pb-1.5 text-left text-[0.72rem] font-medium text-white/45 hover:text-white/80">
+              {s.title}
+              <svg viewBox="0 0 20 20" aria-hidden="true" className={clsx("h-3.5 w-3.5 transition-transform", sectionOpen && "rotate-90")} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m8 5 5 5-5 5" /></svg>
+            </button>
+          )}
+          {sectionOpen && <div className="flex flex-col gap-0.5">
             {s.pages.map((p) => {
               if (!p.children) {
                 return (
@@ -158,9 +171,10 @@ export function SideNav({ orgId, can, linkClass, icon }: {
                 </div>
               );
             })}
-          </div>
+          </div>}
         </div>
-      ))}
+        );
+      })}
     </>
   );
 }

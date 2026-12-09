@@ -5,6 +5,8 @@ import { Badge, Button, Empty, Notice, PageHeader, SelectField, Table, TextField
 import { api } from "../lib/api";
 import { useCan } from "../lib/hooks";
 import { errorText, Panel, TextArea } from "./dpdp-readiness";
+import { fmtDate, fmtDateTime } from "../lib/format";
+import { ForDevelopers } from "../components/help";
 
 type Purpose = { key: string; name: string; description: string };
 type Req = { id: string; reference: string; kind: "CHILD" | "DISABILITY"; status: string; childLabel: string; guardianEmail: string | null; purposes: Purpose[]; granted: string[];
@@ -17,7 +19,7 @@ const STATUS: Record<string, [string, "notary" | "caution" | "danger" | "neutral
   REFUSED: ["Refused", "danger"], EXPIRED: ["Link expired", "neutral"], WITHDRAWN: ["Withdrawn", "neutral"],
 };
 const METHOD: Record<string, string> = { RECORDS: "Your records (Rule 10(1)(a))", SELF_DECLARED: "Identity and age given by the guardian (Rule 10(1)(b))", GUARDIAN_ORDER: "Guardianship order (Rule 11)" };
-const when = (s: string | null) => (s ? new Date(s).toLocaleString() : "–");
+const when = (s: string | null) => (s ? fmtDateTime(s) : "–");
 
 export function DpdpGuardiansPage() {
   const { orgId = "" } = useParams();
@@ -60,7 +62,7 @@ export function DpdpGuardiansPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title="Parental and guardian consent">
+      <PageHeader title="Parental consent">
         Before processing a child's personal data you need the verifiable consent of a parent (section 9(1), Rule 10); for a person with a disability who has a
         lawful guardian, the guardian's (Rule 11). Start requests from your sign-up flow through the API, or here.
       </PageHeader>
@@ -79,7 +81,7 @@ export function DpdpGuardiansPage() {
                 <td>{r.childLabel || "–"}<span className="block text-xs text-muted">{r.guardianEmail ?? "link given directly"}</span></td>
                 <td><Badge tone={STATUS[r.status]?.[1] ?? "neutral"}>{STATUS[r.status]?.[0] ?? r.status}</Badge></td>
                 <td>{r.granted.length ? `${r.granted.length} of ${r.purposes.length} granted` : `${r.purposes.length}`}</td>
-                <td>{new Date(r.createdAt).toLocaleDateString()}</td>
+                <td>{fmtDate(r.createdAt)}</td>
                 <td className="whitespace-nowrap">{manage && <Button variant="quiet" onClick={() => setOpenId(openId === r.id ? null : r.id)}>{openId === r.id ? "Close" : "Open"}</Button>}
                   {manage && (r.status === "SENT" || r.status === "EXPIRED") && <Button variant="quiet" onClick={() => resend.mutate(r.id)}>New link</Button>}</td>
               </tr>
@@ -145,8 +147,10 @@ export function DpdpGuardiansPage() {
         </Panel>
       )}
 
-      <Panel title="From your sign-up flow" description={<>Use an API key from the <Link className="underline" to={`/o/${orgId}/developer`}>Developer Portal</Link>, and subscribe to <code>dpdp.guardian_consent</code> on <Link className="underline" to={`/o/${orgId}/integrations`}>Integrations</Link>.</>}>
-        <pre className="overflow-x-auto rounded-lg bg-paper p-3 text-xs">{`POST /api/v1/integrations/machine/dpdp/guardian-requests      (consent:write)
+      <Panel title="From your sign-up flow" description={<>Your app can ask for a parent's consent by itself when a child signs up. A developer sets this up once with an API key from the <Link className="underline" to={`/o/${orgId}/developer`}>Developer portal</Link>.</>}>
+        <ForDevelopers title="Show the API calls">
+          <pre className="overflow-x-auto rounded-lg bg-paper p-3 text-xs">{`# Updates arrive as the dpdp.guardian_consent webhook (subscribe under Integrations).
+POST /api/v1/integrations/machine/dpdp/guardian-requests      (consent:write)
 { "kind": "CHILD", "childId": "your-user-id", "childLabel": "Aarav",
   "guardianEmail": "parent@example.com",            // or leave out and show the returned "link" yourself
   "purposes": [{ "key": "account", "name": "Learning account", "description": "Create and run your child's account" }],
@@ -156,8 +160,9 @@ export function DpdpGuardiansPage() {
 GET  /api/v1/integrations/machine/dpdp/guardian-status?childId=your-user-id   (consent:read)
 → { "status": "VERIFIED", "consentValid": true, "granted": ["account"] }
 
-On your website, for a signed-in child:  ConsentOS.setChild(true)
+On your website, for a signed-in child:  Antimora.setChild(true)
 → analytics and advertising stay off for them (no tracking or targeted ads, section 9(3)).`}</pre>
+        </ForDevelopers>
         <p className="text-sm text-muted">DigiLocker age tokens (Rule 10(1)(b)(ii)) need a DigiLocker partner registration; until then use your own records or the identity details the guardian gives, reviewed by your team.</p>
       </Panel>
     </div>

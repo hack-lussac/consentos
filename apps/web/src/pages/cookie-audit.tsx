@@ -4,6 +4,7 @@ import { useParams } from "react-router-dom";
 import { Badge, Button, Empty, Notice, PageHeader, SelectField, TextField } from "../components/ui";
 import { api, ApiError } from "../lib/api";
 import { useCan } from "../lib/hooks";
+import { fmtDateTime } from "../lib/format";
 
 type Phase = "NO_ACTION" | "REJECT" | "GPC" | "ACCEPT";
 type Verdict = "PASS" | "FAIL" | "REVIEW" | "NO_BUTTON" | "NOT_RUN" | "PENDING" | "INFO";
@@ -43,7 +44,7 @@ const RULE: Record<string, string> = {
 const SEV_TONE = { VIOLATION: "danger", WARNING: "caution", INFO: "neutral" } as const;
 const SEV_TEXT = { VIOLATION: "Violation", WARNING: "Review", INFO: "Info" } as const;
 const errorText = (e: unknown) => (e instanceof ApiError ? e.message : "Something went wrong. Try again.");
-const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "–");
+const fmt = (iso: string | null) => (iso ? fmtDateTime(iso) : "–");
 const originsOf = (w?: Website) => (w?.origins ?? []).map((o) => (typeof o === "string" ? o : o.origin));
 const n = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 const yes = (v: boolean) => (v ? <span className="font-semibold text-danger">Yes</span> : <span className="text-muted">No</span>);

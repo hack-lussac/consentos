@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
 import { Badge, Empty, Notice, PageHeader, SelectField } from "../components/ui";
 import { api, ApiError } from "../lib/api";
+import { MIN_SAMPLE } from "../lib/format";
 
 type Website = { id: string; name: string };
 type Stat = { key: string; views: number; accept: number; reject: number; custom: number; optout: number; ok: number; prefs: number;
@@ -16,6 +17,8 @@ const REGION: Record<string, string> = { IN: "India", EU: "EU / EEA", UK: "Unite
 const MODE: Record<string, string> = { OPT_IN: "Ask first", OPT_OUT: "Opt-out notice", NOTICE: "Notice only", RECONSENT: "Asked again (policy changed)" };
 const LANG: Record<string, string> = { en: "English", hi: "Hindi", bn: "Bengali", ta: "Tamil", te: "Telugu", mr: "Marathi", gu: "Gujarati", kn: "Kannada", ml: "Malayalam", fr: "French", de: "German", es: "Spanish", it: "Italian", nl: "Dutch", pt: "Portuguese", pl: "Polish" };
 const pct = (v: number | null) => (v === null ? "–" : `${v.toLocaleString(undefined, { maximumFractionDigits: 1 })}%`);
+/** A share of a handful of views is noise ("100% accepted" from 1 visitor): below MIN_SAMPLE views, say so. */
+const share = (v: number | null, views: number) => (views < MIN_SAMPLE ? "Too few" : pct(v));
 const num = (v: number) => v.toLocaleString();
 
 export function BannerAnalyticsPage() {
@@ -52,14 +55,15 @@ export function BannerAnalyticsPage() {
       ) : (
         <>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-            {([["Banner views", num(a.total.views)], ["Made a choice", pct(a.total.decidedRate)], ["Accepted all", pct(a.total.acceptRate)],
-               ["Rejected all", pct(a.total.rejectRate)], ["Chose their own settings", pct(a.total.customRate)], ["Opted out of sale", num(a.total.optout)]] as const).map(([label, value]) => (
+            {([["Banner views", num(a.total.views)], ["Made a choice", share(a.total.decidedRate, a.total.views)], ["Accepted all", share(a.total.acceptRate, a.total.views)],
+               ["Rejected all", share(a.total.rejectRate, a.total.views)], ["Chose their own settings", share(a.total.customRate, a.total.views)], ["Opted out of sale", num(a.total.optout)]] as const).map(([label, value]) => (
               <div key={label} className="rounded-xl border border-rule bg-surface p-4">
                 <p className="text-sm text-muted">{label}</p>
                 <p className="mt-1 text-2xl font-bold tabular-nums">{value}</p>
               </div>
             ))}
           </div>
+          {a.total.views < MIN_SAMPLE && <p className="-mt-3 text-sm text-muted">Percentages appear once the banner has been seen {MIN_SAMPLE} times; with fewer, one visitor would swing them wildly.</p>}
           {a.ab && <AbResult ab={a.ab} orgId={orgId} />}
           <DailyChart rows={a.daily} />
           <div className="grid gap-6 xl:grid-cols-2">
@@ -99,9 +103,9 @@ function AbResult({ ab, orgId }: { ab: NonNullable<Analytics["ab"]>; orgId: stri
               <tr key={v.key}>
                 <td className="px-3 py-2 font-semibold">{v.key === "A" ? "A (current)" : "B (test)"}</td>
                 <td className="px-3 py-2 tabular-nums">{num(v.views)}</td>
-                <td className="px-3 py-2 tabular-nums">{pct(v.acceptRate)}</td>
-                <td className="px-3 py-2 tabular-nums">{pct(v.rejectRate)}</td>
-                <td className="px-3 py-2 tabular-nums">{pct(v.decidedRate)}</td>
+                <td className="px-3 py-2 tabular-nums">{share(v.acceptRate, v.views)}</td>
+                <td className="px-3 py-2 tabular-nums">{share(v.rejectRate, v.views)}</td>
+                <td className="px-3 py-2 tabular-nums">{share(v.decidedRate, v.views)}</td>
               </tr>
             ))}
           </tbody>
@@ -153,9 +157,9 @@ function Breakdown({ title, rows, label, mono }: { title: string; rows: Stat[]; 
               <tr key={r.key}>
                 <td className={`max-w-56 break-all px-2 py-2 ${mono ? "font-mono text-xs" : "font-semibold"}`}>{label(r.key)}</td>
                 <td className="px-2 py-2 tabular-nums">{num(r.views)}</td>
-                <td className="px-2 py-2 tabular-nums">{pct(r.acceptRate)}</td>
-                <td className="px-2 py-2 tabular-nums">{pct(r.rejectRate)}</td>
-                <td className="px-2 py-2 tabular-nums">{pct(r.customRate)}</td>
+                <td className="px-2 py-2 tabular-nums">{share(r.acceptRate, r.views)}</td>
+                <td className="px-2 py-2 tabular-nums">{share(r.rejectRate, r.views)}</td>
+                <td className="px-2 py-2 tabular-nums">{share(r.customRate, r.views)}</td>
               </tr>
             ))}
           </tbody>

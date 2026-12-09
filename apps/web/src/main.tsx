@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { lazy, StrictMode, Suspense } from "react";
+import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { createBrowserRouter, Navigate, RouterProvider } from "react-router-dom";
 import "./index.css";
@@ -26,14 +26,12 @@ import { IabPage } from "./pages/iab";
 import { WebsitesPage } from "./pages/websites";
 import { PrivacyRequestsPage } from "./pages/privacy";
 import { DsrPage } from "./pages/dsr";
-import { AuditPage, MembersPage, OrgOverviewPage, RolesPage } from "./pages/org";
+import { AuditPage, MembersPage, RolesPage } from "./pages/org";
 import { SecurityPage } from "./pages/security";
-import { AdminDashboardPage } from "./pages/admin-dashboard";
 import { DashboardPage } from "./pages/dashboard";
 import { OverviewPage } from "./pages/overview";
 import { IntegrationsPage } from "./pages/integrations";
 import { DeveloperPortalPage } from "./pages/developer";
-import { CompliancePage } from "./pages/compliance";
 import { RecordsPage } from "./pages/records";
 import { CompliancePosturePage } from "./pages/compliance-posture";
 import { BreachesPage } from "./pages/breaches";
@@ -55,7 +53,6 @@ import { AccessPage } from "./pages/access";
 import { SubjectPortalPage } from "./pages/portal";
 
 // The design preview ships its own global stylesheet; lazy-loading keeps it off every other page.
-const ConsentOSPreview = lazy(() => import("./pages/phase6-ui/App"));
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -92,13 +89,12 @@ const router = createBrowserRouter([
       </RequireAuth>
     ),
     children: [
-      { path: "/ui-preview", element: <Suspense fallback={<p className="text-muted">Loading…</p>}><ConsentOSPreview /></Suspense> },
       { path: "/", element: <HomePage /> },
       { path: "/settings/security", element: <SecurityPage /> },
       { path: "/o/:orgId/dashboard", element: <DashboardPage /> },
-      { path: "/o/:orgId/dashboard/classic", element: <AdminDashboardPage /> },
+      { path: "/o/:orgId/dashboard/classic", element: <Navigate to=".." relative="path" replace /> },
       { path: "/o/:orgId", element: <OverviewPage /> },
-      { path: "/o/:orgId/overview/classic", element: <OrgOverviewPage /> },
+      { path: "/o/:orgId/overview/classic", element: <Navigate to="../.." relative="path" replace /> },
       { path: "/o/:orgId/consent", element: <ConsentCenterPage /> },
       { path: "/o/:orgId/websites", element: <WebsitesPage /> },
       { path: "/o/:orgId/cookies", element: <CookieManagementPage /> },
@@ -114,7 +110,7 @@ const router = createBrowserRouter([
       { path: "/o/:orgId/data-connections", element: <DataConnectionsPage /> },
       { path: "/o/:orgId/developer", element: <DeveloperPortalPage /> },
       { path: "/o/:orgId/compliance", element: <RecordsPage /> },
-      { path: "/o/:orgId/compliance/classic", element: <CompliancePage /> },
+      { path: "/o/:orgId/compliance/classic", element: <Navigate to=".." relative="path" replace /> },
       { path: "/o/:orgId/compliance/posture", element: <CompliancePosturePage /> },
       { path: "/o/:orgId/breaches", element: <BreachesPage /> },
       { path: "/o/:orgId/breaches/:breachId", element: <BreachDetailPage /> },
