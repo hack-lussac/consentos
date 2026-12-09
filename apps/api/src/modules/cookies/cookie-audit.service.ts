@@ -31,7 +31,7 @@ export class CookieAuditService {
     const id = await this.tx(orgId, userId, async (tx) => {
       const site = await tx.website.findFirst({ where: { id: websiteId, organizationId: orgId, status: "active", origins: { some: { origin: target.origin } } }, select: { id: true } });
       if (!site) throw new NotFoundError("Website or registered origin not found.");
-      await tx.$executeRaw`UPDATE cookie_audits SET status = 'FAILED', error = 'Stopped (the server restarted during the audit).', completed_at = now()
+      await tx.$executeRaw`UPDATE cookie_audits SET status = 'FAILED', error = 'Stopped before it finished: the API stopped while the audit was running. Run it again.', completed_at = now()
         WHERE organization_id = ${orgId}::uuid AND status = 'RUNNING' AND started_at < now() - make_interval(mins => ${STALE_MINUTES})`;
       const [running] = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM cookie_audits WHERE organization_id = ${orgId}::uuid AND status = 'RUNNING'`;
       if ((running?.n ?? 0) > 0) throw new AppError(409, "audit_running", "An audit is already running for this organization. Wait for it to finish.");

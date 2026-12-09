@@ -109,6 +109,10 @@ async function startEgressProxy(): Promise<EgressProxy> {
   }
 
   const server = createServer(async (req: IncomingMessage, res: ServerResponse) => {
+    // The browser closes connections at any moment (pages are closed mid-load). Every stream gets an error
+    // listener first: an unhandled 'error' event would stop the whole API process, not just this audit.
+    req.on("error", () => res.destroy());
+    res.on("error", () => req.destroy());
     // Plain-HTTP requests arrive in absolute form: GET http://host/path HTTP/1.1
     if (!authorized(req)) {
       res.writeHead(407, { "Proxy-Authenticate": 'Basic realm="consentos-scanner"', "Content-Length": "0" }).end();
@@ -124,12 +128,16 @@ async function startEgressProxy(): Promise<EgressProxy> {
     delete headers["proxy-authorization"];
     delete headers["proxy-connection"];
     headers.host = target.host;
+    if (res.destroyed || req.destroyed) return;
     const upstream = httpRequest({ host: pinned.address, port: 80, method: req.method, path: `${target.pathname}${target.search}`, headers, timeout: SOCKET_IDLE_MS }, (up) => {
+      up.on("error", () => res.destroy());
+      if (res.destroyed) { up.destroy(); return; }
       res.writeHead(up.statusCode ?? 502, up.headers);
       up.pipe(res);
     });
     upstream.on("timeout", () => upstream.destroy(new Error("upstream timeout")));
-    upstream.on("error", () => { if (!res.headersSent) res.writeHead(502); res.end(); });
+    upstream.on("error", () => { if (res.destroyed) return; if (!res.headersSent) res.writeHead(502); res.end(); });
+    res.on("close", () => upstream.destroy());
     req.pipe(upstream);
   });
 
@@ -137,7 +145,10 @@ async function startEgressProxy(): Promise<EgressProxy> {
 
   // HTTPS / WSS: CONNECT host:443
   server.on("connect", async (req: IncomingMessage, client: Duplex, head: Buffer) => {
-    const refuse = (status: string) => { client.end(`HTTP/1.1 ${status}\r\nContent-Length: 0\r\n\r\n`); };
+    // Node hands this socket over without an error listener; add one before anything can go wrong (see above).
+    let upstream: Socket | null = null;
+    client.on("error", () => { upstream?.destroy(); client.destroy(); });
+    const refuse = (status: string) => { if (!client.destroyed) client.end(`HTTP/1.1 ${status}\r\nContent-Length: 0\r\n\r\n`); };
     if (!authorized(req)) {
       client.end('HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm="consentos-scanner"\r\nContent-Length: 0\r\n\r\n');
       return;
@@ -146,18 +157,23 @@ async function startEgressProxy(): Promise<EgressProxy> {
     if (!m) { refuse("400 Bad Request"); return; }
     const pinned = await pin(m[1]!, Number(m[2]), 443);
     if (!pinned) { blocked++; refuse("403 Forbidden"); return; }
-    const upstream = connect({ host: pinned.address, port: 443 });
-    if (!track(upstream)) { refuse("503 Service Unavailable"); return; }
-    upstream.setTimeout(SOCKET_IDLE_MS, () => upstream.destroy());
-    upstream.once("connect", () => {
+    if (client.destroyed) return; // the browser gave up while the address was being checked
+    const up = connect({ host: pinned.address, port: 443 });
+    up.on("error", () => { up.destroy(); client.destroy(); });
+    if (!track(up)) { refuse("503 Service Unavailable"); return; }
+    upstream = up;
+    up.setTimeout(SOCKET_IDLE_MS, () => up.destroy());
+    client.on("close", () => up.destroy());
+    up.on("close", () => client.destroy());
+    up.once("connect", () => {
+      if (client.destroyed) { up.destroy(); return; }
       client.write("HTTP/1.1 200 Connection Established\r\n\r\n");
-      if (head.length) upstream.write(head);
-      upstream.pipe(client);
-      client.pipe(upstream);
+      if (head.length) up.write(head);
+      up.pipe(client);
+      client.pipe(up);
     });
-    upstream.on("error", () => client.destroy());
-    client.on("error", () => upstream.destroy());
   });
+  server.on("clientError", (_err, socket) => socket.destroy());
 
   await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(0, "127.0.0.1", () => resolve()); });
   const address = server.address();
