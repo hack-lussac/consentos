@@ -1,7 +1,7 @@
 import { withTenant, type Db, type TenantTx } from "../../database/index.js";
 import { AppError, NotFoundError } from "../../common/errors.js";
 import { resolvePublicTarget } from "./safe-target.js";
-import { browserScannerAvailable, scannerInternals } from "./browser-scanner.js";
+import { auditPageLimit, browserScannerAvailable, scannerInternals } from "./browser-scanner.js";
 import { runSiteAudit, type AuditPhase, type Finding } from "./site-auditor.js";
 
 const PHASES: AuditPhase[] = ["NO_ACTION", "REJECT", "GPC", "ACCEPT"];
@@ -25,7 +25,7 @@ export class CookieAuditService {
       throw new AppError(503, "browser_scanner_unavailable", "Site audits need the browser scanner. Install playwright-core and Chromium on the server.");
     if (!scannerInternals.slotFree()) throw new AppError(429, "scan_busy", "Another browser scan is running. Try again in a minute.");
     const opts = {
-      maxPages: Math.min(50, Math.max(1, input.maxPages ?? 10)),
+      maxPages: Math.min(auditPageLimit(), Math.max(1, input.maxPages ?? 10)),
       reject: input.reject ?? true, gpc: input.gpc ?? true, accept: input.accept ?? true,
     };
     const id = await this.tx(orgId, userId, async (tx) => {
@@ -42,7 +42,8 @@ export class CookieAuditService {
       return row!.id;
     });
     void this.execute(orgId, userId, id, target.toString(), opts);
-    return { id, status: "RUNNING" };
+    // pageLimit tells the app when this server audits fewer pages than were asked for (small servers: 5).
+    return { id, status: "RUNNING", maxPages: opts.maxPages, pageLimit: auditPageLimit() };
   }
 
   private async fail(orgId: string, userId: string | null, id: string, message: string) {

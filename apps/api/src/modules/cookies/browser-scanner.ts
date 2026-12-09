@@ -13,7 +13,8 @@
  */
 import { createServer, request as httpRequest, type IncomingMessage, type ServerResponse } from "node:http";
 import { connect, isIP, type Socket } from "node:net";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { totalmem } from "node:os";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import type { Duplex } from "node:stream";
 import { isPublicIpAddress } from "../integrations/index.js";
@@ -64,6 +65,12 @@ function chromiumPath(pw: PlaywrightModule): string | null {
   if (configured) return existsSync(configured) ? configured : null;
   try {
     const bundled = pw.chromium.executablePath();
+    // On small servers use Chrome's "headless shell" when it was installed alongside (playwright install chromium
+    // does both): it needs about a third less memory than the full browser.
+    if (bundled && lowMemoryMode()) {
+      const shell = bundled.replace(/chromium-(\d+)[\\/]chrome-linux(64)?[\\/]chrome$/, "chromium_headless_shell-$1/chrome-headless-shell-linux64/chrome-headless-shell");
+      if (shell !== bundled && existsSync(shell)) return shell;
+    }
     return bundled && existsSync(bundled) ? bundled : null;
   } catch {
     return null;
@@ -73,6 +80,59 @@ function chromiumPath(pw: PlaywrightModule): string | null {
 export async function browserScannerAvailable(): Promise<boolean> {
   const pw = await loadPlaywright();
   return !!pw && !!chromiumPath(pw);
+}
+
+// --------------------------------------------------------------------------- memory
+
+let lowMemoryCache: boolean | null = null;
+
+/** Memory this process may use: the container limit when there is one (Render, Docker), else the machine's. */
+function memoryLimitBytes(): number {
+  for (const file of ["/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory/memory.limit_in_bytes"]) {
+    try {
+      const v = readFileSync(file, "utf8").trim();
+      const n = Number(v);
+      if (v !== "max" && Number.isFinite(n) && n > 0 && n < totalmem()) return n;
+    } catch { /* not in a container, or cgroup v1/v2 file missing */ }
+  }
+  return totalmem();
+}
+
+/**
+ * True on small servers (1.5 GB or less, such as Render's free 512 MB plan). There a full Chrome next to the API
+ * runs the container out of memory and the host restarts everything (every page then fails with 502/503).
+ * COOKIE_SCANNER_LOW_MEMORY=1 or 0 overrides the detection.
+ */
+export function lowMemoryMode(): boolean {
+  if (process.env.COOKIE_SCANNER_LOW_MEMORY === "1") return true;
+  if (process.env.COOKIE_SCANNER_LOW_MEMORY === "0") return false;
+  return (lowMemoryCache ??= memoryLimitBytes() <= 1.5 * 1024 ** 3);
+}
+
+/** Most pages one site audit may visit here: COOKIE_AUDIT_MAX_PAGES, else 5 on small servers and 50 otherwise. */
+export function auditPageLimit(): number {
+  const set = Number(process.env.COOKIE_AUDIT_MAX_PAGES);
+  if (Number.isInteger(set) && set >= 1) return Math.min(50, set);
+  return lowMemoryMode() ? 5 : 50;
+}
+
+/** Chromium flags for scans and audits. Small servers get one renderer, no GPU and a capped JavaScript heap. */
+function chromiumArgs(): string[] {
+  const low = lowMemoryMode();
+  // Chrome only reads the last --disable-features flag, so everything goes into one.
+  const off = ["DnsOverHttps", "NetworkPrediction", ...(low ? ["site-per-process", "IsolateOrigins", "Translate", "OptimizationHints", "MediaRouter", "BackForwardCache"] : [])];
+  return [
+    "--disable-quic",
+    "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
+    "--webrtc-ip-handling-policy=disable_non_proxied_udp",
+    `--disable-features=${off.join(",")}`,
+    "--disable-background-networking",
+    "--disable-dev-shm-usage", // containers have a tiny /dev/shm; Chrome tabs crash without this
+    ...(low ? [
+      "--disable-gpu", "--renderer-process-limit=1", "--disable-site-isolation-trials", "--js-flags=--max-old-space-size=128",
+      "--disable-extensions", "--disable-component-update", "--mute-audio", "--no-first-run", "--disk-cache-size=1048576",
+    ] : []),
+  ];
 }
 
 // --------------------------------------------------------------------------- egress proxy
@@ -276,13 +336,7 @@ export async function runBrowserScan(targetUrl: string): Promise<BrowserScanResu
       headless: true,
       executablePath,
       proxy: { server: `http://127.0.0.1:${proxy.port}`, bypass: "<-loopback>", username: proxy.username, password: proxy.password },
-      args: [
-        "--disable-quic",
-        "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
-        "--webrtc-ip-handling-policy=disable_non_proxied_udp",
-        "--disable-features=DnsOverHttps,NetworkPrediction",
-        "--disable-background-networking",
-      ],
+      args: chromiumArgs(),
     }));
     const context = await browser.newContext({
       serviceWorkers: "block",
@@ -353,7 +407,7 @@ export async function runBrowserScan(targetUrl: string): Promise<BrowserScanResu
 
 /** Shared with the whole-site auditor (site-auditor.ts): same proxy, hardening and concurrency slots. */
 export const scannerInternals = {
-  startEgressProxy, loadPlaywright, chromiumPath, clickAccept, settle, humanDuration, isBlockedBrowserHost,
+  startEgressProxy, loadPlaywright, chromiumPath, chromiumArgs, lowMemoryMode, auditPageLimit, clickAccept, settle, humanDuration, isBlockedBrowserHost,
   slotFree: () => running < MAX_CONCURRENT,
   takeSlot: (): boolean => { if (running >= MAX_CONCURRENT) return false; running++; return true; },
   releaseSlot: () => { running = Math.max(0, running - 1); },

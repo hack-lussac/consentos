@@ -227,8 +227,7 @@ export async function runSiteAudit(targetUrl: string, opts: AuditOptions, progre
     state.browser = await pw.chromium.launch({
       headless: true, executablePath,
       proxy: { server: `http://127.0.0.1:${proxy.port}`, bypass: "<-loopback>", username: proxy.username, password: proxy.password },
-      args: ["--disable-quic", "--force-webrtc-ip-handling-policy=disable_non_proxied_udp", "--webrtc-ip-handling-policy=disable_non_proxied_udp",
-             "--disable-features=DnsOverHttps,NetworkPrediction", "--disable-background-networking"],
+      args: s.chromiumArgs(),
     });
 
     // ---- crawl + NO_ACTION in one pass (the first visits are the "no consent" visits)

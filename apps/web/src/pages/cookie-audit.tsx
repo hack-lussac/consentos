@@ -59,6 +59,7 @@ export function CookieAuditPage() {
   const [tests, setTests] = useState({ reject: true, gpc: true, accept: true });
   const [auditId, setAuditId] = useState("");
   const [error, setError] = useState("");
+  const [note, setNote] = useState("");
 
   const site = sites.data?.find((s) => s.id === siteId);
   useEffect(() => { if (!siteId && sites.data?.[0]) setSiteId(sites.data[0].id); }, [sites.data, siteId]);
@@ -71,8 +72,14 @@ export function CookieAuditPage() {
   useEffect(() => { if (history.data?.[0] && !history.data.some((a) => a.id === auditId)) setAuditId(history.data[0].id); }, [history.data, auditId]);
 
   const start = useMutation({
-    mutationFn: () => api.post<{ id: string }>(`/organizations/${orgId}/websites/${siteId}/cookie-audits`, { origin, maxPages: Number(maxPages) || 10, ...tests }),
-    onSuccess: async (r) => { setAuditId(r.id); await qc.invalidateQueries({ queryKey: ["cookie-audits", orgId, siteId] }); },
+    mutationFn: () => api.post<{ id: string; maxPages?: number; pageLimit?: number }>(`/organizations/${orgId}/websites/${siteId}/cookie-audits`, { origin, maxPages: Number(maxPages) || 10, ...tests }),
+    onSuccess: async (r) => {
+      setAuditId(r.id);
+      setNote(r.pageLimit && r.maxPages !== undefined && r.maxPages < (Number(maxPages) || 10)
+        ? `This server audits at most ${r.pageLimit} pages at a time, so this audit covers the first ${r.maxPages}. A server with more memory can audit up to 50.`
+        : "");
+      await qc.invalidateQueries({ queryKey: ["cookie-audits", orgId, siteId] });
+    },
     onError: (e) => setError(errorText(e)),
   });
 
@@ -104,6 +111,7 @@ export function CookieAuditPage() {
               ))}
             </fieldset>
             {error && <div className="md:col-span-3"><Notice tone="error">{error}</Notice></div>}
+            {note && <div className="md:col-span-3"><Notice tone="info">{note}</Notice></div>}
             <div className="flex flex-wrap items-center gap-3 md:col-span-3">
               <Button disabled={!manage || !origin || start.isPending}>{start.isPending ? "Starting…" : "Run audit"}</Button>
               <span className="text-sm text-muted">{manage ? "About 3 to 10 seconds per page per test." : "You can view audits; running one needs permission to manage websites."}</span>
