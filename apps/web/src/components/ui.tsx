@@ -139,9 +139,9 @@ export function Section({
 
 export function PageHeader({ title, children }: { title: string; children?: ReactNode }) {
   return (
-    <header className="mb-8 flex flex-col gap-2 border-b border-rule pb-6">
+    <header className="mb-5 flex flex-col gap-2">
       <h1 className="text-display">{title}</h1>
-      {children && <div className="max-w-prose text-sm text-muted">{children}</div>}
+      {children && <div className="max-w-3xl text-sm text-muted">{children}</div>}
     </header>
   );
 }

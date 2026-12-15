@@ -99,7 +99,7 @@ export function OverviewPage() {
   const setupSteps = progress.phases[0]?.steps ?? [];
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-6">
       <PageHeader title={org.name}>
         What needs attention today, how each website is doing and your organization's details. For trends and charts, open the{" "}
         <Link className="font-semibold text-notary underline" to={`${o}/dashboard`}>Dashboard</Link>.
@@ -156,7 +156,7 @@ export function OverviewPage() {
               {v.websites.length === 0 ? (
                 <Notice tone="info">No websites yet. <Link className="font-semibold underline" to={`${o}/websites`}>Add your first website</Link> to get the banner code.</Notice>
               ) : (
-                <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+                <div className="grid grid-cols-[repeat(auto-fill,minmax(20rem,1fr))] gap-3">
                   {v.websites.map((s) => (
                     <article key={s.id} className={`flex flex-col gap-3 rounded-xl border bg-surface p-4 ${s.active && s.issues.length ? "border-caution/40" : "border-rule"}`}>
                       <div className="flex items-start justify-between gap-2">

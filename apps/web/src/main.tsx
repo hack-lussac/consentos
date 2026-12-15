@@ -3,6 +3,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { createBrowserRouter, Navigate, RouterProvider } from "react-router-dom";
 import "./index.css";
+import "./theme-ledger.css";
 import { AppLayout } from "./layouts/AppLayout";
 import { ApiError } from "./lib/api";
 import { AuthProvider, RequireAuth } from "./lib/auth";

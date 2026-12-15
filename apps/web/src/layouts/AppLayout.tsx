@@ -89,8 +89,11 @@ export function AppLayout() {
   const sidebar = (
     <div className="flex h-full flex-col">
       <div className="flex items-center justify-between px-5 pb-4 pt-5">
-        <NavLink to="/" className="text-[1.05rem] font-bold tracking-tight text-white">
-          ANTI<span className="text-seal">MORA</span>
+        <NavLink to="/" className="flex items-center gap-2.5 text-[1.05rem] font-extrabold tracking-tight text-white">
+          <svg viewBox="0 0 24 24" aria-hidden="true" className="h-6 w-6 shrink-0 text-seal" fill="none" stroke="currentColor" strokeWidth="1.6">
+            <path d="M12 2.5 20 7v10l-8 4.5L4 17V7l8-4.5Z" /><path d="m8.5 12.2 2.4 2.4 4.6-4.8" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+          <span>ANTI<span className="text-seal">MORA</span></span>
         </NavLink>
         <button type="button" className="rounded-md p-1.5 text-white/70 hover:bg-white/10 hover:text-white md:hidden" aria-label="Close menu" onClick={() => setOpen(false)}>
           <Icon name="close" />
@@ -188,7 +191,7 @@ export function AppLayout() {
 
       <aside
         className={clsx(
-          "fixed inset-y-0 left-0 z-50 w-[17rem] bg-navy transition-transform md:sticky md:top-0 md:z-auto md:h-screen md:translate-x-0",
+          "fixed inset-y-0 left-0 z-50 w-[17rem] shrink-0 bg-navy transition-transform md:sticky md:top-0 md:z-auto md:h-screen md:translate-x-0",
           open ? "translate-x-0" : "-translate-x-full",
         )}
       >
@@ -196,7 +199,7 @@ export function AppLayout() {
       </aside>
 
       <main id="main" className="min-w-0 flex-1">
-        <div className="mx-auto w-full max-w-6xl px-5 py-8 md:px-10 md:py-10">
+        <div className="mx-auto w-full max-w-6xl px-[var(--gutter)] py-6 md:py-8">
           {orgId && <SectionBar orgId={orgId} can={can} />}
           <Outlet />
         </div>

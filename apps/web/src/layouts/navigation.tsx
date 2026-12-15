@@ -190,7 +190,7 @@ export function SectionBar({ orgId, can }: { orgId: string; can: Can }) {
   const o = `/o/${orgId}`;
   const crumbs = [here.section.title?.replace(/^\d\s·\s/, ""), here.page.children ? here.page.label : null].filter(Boolean) as string[];
   return (
-    <div className="mb-6 flex flex-col gap-3">
+    <div className="mb-4 flex flex-col gap-3">
       {crumbs.length > 0 && (
         <nav aria-label="Breadcrumb" className="text-xs text-muted">
           <ol className="flex flex-wrap items-center gap-1.5">
