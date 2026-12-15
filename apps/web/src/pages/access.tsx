@@ -75,7 +75,8 @@ function RequireMfa({ orgId, data, editable, onSaved }: { orgId: string; data: A
     onSuccess: (a) => { onSaved(a); setErr(null); },
     onError: (e) => setErr(message(e)),
   });
-  const without = data.members.filter((m) => !m.mfaOn);
+  const members = data.members ?? [];
+  const without = members.filter((m) => !m.mfaOn);
   return (
     <Section
       title="Require two-step sign-in"
@@ -84,7 +85,7 @@ function RequireMfa({ orgId, data, editable, onSaved }: { orgId: string; data: A
     >
       {err && <Notice tone="error">{err}</Notice>}
       {!data.requireMfa && without.length > 0 && (
-        <Notice tone="warning">{without.length} of {data.members.length} members have not set up two-step sign-in. They will be blocked as soon as you turn this on.</Notice>
+        <Notice tone="warning">{without.length} of {members.length} members have not set up two-step sign-in. They will be blocked as soon as you turn this on.</Notice>
       )}
       {editable && (
         <div>
@@ -97,7 +98,7 @@ function RequireMfa({ orgId, data, editable, onSaved }: { orgId: string; data: A
         <table className="w-full min-w-[20rem] text-left text-sm">
           <thead><tr className="text-muted"><th className="py-1 pr-3">Member</th><th className="py-1">Two-step sign-in</th></tr></thead>
           <tbody>
-            {data.members.map((m) => (
+            {members.map((m) => (
               <tr key={m.email} className="border-t border-rule">
                 <td className="break-all py-2 pr-3">{m.email}</td>
                 <td className="py-2"><Badge tone={m.mfaOn ? "notary" : "caution"}>{m.mfaOn ? "On" : "Not set up"}</Badge></td>
