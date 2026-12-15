@@ -43,6 +43,19 @@ export function CustomerSystemsPanel({ orgId, requestId, requestType, email }: {
     onError: (e) => setErr(msg(e)),
   });
 
+  const pack = useMutation({
+    mutationFn: () => api.post<unknown>(`/organizations/${orgId}/privacy/requests/${requestId}/access-package`),
+    onSuccess: (r) => {
+      setErr(null);
+      const url = URL.createObjectURL(new Blob([JSON.stringify(r, null, 2)], { type: "application/json" }));
+      const a = document.createElement("a");
+      a.href = url; a.download = `access-package-${requestId.slice(0, 8)}.json`; a.click();
+      URL.revokeObjectURL(url);
+      void after();
+    },
+    onError: (e) => setErr(msg(e)),
+  });
+
   if (!can("privacy_ops:read")) return null;
   const list = conns.data ?? [];
   const isErasure = requestType === "ERASURE";
@@ -55,6 +68,9 @@ export function CustomerSystemsPanel({ orgId, requestId, requestType, email }: {
           <h3 className="font-semibold">Customer systems</h3>
           <p className="text-sm text-muted">Look up {email} in {list.length ? list.map((c) => `${c.providerName} (${c.name})`).join(", ") : "your connected systems"}.</p>
         </div>
+        {can("privacy_ops:manage") && (requestType === "ACCESS" || requestType === "DATA_PORTABILITY") && (
+          <Button variant="secondary" disabled={pack.isPending} onClick={() => pack.mutate()}>{pack.isPending ? "Compiling…" : "Compile access package"}</Button>
+        )}
         {can("privacy_ops:manage") && list.length > 0 && (
           <Button variant="secondary" disabled={find.isPending} onClick={() => find.mutate()}>{find.isPending ? "Searching…" : "Find this person's data"}</Button>
         )}

@@ -144,6 +144,33 @@ export class DataConnectService {
               ${JSON.stringify(summary)}::jsonb, ${error}, ${a.userId}::uuid)`;
   }
 
+  /**
+   * The person an access or portability request is about. Refuses closed requests and, when the request needs
+   * identity verification, anyone not yet verified: nothing about a person is compiled for an unverified requester.
+   */
+  async accessSubject(ctx: OrgContext, a: Actor, requestId: string) {
+    return this.tx(ctx, a, async (tx) => {
+      const req = await this.request(tx, ctx.orgId, requestId);
+      if (req.type !== "ACCESS" && req.type !== "DATA_PORTABILITY") throw new BadRequestError("An access package is only for access and data portability requests.");
+      if (CLOSED.includes(req.status)) throw new ConflictError("This request is closed.");
+      if (req.idv) {
+        const [v] = await tx.$queryRaw<{ decision: string | null; expires_at: Date | null }[]>`
+          SELECT d.decision, a.expires_at FROM privacy_identity_verification_attempts a
+          LEFT JOIN privacy_identity_verification_decisions d ON d.organization_id = a.organization_id AND d.verification_id = a.id
+          WHERE a.organization_id = ${ctx.orgId}::uuid AND a.request_id = ${requestId}::uuid
+          ORDER BY a.created_at DESC, a.id DESC LIMIT 1`;
+        if (!v || v.decision !== "VERIFIED" || (v.expires_at && v.expires_at <= new Date())) {
+          throw new ForbiddenError("Verify the person's identity before compiling their data.");
+        }
+      }
+      return { type: req.type, email: req.email };
+    });
+  }
+
+  async hasConnections(ctx: OrgContext, a: Actor) {
+    return (await this.tx(ctx, a, (tx) => this.rows(tx, ctx.orgId))).length > 0;
+  }
+
   /** Looks the person up by email in every connected system. Staff see the records; only counts and ids are stored. */
   async find(ctx: OrgContext, a: Actor, requestId: string) {
     const { req, rows, wf } = await this.tx(ctx, a, async (tx) => {

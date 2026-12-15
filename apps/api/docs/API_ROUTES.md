@@ -232,6 +232,7 @@ Generated from the source code on 2026-12-15. Paths are relative to `/api/v1`. R
 
 | Method | Path | Permission | Source |
 |---|---|---|---|
+| POST | `/organizations/{orgId}/privacy/requests/{requestId}/access-package` | `privacy_ops:manage` | person-report.routes.ts |
 | POST | `/organizations/{orgId}/discovery/find-person` |  | discovery.routes.ts |
 | GET | `/organizations/{orgId}/discovery/findings` |  | discovery.routes.ts |
 | GET | `/organizations/{orgId}/discovery/findings.csv` |  | discovery.routes.ts |

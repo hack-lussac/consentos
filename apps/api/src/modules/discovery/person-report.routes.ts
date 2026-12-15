@@ -20,5 +20,13 @@ export function personReportRouter(d: { service: PersonReportService; authentica
       try { res.set("Cache-Control", "no-store").json(await d.service.build(req.org!, actor(req), req.body)); } catch (e) { next(e); }
     },
   );
+  r.post(
+    "/organizations/:orgId/privacy/requests/:requestId/access-package",
+    ...guard,
+    validate({ params: z.object({ orgId: z.string().uuid(), requestId: z.string().uuid() }) }),
+    async (req, res, next) => {
+      try { res.set("Cache-Control", "no-store").json(await d.service.accessPackage(req.org!, actor(req), req.params.requestId as string)); } catch (e) { next(e); }
+    },
+  );
   return r;
 }

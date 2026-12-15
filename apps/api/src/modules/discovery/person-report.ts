@@ -11,6 +11,36 @@ import type { Actor, DiscoveryService } from "./discovery.service.js";
 export class PersonReportService {
   constructor(private readonly discovery: DiscoveryService, private readonly connections: DataConnectService) {}
 
+  /**
+   * Compiles what the organization holds on the requester of an access or portability request into one package:
+   * the records in every connected system and the places in scanned databases. Staff review and redact it, then upload it
+   * as the deliverable. Nothing is sent to the person from here.
+   */
+  async accessPackage(ctx: OrgContext, actor: Actor, requestId: string) {
+    if (!actor.userId) throw new BadRequestError("Sign in as a staff member to compile an access package.");
+    const a = { userId: actor.userId, ...(actor.requestId ? { requestId: actor.requestId } : {}), ip: actor.ip ?? null };
+    const subject = await this.connections.accessSubject(ctx, a, requestId);
+    const apps = (await this.connections.hasConnections(ctx, a)) ? (await this.connections.find(ctx, a, requestId)).results : [];
+    const db = await this.discovery.findPerson(ctx, a, subject.email);
+    const failed = [...apps.filter((r) => r.status === "error").map((r) => `${r.providerName}: ${r.name}`), ...db.results.filter((r) => r.error).map((r) => r.sourceName)];
+    return {
+      generatedAt: new Date().toISOString(),
+      requestId,
+      requestType: subject.type,
+      subject: { email: subject.email },
+      connectedSystems: apps.map((r) => ({ system: `${r.providerName}: ${r.name}`, status: r.status, error: r.error, records: r.records.map((x) => ({ type: x.kind, id: x.id, label: x.label, fields: x.fields })) })),
+      databases: db.results.map((r) => ({ source: r.sourceName, error: r.error, places: r.places.map((p) => ({ table: p.location, column: p.column, rows: p.count })) })),
+      incomplete: failed,
+      reviewBeforeSending: [
+        "Remove other people's data and privileged content.",
+        "Add purposes, recipients, retention periods and sources of the data.",
+        "Databases are listed by place and row count; export the rows from each system you own.",
+        ...(failed.length ? [`These systems could not be searched: ${failed.join(", ")}.`] : []),
+        ...(db.note ? [db.note] : []),
+      ],
+    };
+  }
+
   async build(ctx: OrgContext, a: Actor, input: { email?: string | undefined; phone?: string | undefined }) {
     const email = input.email?.trim() ?? "";
     const phone = input.phone?.trim() ?? "";
