@@ -1,1 +1,2 @@
 Stability batch 1: unknown ids return 404 not 500, cleaner lint, imports through module indexes.
+Database indexes and tests: every foreign key is now indexed.
