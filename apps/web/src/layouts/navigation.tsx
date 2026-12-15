@@ -52,6 +52,7 @@ export const NAV: NavSection[] = [
     { label: "Compliance", path: "/dpdp", icon: "scale", children: [
       { label: "DPDP readiness", path: "/dpdp", permission: "compliance:read", hint: "What is still missing for Indian law" },
       { label: "DPDP website scan", path: "/dpdp/scan", permission: "compliance:read", hint: "Score any website against DPDP basics" },
+      { label: "Data discovery", path: "/data-discovery", permission: "compliance:read", hint: "Find where personal data lives in databases, files and forms" },
       { label: "Records and risks", path: "/compliance", permission: "compliance:read", hint: "Data list, risks, deep reviews, law checklist" },
       { label: "Compliance score", path: "/compliance/posture", permission: "compliance:read", hint: "Automatic checks of live data" },
     ] },

@@ -48,6 +48,7 @@ import { complianceRouter, complianceOperations, CompliancePostureService } from
 import { RecordsService, recordsRouter } from "../modules/records/index.js";
 import { AnalyticsService, analyticsRouter } from "../modules/analytics/index.js";
 import { DataConnectService, dataConnectRouter } from "../modules/dataconnect/index.js";
+import { DiscoveryService, discoveryRouter } from "../modules/discovery/index.js";
 import { AccessService, accessRouter, tenantGate } from "../modules/access/index.js";
 import { setDynamicOriginCheck } from "../middleware/origins.js";
 import { integrationsRouter, integrationsOperations } from "../modules/integrations/index.js";
@@ -189,11 +190,14 @@ export function buildApi(deps: ApiDeps): Api {
   router.use(compliance);
   // Records & Risks 2.0: data list, risk register, guided DPIA, law checklist (reads the posture and DPDP readiness checks).
   const recordsPosture = new CompliancePostureService(deps.db);
-  router.use(recordsRouter({
-    service: new RecordsService(deps.db, audit, {
-      posture: (orgId, userId) => recordsPosture.evaluate(orgId, userId),
-      readiness: (orgId, userId) => dpdp.readiness(orgId, { userId }),
-    }),
+  const recordsService = new RecordsService(deps.db, audit, {
+    posture: (orgId, userId) => recordsPosture.evaluate(orgId, userId),
+    readiness: (orgId, userId) => dpdp.readiness(orgId, { userId }),
+  });
+  router.use(recordsRouter({ service: recordsService, authenticate: auth.authenticate, resolver: permissions }));
+  // Data discovery: finds where personal data lives (databases, files, website forms) and can add what it finds to the data list.
+  router.use(discoveryRouter({
+    service: new DiscoveryService(deps.db, audit, { records: recordsService, email, publicWebUrl: config.publicWebUrl, warn: (msg, err) => deps.logger.warn({ err }, msg) }),
     authenticate: auth.authenticate,
     resolver: permissions,
   }));

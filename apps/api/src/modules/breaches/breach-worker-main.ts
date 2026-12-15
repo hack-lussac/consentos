@@ -5,6 +5,8 @@ import { ConsoleEmailSender, ResendEmailSender } from "../notifications/index.js
 import { ContactProtector } from "./breach.crypto.js";
 import { BreachService } from "./breach.service.js";
 import { BreachWatchService } from "./watch.service.js";
+// eslint-disable-next-line consentos/module-boundaries
+import { DiscoveryService } from "../discovery/discovery.service.js";
 
 /**
  * Breach deadline worker: reminders (24 h left, 6 h left, daily when overdue), continues large people
@@ -23,6 +25,8 @@ const service = new BreachService(db, new AuditService(db), email,
 // Breach alerts: each organization's website, account and leak checks run when they are due.
 const watch = new BreachWatchService(db, new AuditService(db), email,
   new ContactProtector(config.consent.subjectRefKey, config.dsrEvidence.encryptionKeyBase64), service, { publicWebUrl: config.publicWebUrl });
+// Data discovery: scheduled scans of each organization's databases and websites.
+const discovery = new DiscoveryService(db, new AuditService(db), { email, publicWebUrl: config.publicWebUrl, warn: (m) => process.stdout.write(`${new Date().toISOString()} breach-worker ${m}\n`) });
 const log = (msg: string) => process.stdout.write(`${new Date().toISOString()} breach-worker ${msg}\n`);
 
 let busy = false;
@@ -55,6 +59,13 @@ async function run() {
       }
     }
     log(`breach alerts: ${watched.length} organizations, ${pages} pages checked, ${alerts} new alerts`);
+    try {
+      const d = await discovery.runDue(now);
+      const t = await discovery.remindTasks(now);
+      log(`data discovery: ${d.sources} scheduled scans (${d.failed} failed), ${t.emails} fix-task reminders`);
+    } catch (error) {
+      log(`data discovery failed: ${error instanceof Error ? error.message : "unknown error"}`);
+    }
   } catch (error) {
     log(`run failed: ${error instanceof Error ? error.message : "unknown error"}`);
   } finally {
