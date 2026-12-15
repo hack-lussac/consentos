@@ -42,6 +42,7 @@ import { DataDiscoveryPage } from "./pages/data-discovery";
 import { VendorsPage } from "./pages/vendors";
 import { TrainingPage } from "./pages/training";
 import { AuditPackPage } from "./pages/audit-pack";
+import { AutomationPage } from "./pages/automation";
 import { DpdpReadinessPage } from "./pages/dpdp-readiness";
 import { StartHerePage } from "./pages/start";
 import { DpdpNoticePage } from "./pages/dpdp-notice";
@@ -124,6 +125,7 @@ const router = createBrowserRouter([
       { path: "/o/:orgId/vendors", element: <VendorsPage /> },
       { path: "/o/:orgId/training", element: <TrainingPage /> },
       { path: "/o/:orgId/audit-pack", element: <AuditPackPage /> },
+      { path: "/o/:orgId/automation", element: <AutomationPage /> },
       { path: "/o/:orgId/start", element: <StartHerePage /> },
       { path: "/o/:orgId/dpdp", element: <DpdpReadinessPage /> },
       { path: "/o/:orgId/dpdp/notice", element: <DpdpNoticePage /> },

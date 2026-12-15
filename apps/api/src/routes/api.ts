@@ -52,6 +52,7 @@ import { DiscoveryService, discoveryRouter } from "../modules/discovery/index.js
 import { VendorService, vendorRouter } from "../modules/vendors/index.js";
 import { TrainingService, trainingRouter } from "../modules/training/index.js";
 import { AuditPackService, auditPackRouter } from "../modules/auditpack/index.js";
+import { AutomationService, automationRouter } from "../modules/automation/index.js";
 import { AccessService, accessRouter, tenantGate } from "../modules/access/index.js";
 import { setDynamicOriginCheck } from "../middleware/origins.js";
 import { integrationsRouter, integrationsOperations } from "../modules/integrations/index.js";
@@ -201,6 +202,13 @@ export function buildApi(deps: ApiDeps): Api {
   // Data discovery: finds where personal data lives (databases, files, website forms) and can add what it finds to the data list.
   // Audit report pack: one report that pulls the evidence from every part of the product (needs compliance:read).
   router.use(auditPackRouter({ service: new AuditPackService(deps.db, audit), authenticate: auth.authenticate, resolver: permissions }));
+  // Automation: weekly summary email, autopilot (sorts cookies, drafts the privacy notice) and the health of the background worker.
+  router.use(automationRouter({
+    service: new AutomationService(deps.db, audit, { email, publicWebUrl: config.publicWebUrl, emailTransport: config.email.transport, publicApiUrl: process.env.PUBLIC_API_URL ?? `http://localhost:${process.env.PORT ?? 4000}`, warn: (msg, err) => deps.logger.warn({ err }, msg) }),
+    authenticate: auth.authenticate,
+    resolver: permissions,
+    findUser: async (id) => { const [u] = await deps.db.$queryRaw<{ email: string; name: string }[]>`SELECT email::text AS email, coalesce(display_name, email::text) AS name FROM users WHERE id = ${id}::uuid`; return u ?? null; },
+  }));
   // Staff training and policy sign-off: policies and training for the whole team, with a quiz, a signed record and reminders.
   router.use(trainingRouter({
     service: new TrainingService(deps.db, audit, { email, publicWebUrl: config.publicWebUrl, warn: (msg, err) => deps.logger.warn({ err }, msg) }),

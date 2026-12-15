@@ -11,6 +11,10 @@ import { DiscoveryService } from "../discovery/discovery.service.js";
 import { VendorService } from "../vendors/vendor.service.js";
 // eslint-disable-next-line consentos/module-boundaries
 import { TrainingService } from "../training/training.service.js";
+// eslint-disable-next-line consentos/module-boundaries
+import { AutomationService } from "../automation/automation.service.js";
+// eslint-disable-next-line consentos/module-boundaries
+import { DpdpService } from "../dpdp/dpdp.service.js";
 
 /**
  * Breach deadline worker: reminders (24 h left, 6 h left, daily when overdue), continues large people
@@ -33,6 +37,12 @@ const watch = new BreachWatchService(db, new AuditService(db), email,
 const discovery = new DiscoveryService(db, new AuditService(db), { email, publicWebUrl: config.publicWebUrl, warn: (m) => process.stdout.write(`${new Date().toISOString()} breach-worker ${m}\n`) });
 const vendors = new VendorService(db, new AuditService(db), { email, publicWebUrl: config.publicWebUrl, warn: (m) => process.stdout.write(`${new Date().toISOString()} breach-worker ${m}\n`) });
 const training = new TrainingService(db, new AuditService(db), { email, publicWebUrl: config.publicWebUrl, warn: (m) => process.stdout.write(`${new Date().toISOString()} breach-worker ${m}\n`) });
+const automation = new AutomationService(db, new AuditService(db), {
+  email, publicWebUrl: config.publicWebUrl, emailTransport: config.email.transport, publicApiUrl: process.env.PUBLIC_API_URL ?? `http://localhost:${process.env.PORT ?? 4000}`,
+  alertEmail: process.env.ALERT_EMAIL || null, dpdp: new DpdpService(db, new AuditService(db), null, { publicWebUrl: config.publicWebUrl }),
+  warn: (m) => process.stdout.write(`${new Date().toISOString()} breach-worker ${m}\n`),
+});
+let lastSelfCheck = 0;
 const log = (msg: string) => process.stdout.write(`${new Date().toISOString()} breach-worker ${msg}\n`);
 
 let busy = false;
@@ -83,6 +93,18 @@ async function run() {
       log(`training sign-offs: ${t.emails} reminder emails`);
     } catch (error) {
       log(`training sign-offs failed: ${error instanceof Error ? error.message : "unknown error"}`);
+    }
+    try {
+      const x = await automation.run(now);
+      log(`automation: ${x.organizations} organizations, ${x.sorted} cookies sorted, ${x.drafts} notice drafts, ${x.summaries} weekly summary emails`);
+    } catch (error) {
+      log(`automation failed: ${error instanceof Error ? error.message : "unknown error"}`);
+    }
+    try {
+      if (Date.now() - lastSelfCheck > 20 * 3_600_000) { lastSelfCheck = Date.now(); const c = await automation.selfCheck(now); log(`self-check: ${c.status}${c.alerted ? " (alert emailed)" : ""}`); }
+      await automation.beat("worker", true, "run finished");
+    } catch (error) {
+      log(`self-check failed: ${error instanceof Error ? error.message : "unknown error"}`);
     }
   } catch (error) {
     log(`run failed: ${error instanceof Error ? error.message : "unknown error"}`);

@@ -1,0 +1,93 @@
+import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useParams } from "react-router-dom";
+import { Badge, Button, Empty, Notice, PageHeader, Section, SelectField } from "../components/ui";
+import { api, ApiError } from "../lib/api";
+import { useCan } from "../lib/hooks";
+import { fmtDateTime } from "../lib/format";
+
+type Settings = { weeklySummary: boolean; summaryDay: number; autopilot: boolean; lastSummaryAt: string | null; lastSummaryScore: number | null; lastAutopilotAt: string | null };
+type Check = { key: string; label: string; level: "OK" | "WARN" | "PROBLEM"; text: string };
+type Data = { settings: Settings; log: { id: string; kind: string; detail: string; at: string }[]; health: { checks: Check[]; workerAt: string | null; status: "OK" | "WARN" | "PROBLEM" } };
+const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const errorText = (e: unknown) => (e instanceof ApiError ? e.message : "Something went wrong. Try again.");
+const tone = (l: Check["level"]) => (l === "OK" ? "notary" : l === "WARN" ? "caution" : "danger");
+const word = (l: Check["level"]) => (l === "OK" ? "Working" : l === "WARN" ? "Needs setup" : "Problem");
+
+function Toggle({ checked, onChange, disabled, label, hint }: { checked: boolean; onChange: (v: boolean) => void; disabled?: boolean; label: string; hint: string }) {
+  return (
+    <label className="flex items-start gap-3">
+      <input type="checkbox" className="mt-1 h-4 w-4 accent-[rgb(var(--notary))]" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
+      <span><span className="block text-sm font-semibold">{label}</span><span className="block text-sm text-muted">{hint}</span></span>
+    </label>
+  );
+}
+
+export function AutomationPage() {
+  const { orgId = "" } = useParams();
+  const manage = useCan(orgId)("compliance:manage");
+  const qc = useQueryClient();
+  const [flash, setFlash] = useState<{ tone: "success" | "error"; text: string } | null>(null);
+  const q = useQuery({ queryKey: ["automation", orgId], queryFn: () => api.get<Data>(`/organizations/${orgId}/automation`), refetchInterval: 60_000 });
+  const save = useMutation({
+    mutationFn: (b: Partial<Pick<Settings, "weeklySummary" | "summaryDay" | "autopilot">>) => api.request<Settings>("PUT", `/organizations/${orgId}/automation`, b),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["automation", orgId] }), onError: (e) => setFlash({ tone: "error", text: errorText(e) }),
+  });
+  const send = useMutation({
+    mutationFn: () => api.post<{ sent: number }>(`/organizations/${orgId}/automation/send-summary`),
+    onSuccess: (r) => setFlash(r.sent ? { tone: "success", text: "Sent. Check your inbox in a minute." } : { tone: "error", text: "Nothing was sent. Email may not be set up yet; see System health below." }),
+    onError: (e) => setFlash({ tone: "error", text: errorText(e) }),
+  });
+  const d = q.data;
+  return (
+    <div className="flex flex-col gap-6">
+      <PageHeader title="Automation">What ANTIMORA does on its own in the background, what it did lately, and whether everything behind the scenes is running.</PageHeader>
+      {flash && <Notice tone={flash.tone}>{flash.text}</Notice>}
+      {q.isError && <Notice tone="error">{errorText(q.error)}</Notice>}
+      {d && (
+        <>
+          <div className="grid gap-6 lg:grid-cols-2">
+            <Section title="Autopilot" description="Safe setup work that happens by itself. It never publishes anything: you stay in charge of what goes live.">
+              <Toggle checked={d.settings.autopilot} disabled={!manage || save.isPending} onChange={(v) => save.mutate({ autopilot: v })} label="Do the setup work automatically"
+                hint="Sorts cookies it recognises into groups after each scan, and drafts a privacy notice for each website that has none." />
+              <p className="text-sm text-muted">{d.settings.lastAutopilotAt ? `Last checked ${fmtDateTime(d.settings.lastAutopilotAt)}.` : "Not run yet. It starts a few minutes after you add a website."}</p>
+            </Section>
+            <Section title="Weekly summary" description="One short email with your score, what needs attention and the week's activity, sent to everyone who manages compliance.">
+              <Toggle checked={d.settings.weeklySummary} disabled={!manage || save.isPending} onChange={(v) => save.mutate({ weeklySummary: v })} label="Email the weekly summary"
+                hint="New organizations get their first one after three days." />
+              <div className="flex flex-wrap items-end gap-3">
+                <SelectField label="Send on" value={d.settings.summaryDay} disabled={!manage || save.isPending} onChange={(e) => save.mutate({ summaryDay: Number(e.target.value) })}>
+                  {DAYS.map((n, i) => <option key={n} value={i}>{n}</option>)}
+                </SelectField>
+                {manage && <Button variant="secondary" disabled={send.isPending} onClick={() => { setFlash(null); send.mutate(); }}>{send.isPending ? "Sending…" : "Send me one now"}</Button>}
+              </div>
+              <p className="text-sm text-muted">{d.settings.lastSummaryAt ? `Last sent ${fmtDateTime(d.settings.lastSummaryAt)}${d.settings.lastSummaryScore !== null ? `, score ${d.settings.lastSummaryScore}` : ""}.` : "Not sent yet."}</p>
+            </Section>
+          </div>
+          <Section title="System health" description="A daily self-check of the parts that run behind the scenes."
+            actions={<Badge tone={tone(d.health.status)}>{d.health.status === "OK" ? "All good" : d.health.status === "WARN" ? "Needs setup" : "Problem found"}</Badge>}>
+            <ul className="divide-y divide-rule">
+              {d.health.checks.map((c) => (
+                <li key={c.key} className="flex flex-wrap items-start gap-x-4 gap-y-1 py-2.5">
+                  <span className="w-44 shrink-0 text-sm font-semibold">{c.label}</span>
+                  <Badge tone={tone(c.level)}>{word(c.level)}</Badge>
+                  <span className="min-w-0 flex-1 basis-64 text-sm text-muted">{c.text}</span>
+                </li>
+              ))}
+            </ul>
+            <p className="text-sm text-muted">To be told when the worker itself stops, point a free uptime monitor (for example UptimeRobot) at <code>/health/background</code> on your API address. It answers 200 while the worker runs and 503 when it stops.</p>
+          </Section>
+          <Section title="What happened lately">
+            {d.log.length === 0 ? <Empty title="Nothing yet">Cookies sorted, notices drafted and summaries sent show up here.</Empty> : (
+              <ul className="divide-y divide-rule">
+                {d.log.map((l) => (
+                  <li key={l.id} className="flex flex-wrap items-baseline justify-between gap-2 py-2 text-sm"><span>{l.detail}</span><span className="text-muted">{fmtDateTime(l.at)}</span></li>
+                ))}
+              </ul>
+            )}
+          </Section>
+        </>
+      )}
+    </div>
+  );
+}
