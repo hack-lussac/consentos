@@ -6,13 +6,15 @@ export const originSchema = z
   .string()
   .max(200)
   .refine((o) => {
+    // A mobile app is registered as app://<Android package name or iOS bundle id>.
+    if (/^app:\/\/[A-Za-z][A-Za-z0-9_-]*(\.[A-Za-z0-9_-]+){1,8}$/.test(o)) return true;
     try {
       const u = new URL(o);
       return (u.protocol === "https:" || u.protocol === "http:") && u.origin === o;
     } catch {
       return false;
     }
-  }, "Use an exact origin such as https://www.example.com (no path or trailing slash)");
+  }, "Use an exact origin such as https://www.example.com (no path or trailing slash), or app://com.example.app for a mobile app");
 
 export const purposeKey = z
   .string()
