@@ -55,6 +55,7 @@ import { DpdpGuardiansPage } from "./pages/dpdp-guardians";
 import { DpdpConsentManagersPage } from "./pages/dpdp-consent-managers";
 import { DpdpScanPage } from "./pages/dpdp-scan";
 import { PricingPage } from "./pages/pricing";
+import { DpaPage, PrivacyPolicyPage, TermsPage } from "./pages/legal";
 import { PlanPage } from "./pages/plan";
 import { InvoicePage } from "./pages/invoice";
 import { GuardianPage } from "./pages/guardian";
@@ -79,6 +80,9 @@ const router = createBrowserRouter([
   { path: "/login", element: <LoginPage /> },
   { path: "/register", element: <RegisterPage /> },
   { path: "/pricing", element: <PricingPage /> },
+  { path: "/terms", element: <TermsPage /> },
+  { path: "/privacy-policy", element: <PrivacyPolicyPage /> },
+  { path: "/dpa", element: <DpaPage /> },
   { path: "/verify-email", element: <VerifyEmailPage /> },
   { path: "/forgot-password", element: <ForgotPasswordPage /> },
   { path: "/reset-password", element: <ResetPasswordPage /> },

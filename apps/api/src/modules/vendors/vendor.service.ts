@@ -1,3 +1,4 @@
+import { parseVendorCsv } from "./vendor-csv.js";
 import { BadRequestError, ConflictError, NotFoundError } from "../../common/errors.js";
 import { withTenant, type Db, type TenantTx } from "../../database/index.js";
 import { uuidv7 } from "../../utils/uuid.js";
@@ -195,6 +196,21 @@ export class VendorService {
       } catch (e) { this.o.warn?.("vendor import failed", e); }
     }
     return { added };
+  }
+
+  /** Adds vendors from CSV text. Companies already listed are skipped; rows that can't be read are reported with their line number. */
+  async importCsv(ctx: OrgContext, a: Actor, text: string) {
+    const parsed = parseVendorCsv(text);
+    let added = 0; let skipped = 0; const problems = [...parsed.problems];
+    for (const r of parsed.rows) {
+      try { await this.create(ctx, a, r.input); added++; }
+      catch (e) {
+        if (e instanceof ConflictError && /already/i.test(e.message)) skipped++;
+        else if (e instanceof ConflictError) { problems.push({ line: r.line, message: e.message }); break; }
+        else problems.push({ line: r.line, message: e instanceof Error ? e.message.slice(0, 200) : "Could not be added." });
+      }
+    }
+    return { added, skipped, problems: problems.slice(0, 30), unknownColumns: parsed.unknownColumns };
   }
 
   async csv(ctx: OrgContext, a: Actor): Promise<string> {

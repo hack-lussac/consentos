@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useParams } from "react-router-dom";
 import { Badge, Button, Empty, Notice, PageHeader, Section, SelectField, Table, TextField } from "../components/ui";
+import { VendorImport } from "../components/VendorImport";
 import { api, ApiError } from "../lib/api";
 import { useCan } from "../lib/hooks";
 import { fmtDate } from "../lib/format";
@@ -29,6 +30,7 @@ export function VendorsPage() {
   const manage = useCan(orgId)("compliance:manage");
   const qc = useQueryClient();
   const [editing, setEditing] = useState<Vendor | "new" | null>(null);
+  const [importing, setImporting] = useState(false);
   const [filter, setFilter] = useState("active");
   const [flash, setFlash] = useState<{ tone: "success" | "error"; text: string } | null>(null);
   const q = useQuery({ queryKey: ["vendors", orgId], queryFn: () => api.get<List>(`/organizations/${orgId}/vendors`) });
@@ -68,11 +70,13 @@ export function VendorsPage() {
         </div>
       )}
       {manage && !!sugg.data?.data.length && editing === null && <Suggestions orgId={orgId} items={sugg.data.data} onDone={(n) => { setFlash({ tone: "success", text: `${n} vendor${n === 1 ? "" : "s"} added. Fill in the agreement and security details for each.` }); void refresh(); }} onError={(t) => setFlash({ tone: "error", text: t })} />}
+      {manage && importing && <VendorImport orgId={orgId} onClose={() => setImporting(false)} onDone={() => void refresh()} />}
       {editing && <VendorForm key={editing === "new" ? "new" : editing.id} orgId={orgId} vendor={editing === "new" ? null : editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); void refresh(); }} />}
       <div className="flex flex-wrap items-end gap-3">
         <SelectField label="Show" value={filter} onChange={(e) => setFilter(e.target.value)}><option value="active">Vendors we use</option><option value="high">High risk</option><option value="stopped">Stopped using</option><option value="all">Everything</option></SelectField>
         {manage && editing === null && <Button onClick={() => setEditing("new")}>Add a vendor</Button>}
         <Button variant="secondary" onClick={() => void csv()}>Download (CSV)</Button>
+        {manage && !importing && editing === null && <Button variant="secondary" onClick={() => setImporting(true)}>Import (CSV)</Button>}
       </div>
       {q.data && !rows.length && <Empty title="No vendors here">List every company that gets, stores or processes personal data for you: your payment provider, email tool, cloud host, analytics. {manage ? "Add one, or import the ones ANTIMORA already found." : ""}</Empty>}
       {rows.length > 0 && (

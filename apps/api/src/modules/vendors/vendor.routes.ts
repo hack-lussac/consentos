@@ -3,6 +3,7 @@ import { z } from "zod";
 import { validate } from "../../middleware/validate.js";
 import { truncateIp } from "../auth/index.js";
 import { orgContext, requirePermission, type PermissionResolver } from "../permissions/index.js";
+import { VENDOR_CSV_TEMPLATE } from "./vendor-csv.js";
 import { AGREEMENT, SECURITY, VENDOR_ROLES, VENDOR_STATUS, type Actor, type VendorInput, type VendorService } from "./vendor.service.js";
 
 const orgParams = z.object({ orgId: z.string().uuid() });
@@ -30,6 +31,10 @@ export function vendorRouter(d: { service: VendorService; authenticate: RequestH
   r.post(base, ...manage, validate({ params: orgParams, body }), h((req) => d.service.create(req.org!, actor(req), req.body as VendorInput), 201));
   r.get(`${base}/suggestions`, ...read, validate({ params: orgParams }), h((req) => d.service.suggestions(req.org!, actor(req))));
   r.post(`${base}/import`, ...manage, validate({ params: orgParams, body: z.strictObject({ names: z.array(z.string().max(120)).min(1).max(100) }) }), h((req) => d.service.importSuggested(req.org!, actor(req), req.body.names)));
+  r.post(`${base}/import-csv`, ...manage, validate({ params: orgParams, body: z.strictObject({ csv: z.string().min(1).max(300_000) }) }), h((req) => d.service.importCsv(req.org!, actor(req), req.body.csv)));
+  r.get(`${base}/template.csv`, ...read, validate({ params: orgParams }), (_req, res) => {
+    res.set({ "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": 'attachment; filename="vendor-template.csv"', "Cache-Control": "no-store" }).send(String.fromCharCode(0xfeff) + VENDOR_CSV_TEMPLATE);
+  });
   r.get(`${base}.csv`, ...read, validate({ params: orgParams }), async (req, res, next) => {
     try {
       const csv = await d.service.csv(req.org!, actor(req));

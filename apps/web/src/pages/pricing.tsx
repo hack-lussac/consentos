@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { LegalLinks } from "./legal";
 import { BillingToggle, Comparison, EVERY_PLAN, PlanCards, type Catalog } from "../components/pricing";
 
 /** Shown when the API doesn't serve /public/v1/plans (plans not installed yet, or the API is waking up). Keep in step with migration 202612180001. */
@@ -104,7 +105,7 @@ export function PricingPage() {
           </div>
         </section>
       </main>
-      <footer className="border-t border-rule py-8 text-center text-xs text-muted">ANTIMORA · Privacy and consent for India’s DPDP Act</footer>
+      <footer className="flex flex-col items-center gap-2 border-t border-rule py-8 text-center text-xs text-muted"><LegalLinks />ANTIMORA · Privacy and consent for India’s DPDP Act</footer>
     </div>
   );
 }

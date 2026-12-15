@@ -8,6 +8,7 @@ import { Button, Notice, TextField } from "../components/ui";
 import { api, ApiError, tokenFromFragment, type Session } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { useTenant } from "../lib/tenant";
+import { LegalLinks } from "./legal";
 
 /** Server-side field errors land on the matching inputs; everything else becomes a form-level message. */
 function applyServerErrors<T extends FieldValues>(
@@ -68,6 +69,7 @@ export function AuthFrame({ title, children, footer }: { title: string; children
         </div>
         {children}
         {footer && <div className="text-sm text-muted">{footer}</div>}
+        <LegalLinks />
       </main>
     </div>
   );
@@ -303,6 +305,9 @@ export function RegisterPage() {
           {...form.register("password")}
           error={form.formState.errors.password?.message}
         />
+        <p className="text-xs text-muted">
+          By creating an account you accept the <Link className="underline" to="/terms">Terms of service</Link> and the <Link className="underline" to="/privacy-policy">Privacy policy</Link>.
+        </p>
         <Button type="submit" disabled={form.formState.isSubmitting}>
           Create account
         </Button>
