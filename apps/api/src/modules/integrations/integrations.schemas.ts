@@ -31,6 +31,10 @@ export const webhookBody = z.object({
       "dpdp.guardian_consent",
     ]),
   ).min(1).max(20),
+  format: z.enum(["signed", "slack", "teams", "jira"]).default("signed"),
+  config: z.object({ projectKey: z.string().trim().max(10).optional(), issueType: z.string().trim().max(40).optional() }).default({}),
+  /** Jira only: the Atlassian account email and an API token, "email:token". Stored encrypted, never returned. */
+  credentials: z.string().max(400).optional(),
 });
 
 export const idParams = z.object({

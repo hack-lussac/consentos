@@ -5,8 +5,8 @@ import { BadRequestError, ConflictError } from "../../common/errors.js";
 import { withTenant, type Db } from "../../database/index.js";
 import { validate } from "../../middleware/validate.js";
 import { truncateIp } from "../auth/index.js";
-import { CookieScheduleService } from "../cookies/cookie-schedule.service.js";
-import { resolvePublicTarget } from "../cookies/safe-target.js";
+import { CookieScheduleService } from "../cookies/index.js";
+import { resolvePublicTarget } from "../cookies/index.js";
 import { orgContext, requirePermission, type PermissionResolver } from "../permissions/index.js";
 import type { ConsentService } from "./consent.service.js";
 

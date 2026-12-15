@@ -4,7 +4,7 @@ import { z } from "zod";
 import { validate } from "../../middleware/validate.js";
 import { orgContext, requirePermission, type PermissionResolver } from "../permissions/index.js";
 import type { Db } from "../../database/index.js";
-import type { AuditService } from "../audit/audit.service.js";
+import type { AuditService } from "../audit/index.js";
 import { IabService, iabAssets } from "./iab.service.js";
 
 const site = z.object({ orgId: z.string().uuid(), websiteId: z.string().uuid() });

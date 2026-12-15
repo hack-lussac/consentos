@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { withTenant, type Db, type TenantTx } from "../../database/index.js";
 import { BadRequestError, NotFoundError } from "../../common/errors.js";
-import type { AuditService } from "../audit/audit.service.js";
+import type { AuditService } from "../audit/index.js";
 
 /**
  * IAB TCF v2.2 and GPP.

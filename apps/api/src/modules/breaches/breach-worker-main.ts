@@ -1,6 +1,6 @@
 import { loadConfig } from "../../config/env.js";
 import { createDb, type Db } from "../../database/index.js";
-import { AuditService } from "../audit/audit.service.js";
+import { AuditService } from "../audit/index.js";
 import { ConsoleEmailSender, ResendEmailSender } from "../notifications/index.js";
 import { ContactProtector } from "./breach.crypto.js";
 import { BreachService } from "./breach.service.js";
@@ -13,8 +13,8 @@ import { VendorService } from "../vendors/vendor.service.js";
 import { TrainingService } from "../training/training.service.js";
 // eslint-disable-next-line consentos/module-boundaries
 import { AutomationService } from "../automation/automation.service.js";
-import { ComplianceAutoService } from "../compliance/compliance-auto.js";
-import { CompliancePostureService } from "../compliance/compliance-posture.service.js";
+import { ComplianceAutoService } from "../compliance/index.js";
+import { CompliancePostureService } from "../compliance/index.js";
 // eslint-disable-next-line consentos/module-boundaries
 import { DpdpService } from "../dpdp/dpdp.service.js";
 

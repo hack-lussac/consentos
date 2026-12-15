@@ -1,8 +1,8 @@
 import { withTenant, type Db, type TenantTx } from "../../database/index.js";
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from "../../common/errors.js";
-import type { AuditService } from "../audit/audit.service.js";
+import type { AuditService } from "../audit/index.js";
 import type { ConsentService } from "../consent/index.js";
-import { categoryPurposeMap } from "../consent/loader.routes.js";
+import { categoryPurposeMap } from "../consent/index.js";
 import { buildPolicy } from "./cookie-policy-text.js";
 import { cookieHealth, MAX_LIFETIME_DAYS, suggestNote } from "./cookie-sense.js";
 import { cookieDbVendors, lookupCookieDatabase, searchCookieDatabase, COOKIE_DB_SIZE, COOKIE_DB_SNAPSHOT } from "./cookie-database.js";

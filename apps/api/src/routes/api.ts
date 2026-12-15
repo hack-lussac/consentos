@@ -27,17 +27,17 @@ import {
 import { orgContext, PermissionResolver } from "../modules/permissions/index.js";
 import { cookieRouter, cookieOperations, cookieAuditRouter, cookieGovernanceRouter } from "../modules/cookies/index.js";
 import { bannerRouter } from "../modules/banner/index.js";
-import { consentBannerPlusRouter } from "../modules/consent/consent-proof.routes.js";
+import { consentBannerPlusRouter } from "../modules/consent/index.js";
 import { iabRouter, iabPublicRouter } from "../modules/iab/index.js";
 import { ConsentManagerService, DpdpProtector, SiteScanService, DpdpService, GuardianService, RetentionService, dpdpMachineRouter, dpdpPublicRouter, dpdpRouter } from "../modules/dpdp/index.js";
 import { sendSignedWebhook } from "../modules/integrations/index.js";
 import { PlanService, plansPublicRouter, plansRouter } from "../modules/billing/index.js";
-import { BillingService } from "../modules/billing/billing.service.js";
-import { billingRouter, billingWebhookRouter } from "../modules/billing/billing.routes.js";
-import { razorpayGateway } from "../modules/billing/razorpay.js";
+import { BillingService } from "../modules/billing/index.js";
+import { billingRouter, billingWebhookRouter } from "../modules/billing/index.js";
+import { razorpayGateway } from "../modules/billing/index.js";
 import { BreachService, BreachWatchService, ContactProtector, breachRouter, breachWatchPublicRouter, breachWatchRouter } from "../modules/breaches/index.js";
-import { quickSetupRouter } from "../modules/consent/quick-setup.routes.js";
-import { loaderRouter } from "../modules/consent/loader.routes.js";
+import { quickSetupRouter } from "../modules/consent/index.js";
+import { loaderRouter } from "../modules/consent/index.js";
 import {
   privacyRouter,
   privacyOperations,
@@ -49,17 +49,17 @@ import {
   configureDsrRuntime,
 } from "../modules/privacy/index.js";
 import { complianceRouter, complianceOperations, CompliancePostureService } from "../modules/compliance/index.js";
-import { privacyExtrasRouter } from "../modules/privacy/privacy-extras.routes.js";
+import { privacyExtrasRouter } from "../modules/privacy/index.js";
 import { RecordsService, recordsRouter } from "../modules/records/index.js";
 import { AnalyticsService, analyticsRouter } from "../modules/analytics/index.js";
 import { DataConnectService, dataConnectRouter } from "../modules/dataconnect/index.js";
 import { DiscoveryService, discoveryRouter } from "../modules/discovery/index.js";
 import { VendorService, vendorRouter } from "../modules/vendors/index.js";
-import { vendorPlusRouter } from "../modules/vendors/vendor-plus.routes.js";
-import { PersonReportService } from "../modules/discovery/person-report.js";
-import { personReportRouter } from "../modules/discovery/person-report.routes.js";
-import { publicRequestRouter } from "../modules/privacy/public-request.routes.js";
-import { breachReportRouter } from "../modules/breaches/breach-report.routes.js";
+import { vendorPlusRouter } from "../modules/vendors/index.js";
+import { PersonReportService } from "../modules/discovery/index.js";
+import { personReportRouter } from "../modules/discovery/index.js";
+import { publicRequestRouter } from "../modules/privacy/index.js";
+import { breachReportRouter } from "../modules/breaches/index.js";
 import { TrainingService, trainingRouter } from "../modules/training/index.js";
 import { AuditPackService, auditPackRouter } from "../modules/auditpack/index.js";
 import { AutomationService, automationRouter } from "../modules/automation/index.js";

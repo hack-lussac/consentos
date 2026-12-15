@@ -5,7 +5,7 @@ import { Badge, Button, Notice, PageHeader, Section, TextField } from "../compon
 import { api, ApiError } from "../lib/api";
 import { useCan } from "../lib/hooks";
 
-export type Provider = "shopify" | "hubspot" | "salesforce";
+export type Provider = "shopify" | "hubspot" | "salesforce" | "mailchimp";
 export interface Connection {
   id: string; provider: Provider; providerName: string; name: string; address: string;
   status: "untested" | "ok" | "error"; lastCheckedAt: string | null; lastError: string | null; createdAt: string;
@@ -26,6 +26,13 @@ const SETUP: Record<Provider, { title: string; steps: string[] }> = {
     steps: [
       "In HubSpot, create a private app with the scopes crm.objects.contacts.read and crm.objects.contacts.write.",
       "Copy its access token (it starts with pat-).",
+    ],
+  },
+  mailchimp: {
+    title: "Mailchimp",
+    steps: [
+      "In Mailchimp, open Profile > Extras > API keys and choose Create A Key.",
+      "Copy the key. It ends with a dash and a code, like -us21.",
     ],
   },
   salesforce: {
@@ -111,7 +118,7 @@ export function DataConnectionsPage() {
 
 function AddConnection({ orgId, onDone }: { orgId: string; onDone: (text: string, ok: boolean) => void }) {
   const [provider, setProvider] = useState<Provider>("shopify");
-  const [f, setF] = useState({ name: "", shop: "", instanceUrl: "", accessToken: "", clientId: "", clientSecret: "" });
+  const [f, setF] = useState({ name: "", shop: "", instanceUrl: "", accessToken: "", clientId: "", clientSecret: "", apiKey: "" });
   const [shopifyMode, setShopifyMode] = useState<"app" | "token">("app");
   const [err, setErr] = useState<string | null>(null);
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
@@ -120,12 +127,13 @@ function AddConnection({ orgId, onDone }: { orgId: string; onDone: (text: string
       const body: Record<string, string> = { provider, name: f.name };
       if (provider === "shopify") { body.shop = f.shop; if (shopifyMode === "token") body.accessToken = f.accessToken; else { body.clientId = f.clientId; body.clientSecret = f.clientSecret; } }
       if (provider === "hubspot") body.accessToken = f.accessToken;
+      if (provider === "mailchimp") body.apiKey = f.apiKey;
       if (provider === "salesforce") { body.instanceUrl = f.instanceUrl; body.clientId = f.clientId; body.clientSecret = f.clientSecret; }
       return api.post<{ ok: boolean; message: string }>(`/organizations/${orgId}/data-connections`, body);
     },
     onSuccess: (r) => {
       setErr(null);
-      setF({ name: "", shop: "", instanceUrl: "", accessToken: "", clientId: "", clientSecret: "" });
+      setF({ name: "", shop: "", instanceUrl: "", accessToken: "", clientId: "", clientSecret: "", apiKey: "" });
       onDone(r.ok ? `${r.message} It is saved.` : `Saved, but the test failed: ${r.message}`, r.ok);
     },
     onError: (e) => setErr(msg(e)),
@@ -136,7 +144,7 @@ function AddConnection({ orgId, onDone }: { orgId: string; onDone: (text: string
   return (
     <Section title="Connect a system" description="Pick the system, follow the three steps there, then paste what it gives you.">
       <div role="group" aria-label="System" className="inline-flex w-fit rounded-lg border border-rule bg-paper p-0.5">
-        {(["shopify", "hubspot", "salesforce"] as const).map((p) => (
+        {(["shopify", "hubspot", "salesforce", "mailchimp"] as const).map((p) => (
           <button key={p} type="button" aria-pressed={provider === p} onClick={() => { setProvider(p); setErr(null); }}
             className={`rounded-md px-3 py-1.5 text-sm font-semibold ${provider === p ? "bg-notary text-white" : "text-muted hover:text-ink"}`}>
             {SETUP[p].title}
@@ -155,6 +163,7 @@ function AddConnection({ orgId, onDone }: { orgId: string; onDone: (text: string
             <label className="inline-flex items-center gap-2"><input type="radio" checked={shopifyMode === "token"} onChange={() => setShopifyMode("token")} /> Older custom app (access token)</label>
           </div>
         )}
+        {provider === "mailchimp" && <TextField label="API key" type="password" autoComplete="off" value={f.apiKey} onChange={set("apiKey")} required />}
         {(provider === "hubspot" || (provider === "shopify" && shopifyMode === "token")) && (
           <TextField label="Access token" type="password" autoComplete="off" value={f.accessToken} onChange={set("accessToken")} required />
         )}

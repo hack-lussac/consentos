@@ -3,7 +3,7 @@ import type { AGREEMENT, SECURITY, VENDOR_ROLES, VendorInput } from "./vendor.se
 /** Reads CSV text (Excel and Google Sheets exports, with or without a BOM, quoted cells, commas inside quotes, CRLF). */
 export function parseCsv(text: string): string[][] {
   const rows: string[][] = []; let row: string[] = []; let cell = ""; let quoted = false;
-  const s = text.replace(/^﻿/, "");
+  const s = text.replace(/^\uFEFF/, "");
   for (let i = 0; i < s.length; i++) {
     const c = s[i]!;
     if (quoted) {

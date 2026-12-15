@@ -1,6 +1,6 @@
 import { loadConfig } from "../../config/env.js";
 import { createDb, type Db } from "../../database/index.js";
-import { AuditService } from "../audit/audit.service.js";
+import { AuditService } from "../audit/index.js";
 import { ConsoleEmailSender, ResendEmailSender } from "../notifications/index.js";
 import { DpdpProtector } from "./dpdp.crypto.js";
 import { DpdpService } from "./dpdp.service.js";

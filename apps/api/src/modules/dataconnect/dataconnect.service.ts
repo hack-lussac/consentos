@@ -6,18 +6,18 @@ import { decryptSecret as decrypt, encryptSecret as encrypt } from "./crypto.js"
 import type { OrgContext } from "../permissions/index.js";
 import { uuidv7 } from "../../utils/uuid.js";
 import {
-  ConnectorError, HubSpotConnector, SalesforceConnector, ShopifyConnector, salesforceHost,
+  ConnectorError, HubSpotConnector, MailchimpConnector, mailchimpDc, SalesforceConnector, ShopifyConnector, salesforceHost,
   type DataConnector, type EraseResult, type Fetch, type FoundRecord, type Provider,
 } from "./connectors.js";
 
 export interface Actor { userId: string; requestId?: string; ip?: string | null }
-export const PROVIDERS = ["shopify", "hubspot", "salesforce"] as const;
-const LABEL: Record<Provider, string> = { shopify: "Shopify", hubspot: "HubSpot", salesforce: "Salesforce" };
+export const PROVIDERS = ["shopify", "hubspot", "salesforce", "mailchimp"] as const;
+const LABEL: Record<Provider, string> = { shopify: "Shopify", hubspot: "HubSpot", salesforce: "Salesforce", mailchimp: "Mailchimp" };
 const MAX_CONNECTIONS = 10;
 const CLOSED = ["COMPLETED", "REJECTED", "CANCELLED"];
 
 type Row = { id: string; provider: Provider; name: string; config: Record<string, string>; secret_encrypted: string; status: string; last_checked_at: Date | null; last_error: string | null; created_at: Date };
-export interface ConnectionInput { provider: Provider; name: string; shop?: string; instanceUrl?: string; accessToken?: string; clientId?: string; clientSecret?: string }
+export interface ConnectionInput { provider: Provider; name: string; shop?: string; instanceUrl?: string; accessToken?: string; clientId?: string; clientSecret?: string; apiKey?: string }
 
 const clean = (s: string | undefined) => (s ?? "").trim();
 
@@ -36,6 +36,11 @@ export function normalizeConnection(i: ConnectionInput): { config: Record<string
     if (!token) throw new BadRequestError("Enter the access token of a HubSpot private app.");
     return { config: {}, secret: { accessToken: token } };
   }
+  if (i.provider === "mailchimp") {
+    const key = clean(i.apiKey);
+    if (!mailchimpDc(key)) throw new BadRequestError("Enter a Mailchimp API key. It ends with a dash and a code, like -us21.");
+    return { config: { dc: mailchimpDc(key)! }, secret: { apiKey: key } };
+  }
   let u: URL;
   try { u = new URL(clean(i.instanceUrl).startsWith("http") ? clean(i.instanceUrl) : `https://${clean(i.instanceUrl)}`); } catch { throw new BadRequestError("Enter your Salesforce address, like https://acme.my.salesforce.com."); }
   if (u.protocol !== "https:" || !salesforceHost(u.hostname)) throw new BadRequestError("Enter your Salesforce address, like https://acme.my.salesforce.com.");
@@ -48,12 +53,13 @@ export function connectorFor(provider: Provider, config: Record<string, string>,
     return new ShopifyConnector({ shop: config.shop! }, secret.accessToken ? { accessToken: secret.accessToken } : { clientId: secret.clientId!, clientSecret: secret.clientSecret! }, f);
   }
   if (provider === "hubspot") return new HubSpotConnector({ accessToken: secret.accessToken! }, f);
+  if (provider === "mailchimp") return new MailchimpConnector({ apiKey: secret.apiKey! }, f);
   return new SalesforceConnector({ instanceUrl: config.instanceUrl! }, { clientId: secret.clientId!, clientSecret: secret.clientSecret! }, f);
 }
 
 const publicView = (r: Row) => ({
   id: r.id, provider: r.provider, providerName: LABEL[r.provider], name: r.name,
-  address: r.config.shop ?? r.config.instanceUrl ?? "api.hubapi.com",
+  address: r.config.shop ?? r.config.instanceUrl ?? (r.config.dc ? `${r.config.dc}.api.mailchimp.com` : "api.hubapi.com"),
   status: r.status, lastCheckedAt: r.last_checked_at, lastError: r.last_error, createdAt: r.created_at,
 });
 
@@ -145,7 +151,7 @@ export class DataConnectService {
       const [w] = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM dsr_workflows WHERE organization_id = ${ctx.orgId}::uuid AND request_id = ${requestId}::uuid`;
       return { req, rows: await this.rows(tx, ctx.orgId), wf: Boolean(w) };
     });
-    if (!rows.length) throw new BadRequestError("No systems are connected yet. Connect Shopify, HubSpot or Salesforce under Connect > Customer systems.");
+    if (!rows.length) throw new BadRequestError("No systems are connected yet. Connect Shopify, HubSpot, Salesforce or Mailchimp under Connect > Customer systems.");
     const results: { connectionId: string; provider: Provider; providerName: string; name: string; status: "found" | "not_found" | "error"; records: FoundRecord[]; error: string | null }[] = [];
     for (const row of rows) {
       try {

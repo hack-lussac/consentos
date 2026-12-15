@@ -433,7 +433,7 @@ function CommunicationTab({ client, rid, orgId, can, run, busy, who, stage }: Ta
   const internal = kind === "COMMENT" || kind === "REVIEWER_NOTE";
   const templates = useQuery({ queryKey: ["privacy-templates", orgId], queryFn: () => api.get<{ data: Array<{ key: string; label: string; kind: string }> }>(`/organizations/${orgId}/privacy-templates`), staleTime: 60_000 });
   const [tplError, setTplError] = useState<string | null>(null);
-  const useTemplate = async (key: string) => {
+  const applyTemplate = async (key: string) => {
     if (!key) return;
     setTplError(null);
     try {
@@ -492,7 +492,7 @@ function CommunicationTab({ client, rid, orgId, can, run, busy, who, stage }: Ta
           <optgroup label="Internal only"><option value="COMMENT">Comment</option><option value="REVIEWER_NOTE" disabled={!can("dsr:resolve")}>Reviewer note</option></optgroup>
         </SelectField>
         {!internal && (templates.data?.data.length ?? 0) > 0 && (
-          <SelectField label="Start from a template" value="" onChange={(e) => void useTemplate(e.target.value)}>
+          <SelectField label="Start from a template" value="" onChange={(e) => void applyTemplate(e.target.value)}>
             <option value="">Choose a ready-made reply…</option>
             {templates.data!.data.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
           </SelectField>

@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from "../../common/errors.js";
 import { withTenant, type Db, type TenantTx } from "../../database/index.js";
-import type { AuditService } from "../audit/audit.service.js";
+import type { AuditService } from "../audit/index.js";
 import { INDUSTRIES, RISK_CATEGORIES, SCREENING, level, screen, type Basis, type Flags, type Vendor } from "./records.catalog.js";
 
 export interface Actor { userId: string; requestId?: string | null }

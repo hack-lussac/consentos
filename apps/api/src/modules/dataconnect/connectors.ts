@@ -1,8 +1,9 @@
+import { createHash } from "node:crypto";
 /**
  * Customers' own systems (Shopify, HubSpot, Salesforce): find a person's records by email address and erase them.
  * Server-side only. Every call goes to the provider's own domain over HTTPS, with redirects refused and a timeout.
  */
-export type Provider = "shopify" | "hubspot" | "salesforce";
+export type Provider = "shopify" | "hubspot" | "salesforce" | "mailchimp";
 export interface FoundRecord {
   kind: string;            // "Customer", "Contact", "Lead"
   id: string;              // the provider's record id
@@ -188,6 +189,66 @@ export class HubSpotConnector implements DataConnector {
     if (r.status === 404) return { status: "not_found", erased: [], note: null };
     if (!r.ok) throw authError(r.status, "HubSpot");
     return { status: "done", erased: records.map((x) => ({ kind: x.kind, id: x.id })), note: "Permanently deleted with HubSpot's GDPR delete." };
+  }
+}
+
+// ------------------------------------------------------------------------------------------------ Mailchimp
+export interface MailchimpSecret { apiKey: string }
+/** A Mailchimp API key ends in its data center, like "…-us21". That decides which address to call. */
+export const mailchimpDc = (key: string) => /^[0-9a-f]{20,40}-([a-z]{2}\d{1,2})$/i.exec(key.trim())?.[1]?.toLowerCase() ?? null;
+
+export class MailchimpConnector implements DataConnector {
+  private readonly base: string;
+  constructor(private readonly secret: MailchimpSecret, private readonly f: Fetch = fetch) {
+    const dc = mailchimpDc(secret.apiKey);
+    if (!dc) throw new ConnectorError("That does not look like a Mailchimp API key. It ends with a dash and a code, like -us21.");
+    this.base = `https://${dc}.api.mailchimp.com/3.0`;
+  }
+  private auth() { return { authorization: `Basic ${Buffer.from(`antimora:${this.secret.apiKey.trim()}`).toString("base64")}` }; }
+  private hash(email: string) { return createHash("md5").update(email.trim().toLowerCase()).digest("hex"); }
+
+  async test() {
+    const r = await call(this.f, `${this.base}/ping`, { headers: this.auth() });
+    if (!r.ok) throw authError(r.status, "Mailchimp");
+    return "Connected to Mailchimp.";
+  }
+
+  private async audiences(): Promise<{ id: string; name: string }[]> {
+    const r = await call(this.f, `${this.base}/lists?count=100&fields=lists.id,lists.name`, { headers: this.auth() });
+    if (!r.ok) throw authError(r.status, "Mailchimp");
+    return ((Array.isArray(r.data.lists) ? r.data.lists : []) as { id: string; name?: string }[]).map((l) => ({ id: String(l.id), name: str(l.name) ?? String(l.id) }));
+  }
+
+  async find(email: string): Promise<FindResult> {
+    const records: FoundRecord[] = [];
+    for (const a of await this.audiences()) {
+      const r = await call(this.f, `${this.base}/lists/${a.id}/members/${this.hash(email)}`, { headers: this.auth() });
+      if (r.status === 404) continue;
+      if (!r.ok) throw authError(r.status, "Mailchimp");
+      if (!same(r.data.email_address, email)) continue;
+      const m = (r.data.merge_fields ?? {}) as Record<string, unknown>;
+      records.push({
+        kind: "Subscriber",
+        id: `${a.id}:${this.hash(email)}`,
+        label: [str(m.FNAME), str(m.LNAME)].filter(Boolean).join(" ") || String(r.data.email_address),
+        fields: { Email: str(r.data.email_address), Audience: a.name, Status: str(r.data.status), Phone: str(m.PHONE), Joined: str(r.data.timestamp_opt) },
+      });
+    }
+    return { records };
+  }
+
+  async erase(email: string): Promise<EraseResult> {
+    const { records } = await this.find(email);
+    if (!records.length) return { status: "not_found", erased: [], note: null };
+    const erased: EraseResult["erased"] = [];
+    for (const rec of records) {
+      const [list, h] = rec.id.split(":");
+      const r = await call(this.f, `${this.base}/lists/${list}/members/${h}/actions/delete-permanent`, { method: "POST", headers: this.auth() });
+      if (r.status === 404) continue;
+      if (!r.ok) throw authError(r.status, "Mailchimp");
+      erased.push({ kind: rec.kind, id: rec.id });
+    }
+    return { status: erased.length ? "done" : "not_found", erased, note: "Permanently deleted from each Mailchimp audience. The address cannot be re-imported later." };
   }
 }
 

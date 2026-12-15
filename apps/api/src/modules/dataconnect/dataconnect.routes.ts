@@ -12,7 +12,7 @@ const s = (max: number) => z.string().trim().max(max).optional();
 const createBody = z.strictObject({
   provider: z.enum(PROVIDERS),
   name: z.string().trim().max(80).default(""),
-  shop: s(255), instanceUrl: s(255), accessToken: s(4000), clientId: s(500), clientSecret: s(1000),
+  shop: s(255), instanceUrl: s(255), accessToken: s(4000), clientId: s(500), clientSecret: s(1000), apiKey: s(200),
 });
 
 /** Customer systems (Shopify, HubSpot, Salesforce) and their use on privacy requests. */

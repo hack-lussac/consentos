@@ -5,7 +5,7 @@ import { BadRequestError, RateLimitedError } from "../../common/errors.js";
 import type { Db } from "../../database/index.js";
 import { validate } from "../../middleware/validate.js";
 import { rateKey, truncateIp, type RateLimiter } from "../auth/index.js";
-import { apiKeyAuthentication, type ApiKeyRequest } from "../integrations/api-key-auth.js";
+import { apiKeyAuthentication, type ApiKeyRequest } from "../integrations/index.js";
 import { orgContext, requirePermission, type PermissionResolver } from "../permissions/index.js";
 import { DpdpService, type Actor } from "./dpdp.service.js";
 import type { GuardianService } from "./guardian.service.js";

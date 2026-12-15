@@ -1,6 +1,6 @@
 import { withTenant, type Db, type TenantTx } from "../../database/index.js";
 import { NotFoundError } from "../../common/errors.js";
-import type { AuditService } from "../audit/audit.service.js";
+import type { AuditService } from "../audit/index.js";
 import type { BannerSettings } from "./banner.schemas.js";
 
 export interface BannerActor { userId: string; requestId?: string | null }

@@ -13,3 +13,5 @@ export {
 } from "./dsr-workflow/index.js";
 export { dsrOperations, dsrPublicOperations } from "./dsr-openapi.js";
 export { configureDsrRuntime } from "./dsr-runtime.js";
+export { privacyExtrasRouter } from "./privacy-extras.routes.js";
+export { publicRequestRouter } from "./public-request.routes.js";

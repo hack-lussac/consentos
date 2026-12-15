@@ -1,8 +1,9 @@
 import type { Db } from "../../database/index.js";
 import { decryptWebhookSecret } from "./crypto.js";
 import { sendSignedWebhook } from "./webhook-transport.js";
+import type { HookFormat } from "./chat-format.js";
 
-type ClaimedDelivery = { delivery_id: string; organization_id: string; endpoint_id: string; event_type: string; payload: unknown; attempts: number; endpoint_url: string; secret_encrypted: string };
+type ClaimedDelivery = { delivery_id: string; organization_id: string; endpoint_id: string; event_type: string; payload: unknown; attempts: number; endpoint_url: string; secret_encrypted: string; endpoint_format?: string; endpoint_config?: Record<string, unknown> };
 const MAX_ATTEMPTS = 8;
 
 export class WebhookWorker {
@@ -15,7 +16,7 @@ export class WebhookWorker {
       const attempts = row.attempts + 1;
       try {
         const secret = decryptWebhookSecret(row.secret_encrypted);
-        const response = await sendSignedWebhook({ url: row.endpoint_url, secret, eventId: row.delivery_id, eventType: row.event_type, payload: row.payload });
+        const response = await sendSignedWebhook({ url: row.endpoint_url, secret, eventId: row.delivery_id, eventType: row.event_type, payload: row.payload, format: (row.endpoint_format ?? "signed") as HookFormat, config: row.endpoint_config ?? {} });
         if (response.status >= 200 && response.status < 300) {
           await this.finish(row, { status: "DELIVERED", attempts, lastError: null }); delivered++;
         } else {

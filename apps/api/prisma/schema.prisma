@@ -956,6 +956,8 @@ model WebhookEndpoint {
   secretHash     String    @map("secret_hash") @db.Char(64)
   secretEncrypted String?  @map("secret_encrypted") @db.Text
   secretPrefix   String    @map("secret_prefix") @db.VarChar(24)
+  format         String    @default("signed") @db.VarChar(12)
+  config         Json      @default("{}")
   events         String[]  @default([])
   isActive       Boolean   @default(true) @map("is_active")
   createdBy      String    @map("created_by") @db.Uuid

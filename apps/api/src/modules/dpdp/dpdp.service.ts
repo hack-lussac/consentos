@@ -1,8 +1,8 @@
 import { BadRequestError, ConflictError, NotFoundError } from "../../common/errors.js";
 import { withTenant, type Db, type TenantTx } from "../../database/index.js";
-import type { AuditService } from "../audit/audit.service.js";
+import type { AuditService } from "../audit/index.js";
 import type { ConsentService } from "../consent/index.js";
-import { categoryPurposeMap } from "../consent/loader.routes.js";
+import { categoryPurposeMap } from "../consent/index.js";
 import { sha256 } from "./dpdp.crypto.js";
 import { noticeTemplates } from "./dpdp.templates.js";
 import { band, nextActions, weightedScore } from "./dpdp.priority.js";

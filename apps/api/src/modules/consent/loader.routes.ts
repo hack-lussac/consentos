@@ -2,7 +2,7 @@ import { Router, type RequestHandler } from "express";
 import { RateLimitedError } from "../../common/errors.js";
 import { withTenant, type Db } from "../../database/index.js";
 import { rateKey, truncateIp, type RateLimiter } from "../auth/index.js";
-import { knownCookiePatterns } from "../cookies/cookie-classifier.js";
+import { knownCookiePatterns } from "../cookies/index.js";
 import type { ConsentService } from "./consent.service.js";
 import { createHash } from "node:crypto";
 import { gzipSync } from "node:zlib";

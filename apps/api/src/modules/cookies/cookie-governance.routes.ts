@@ -3,7 +3,7 @@ import { z } from "zod";
 import { validate } from "../../middleware/validate.js";
 import { orgContext, requirePermission, type PermissionResolver } from "../permissions/index.js";
 import type { Db } from "../../database/index.js";
-import type { AuditService } from "../audit/audit.service.js";
+import type { AuditService } from "../audit/index.js";
 import type { ConsentService } from "../consent/index.js";
 import { CookieGovernanceService } from "./cookie-governance.service.js";
 

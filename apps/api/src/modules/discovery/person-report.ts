@@ -1,6 +1,6 @@
 import { BadRequestError } from "../../common/errors.js";
 import type { OrgContext } from "../permissions/index.js";
-import type { DataConnectService } from "../dataconnect/dataconnect.service.js";
+import type { DataConnectService } from "../dataconnect/index.js";
 import type { Actor, DiscoveryService } from "./discovery.service.js";
 
 /**

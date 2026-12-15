@@ -3,10 +3,10 @@ import { z } from "zod";
 import { validate } from "../../middleware/validate.js";
 import { orgContext, requirePermission, type PermissionResolver } from "../permissions/index.js";
 import type { Db } from "../../database/index.js";
-import type { AuditService } from "../audit/audit.service.js";
+import type { AuditService } from "../audit/index.js";
 import type { ConsentService } from "./consent.service.js";
 import { ConsentProofService } from "./consent-proof.js";
-import { BannerPlusService } from "../banner/banner-plus.service.js";
+import { BannerPlusService } from "../banner/index.js";
 
 const org = z.object({ orgId: z.string().uuid() });
 const site = org.extend({ websiteId: z.string().uuid() });

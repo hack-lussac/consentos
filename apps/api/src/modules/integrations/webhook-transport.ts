@@ -1,9 +1,10 @@
 import { isPublicIpAddress } from "./webhook-ip.js";
+import { buildRequest, type HookFormat } from "./chat-format.js";
 
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import { request as httpsRequest } from "node:https";
-import { createHmac, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import type { LookupFunction } from "node:net";
 
 async function resolvePublic(hostname: string) {
@@ -38,7 +39,7 @@ async function resolvePublic(hostname: string) {
 }
 
 /** Sends one signed HTTPS request. Redirects are intentionally not followed. */
-export async function sendSignedWebhook(input: { url: string; secret: string; eventId: string; eventType: string; payload: unknown }): Promise<{ status: number; response: string }> {
+export async function sendSignedWebhook(input: { url: string; secret: string; eventId: string; eventType: string; payload: unknown; format?: HookFormat; config?: Record<string, unknown> }): Promise<{ status: number; response: string }> {
   const url = new URL(input.url);
   if (url.protocol !== "https:" || url.username || url.password || (url.port && url.port !== "443")) throw new Error("Webhook URL must use HTTPS on port 443 without embedded credentials.");
   const addresses = await resolvePublic(url.hostname);
@@ -52,17 +53,12 @@ export async function sendSignedWebhook(input: { url: string; secret: string; ev
     else callback(null, selected.address, selected.family);
   }) as unknown as LookupFunction;
   const timestamp = Math.floor(Date.now() / 1000).toString();
-  const body = JSON.stringify({ id: input.eventId, type: input.eventType, created_at: new Date().toISOString(), data: input.payload });
-  const signature = createHmac("sha256", input.secret).update(`${timestamp}.${body}`).digest("hex");
   const requestId = randomUUID();
+  const built = buildRequest({ format: input.format ?? "signed", config: input.config ?? {}, secret: input.secret, eventId: input.eventId, eventType: input.eventType, payload: input.payload, timestamp, requestId });
+  const body = built.body;
   return new Promise((resolve, reject) => {
     const req = httpsRequest(url, { method: "POST", lookup: lookupPinned, servername: url.hostname, timeout: 8000, headers: {
-      "content-type": "application/json", "content-length": Buffer.byteLength(body),
-      "user-agent": "ANTIMORA-Webhooks/1.0", "x-consentos-event": input.eventType,
-      "x-consentos-delivery": input.eventId, "x-consentos-timestamp": timestamp,
-      "x-consentos-signature": `v1=${signature}`, "x-request-id": requestId,
-      // Same values under the product name; receivers may check either pair.
-      "x-antimora-event": input.eventType, "x-antimora-delivery": input.eventId, "x-antimora-timestamp": timestamp, "x-antimora-signature": `v1=${signature}`,
+      ...built.headers, "content-length": Buffer.byteLength(body),
     } }, res => {
       let response = "";
       let responseBytes = 0;

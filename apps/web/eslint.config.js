@@ -9,6 +9,6 @@ export default [
     files: ["src/**/*.{ts,tsx}"],
     languageOptions: { globals: { ...globals.browser } },
     plugins: { "react-hooks": reactHooks },
-    rules: { ...reactHooks.configs.recommended.rules, "no-console": "error" },
+    rules: { ...reactHooks.configs.recommended.rules, "no-console": "error", eqeqeq: ["error", "always", { null: "ignore" }] },
   },
 ];

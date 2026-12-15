@@ -1,6 +1,6 @@
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from "../../common/errors.js";
 import { withTenant, type Db, type TenantTx } from "../../database/index.js";
-import type { AuditService } from "../audit/audit.service.js";
+import type { AuditService } from "../audit/index.js";
 import type { EmailSender } from "../notifications/index.js";
 import { DpdpBase, DpdpService, type Actor } from "./dpdp.service.js";
 import { maskEmail, newToken, sha256, type DpdpProtector } from "./dpdp.crypto.js";

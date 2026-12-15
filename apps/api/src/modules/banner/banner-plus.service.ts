@@ -1,6 +1,6 @@
 import { withTenant, type Db } from "../../database/index.js";
 import { BadRequestError, NotFoundError } from "../../common/errors.js";
-import type { AuditService } from "../audit/audit.service.js";
+import type { AuditService } from "../audit/index.js";
 import type { BannerSettings } from "./banner.schemas.js";
 import { checkBanner } from "./banner-check.js";
 

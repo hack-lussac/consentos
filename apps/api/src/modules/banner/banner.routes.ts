@@ -3,7 +3,7 @@ import { z } from "zod";
 import { validate } from "../../middleware/validate.js";
 import { orgContext, requirePermission, type PermissionResolver } from "../permissions/index.js";
 import type { Db } from "../../database/index.js";
-import type { AuditService } from "../audit/audit.service.js";
+import type { AuditService } from "../audit/index.js";
 import { BannerService } from "./banner.service.js";
 import { bannerSettings } from "./banner.schemas.js";
 import { bannerAnalytics } from "./banner.events.js";

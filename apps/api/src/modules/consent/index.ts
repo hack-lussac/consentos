@@ -38,3 +38,6 @@ export {
   adminWithdrawBody,
   subjectBody,
 } from "./schemas.js";
+export { categoryPurposeMap, loaderRouter } from "./loader.routes.js";
+export { consentBannerPlusRouter } from "./consent-proof.routes.js";
+export { quickSetupRouter } from "./quick-setup.routes.js";

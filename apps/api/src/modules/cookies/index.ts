@@ -7,3 +7,5 @@ export { cookieGovernanceRouter } from "./cookie-governance.routes.js";
 export { resolvePublicTarget, UnsafeTargetError } from "./safe-target.js";
 export { matchTracker } from "./tracker-catalog.js";
 export { classifyCookie } from "./cookie-classifier.js";
+export { knownCookiePatterns } from "./cookie-classifier.js";
+export { CookieScheduleService } from "./cookie-schedule.service.js";
