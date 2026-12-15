@@ -274,7 +274,7 @@ function Overview({ b, base, manage, refresh, ok, fail }: TabProps) {
                 <li key={d.kind} className="py-2.5 first:pt-0 last:pb-0">
                   <div className="flex items-start justify-between gap-2">
                     <span className="font-semibold">{d.label}</span>
-                    {d.metAt ? <Badge tone="notary">Done</Badge> : d.waived ? <Badge>Not needed</Badge> : <Badge tone={due.overdue ? "danger" : "caution"}>{due.text}</Badge>}
+                    {d.metAt ? <Badge tone="good">Done</Badge> : d.waived ? <Badge>Not needed</Badge> : <Badge tone={due.overdue ? "danger" : "caution"}>{due.text}</Badge>}
                   </div>
                   <p className="text-xs text-muted">
                     {d.metAt ? `Met ${fmt(d.metAt)}` : `Due ${fmt(d.dueAt)}`}

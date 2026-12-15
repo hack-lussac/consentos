@@ -47,7 +47,7 @@ export function BannerPlus({ orgId, siteId, dirty, abEnabled, manage }: { orgId:
             <ul className="divide-y divide-rule text-sm">
               {versions.data!.data.map((v) => (
                 <li key={v.version} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                  <span>Version {v.version}{v.version === versions.data!.current && <> <Badge tone="notary">Live</Badge></>} <span className="text-muted">· {fmtDateTime(v.publishedAt)}{v.publishedBy ? ` · ${v.publishedBy}` : ""} · {v.layout}, {v.languages.length} language{v.languages.length === 1 ? "" : "s"}{v.abTest ? ", A/B test" : ""}</span></span>
+                  <span>Version {v.version}{v.version === versions.data!.current && <> <Badge tone="good">Live</Badge></>} <span className="text-muted">· {fmtDateTime(v.publishedAt)}{v.publishedBy ? ` · ${v.publishedBy}` : ""} · {v.layout}, {v.languages.length} language{v.languages.length === 1 ? "" : "s"}{v.abTest ? ", A/B test" : ""}</span></span>
                   {manage && v.version !== versions.data!.current && <Button variant="secondary" disabled={dirty || restore.isPending} onClick={() => restore.mutate(v.version)}>Restore to draft</Button>}
                 </li>
               ))}

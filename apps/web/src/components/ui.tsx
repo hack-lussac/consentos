@@ -151,7 +151,7 @@ export function Badge({
   tone = "neutral",
 }: {
   children: ReactNode;
-  tone?: "neutral" | "notary" | "caution" | "danger";
+  tone?: "neutral" | "notary" | "good" | "caution" | "danger";
 }) {
   return (
     <span
@@ -159,6 +159,7 @@ export function Badge({
         "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold",
         tone === "neutral" && "bg-rule/70 text-ink",
         tone === "notary" && "bg-notary/10 text-notary",
+        tone === "good" && "bg-success/10 text-success",
         tone === "caution" && "bg-caution/15 text-caution",
         tone === "danger" && "bg-danger/10 text-danger",
       )}

@@ -6,6 +6,7 @@ import "./index.css";
 import "./finetune.css";
 import { NotFoundPage } from "./pages/not-found";
 import "./theme-switch.css";
+import "./theme-modern.css";
 import "./lib/theme";
 import "./theme-ledger.css";
 import { AppLayout } from "./layouts/AppLayout";

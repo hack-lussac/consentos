@@ -181,7 +181,7 @@ export function RecordsDataTab({ orgId, manage, onDpia }: { orgId: string; manag
               <td className="text-sm">{BASIS[a.lawfulBasis] ?? a.lawfulBasis}</td>
               <td className="text-sm">{a.ownerName ?? "–"}<span className="block text-xs text-muted">review {day(a.reviewAt)}</span></td>
               <td><Badge tone={STATUS[a.status]?.[1] ?? "neutral"}>{STATUS[a.status]?.[0] ?? a.status}</Badge></td>
-              <td>{a.dpiaStatus === "APPROVED" ? <Badge tone="notary">Approved</Badge> : <Badge tone={NEED[a.dpiaNeed.result]![1]}>{NEED[a.dpiaNeed.result]![0]}</Badge>}
+              <td>{a.dpiaStatus === "APPROVED" ? <Badge tone="good">Approved</Badge> : <Badge tone={NEED[a.dpiaNeed.result]![1]}>{NEED[a.dpiaNeed.result]![0]}</Badge>}
                 {a.dpiaNeed.result !== "NOT_NEEDED" && a.dpiaStatus !== "APPROVED" && manage && <button type="button" className="block text-xs text-notary underline" onClick={onDpia}>Start one</button>}</td>
               <td className="whitespace-nowrap">{manage && <><Button variant="quiet" onClick={() => setForm(toForm(a))}>Edit</Button><Button variant="quiet" onClick={() => reviewed.mutate(a.id)}>Reviewed</Button></>}</td>
             </tr>

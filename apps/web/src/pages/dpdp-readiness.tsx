@@ -114,7 +114,7 @@ export function DpdpReadinessPage() {
           </div>
           <div className="flex flex-col gap-2 rounded-xl border border-rule bg-surface p-5 text-sm">
             <p className="text-sm text-muted">Checks</p>
-            <div className="flex flex-wrap gap-2"><Badge tone="notary">{r.counts.PASS} done</Badge><Badge tone="caution">{r.counts.WARN} to do</Badge><Badge tone="danger">{r.counts.FAIL} missing</Badge></div>
+            <div className="flex flex-wrap gap-2"><Badge tone="good">{r.counts.PASS} done</Badge><Badge tone="caution">{r.counts.WARN} to do</Badge><Badge tone="danger">{r.counts.FAIL} missing</Badge></div>
             {r.counts.NOT_APPLICABLE > 0 && <p className="text-xs text-muted">{r.counts.NOT_APPLICABLE} don’t apply to you and aren’t scored.</p>}
           </div>
         </div>

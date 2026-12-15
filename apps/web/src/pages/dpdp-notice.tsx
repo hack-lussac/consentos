@@ -133,7 +133,7 @@ export function DpdpNoticePage() {
       {loaded.data && d && (
         <>
           <div className="flex flex-wrap items-center gap-3 text-sm">
-            {loaded.data.liveVersion ? <Badge tone="notary">Version {loaded.data.liveVersion} is live</Badge> : <Badge tone="caution">Not published yet</Badge>}
+            {loaded.data.liveVersion ? <Badge tone="good">Version {loaded.data.liveVersion} is live</Badge> : <Badge tone="caution">Not published yet</Badge>}
             {loaded.data.liveVersion && <a className="font-semibold text-notary underline" href={publicUrl} target="_blank" rel="noreferrer">Open the public page</a>}
             {loaded.data.suggested && <span className="text-muted">Started from your records of processing and consent purposes. Check every line.</span>}
           </div>

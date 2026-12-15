@@ -1,0 +1,88 @@
+/*
+ * ANTIMORA "modern" theme: deep indigo-navy structure, soft cool-neutral surfaces, indigo as the one accent,
+ * green / amber / red only for status. It loads last and changes looks only
+ * (colours, radius, shadow, motion), never what a page does. To go back, remove its import from main.tsx.
+ */
+:root {
+  --paper: 246 247 251; --surface: 255 255 255; --ink: 15 23 42; --muted: 94 105 128; --rule: 225 229 238;
+  --notary: 67 56 202;     /* primary: indigo 700, passes contrast on white */
+  --seal: 99 102 241;      /* accent: indigo 500, for rules, focus and the sidebar marker */
+  --navy: 14 17 38; --navy-2: 30 27 75; --glow: 99 102 241;
+  --caution: 180 83 9; --danger: 185 28 28; --success: 21 128 61;
+  --radius: 0.75rem;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: 9 11 22; --surface: 17 20 38; --ink: 232 235 245; --muted: 150 160 185; --rule: 38 43 68;
+    --notary: 129 140 248; --seal: 129 140 248; --navy: 6 8 18; --navy-2: 17 16 46; --glow: 129 140 248;
+    --caution: 245 158 11; --danger: 248 113 113; --success: 74 222 128;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: 9 11 22; --surface: 17 20 38; --ink: 232 235 245; --muted: 150 160 185; --rule: 38 43 68;
+  --notary: 129 140 248; --seal: 129 140 248; --navy: 6 8 18; --navy-2: 17 16 46; --glow: 129 140 248;
+  --caution: 245 158 11; --danger: 248 113 113; --success: 74 222 128; color-scheme: dark;
+}
+:root[data-theme="light"] {
+  --paper: 246 247 251; --surface: 255 255 255; --ink: 15 23 42; --muted: 94 105 128; --rule: 225 229 238;
+  --notary: 67 56 202; --seal: 99 102 241; --navy: 14 17 38; --navy-2: 30 27 75; --glow: 99 102 241;
+  --caution: 180 83 9; --danger: 185 28 28; --success: 21 128 61; color-scheme: light;
+}
+
+body { background-image: radial-gradient(60rem 20rem at 90% -8rem, rgb(var(--glow) / 0.07), transparent 70%); }
+
+/* Sidebar: deep indigo-navy, an indigo marker and soft pill for the current page. */
+aside.bg-navy { background-image: linear-gradient(190deg, rgb(var(--navy)) 0%, rgb(var(--navy-2)) 160%); }
+aside.bg-navy nav a[aria-current="page"], aside.bg-navy nav a.bg-white\/10 {
+  background-image: none; background-color: rgb(var(--seal) / 0.18);
+  box-shadow: inset 3px 0 0 rgb(var(--seal)); border-radius: 0.5rem;
+}
+aside.bg-navy nav a:hover { background-color: rgb(255 255 255 / 0.06); }
+
+/* Page titles: no brass rule; a quiet indigo tick instead. */
+#main header h1 { font-weight: 700; letter-spacing: -0.025em; }
+#main header h1::after { width: 1.75rem; height: 3px; background: rgb(var(--seal)); opacity: 0.9; }
+
+/* Panels: flat white, a hairline and a soft shadow. No gradient wash. */
+.rounded-xl.border.bg-surface, .rounded-lg.border.bg-surface, .rounded-2xl.border.bg-surface,
+:root[data-theme="light"] .rounded-xl.border.bg-surface, :root[data-theme="light"] .rounded-lg.border.bg-surface, :root[data-theme="light"] .rounded-2xl.border.bg-surface {
+  background-image: none; border-radius: var(--radius); border-color: rgb(var(--rule));
+  box-shadow: 0 1px 2px rgb(var(--ink) / 0.04), 0 8px 24px -18px rgb(var(--ink) / 0.22);
+}
+:root[data-theme="dark"] .rounded-xl.border.bg-surface, :root[data-theme="dark"] .rounded-lg.border.bg-surface, :root[data-theme="dark"] .rounded-2xl.border.bg-surface {
+  background-image: none; box-shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 12px 28px -20px rgb(0 0 0 / 0.7);
+}
+a.rounded-xl.border:hover, button.rounded-xl.border:hover { border-color: rgb(var(--seal) / 0.6); transform: translateY(-1px); }
+a.rounded-xl.border, button.rounded-xl.border { transition: transform 140ms ease, border-color 140ms ease, box-shadow 140ms ease; }
+
+/* Buttons: flat indigo, a gentle lift and a press. */
+button.bg-notary, a.bg-notary {
+  background-image: none; box-shadow: 0 1px 2px rgb(var(--notary) / 0.35), 0 6px 14px -8px rgb(var(--notary) / 0.7);
+}
+button.bg-notary:hover:not(:disabled), a.bg-notary:hover { filter: brightness(1.08); }
+button:active:not(:disabled) { transform: translateY(0.5px); }
+
+/* Focus is always visible, in the accent colour. */
+:focus-visible { outline: 2px solid rgb(var(--seal)); outline-offset: 2px; }
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus, select:focus, textarea:focus {
+  border-color: rgb(var(--notary)); box-shadow: 0 0 0 3px rgb(var(--notary) / 0.18);
+}
+
+/* Tables: quiet header band, soft row hover. */
+thead th { background: rgb(var(--paper) / 0.7); }
+tbody tr:hover { background-color: rgb(var(--notary) / 0.045); }
+
+/* Motion: pages ease in; skeletons shimmer. Both are switched off for people who ask for less motion (see finetune.css). */
+@keyframes am-enter { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+#main > div { animation: am-enter 180ms ease-out both; }
+@keyframes am-shimmer { to { background-position: -200% 0; } }
+.skeleton { border-radius: 0.5rem; background: linear-gradient(90deg, rgb(var(--rule) / 0.6) 25%, rgb(var(--rule) / 0.25) 50%, rgb(var(--rule) / 0.6) 75%); background-size: 200% 100%; animation: am-shimmer 1.4s linear infinite; }
+
+
+@media print { #main > div { animation: none; } }
+
+/* Dark mode: the accent is light, so filled buttons use a deeper indigo to keep white text readable (6:1). */
+:root[data-theme="dark"] button.bg-notary, :root[data-theme="dark"] a.bg-notary { background-color: rgb(79 70 229); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) button.bg-notary, :root:not([data-theme="light"]) a.bg-notary { background-color: rgb(79 70 229); }
+}

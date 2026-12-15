@@ -448,7 +448,7 @@ function LiveStep({ steps, onGo, orgPath }: { steps: { key: string; title: strin
         {steps.filter((s) => s.key !== "live").map((s) => (
           <li key={s.key} className="flex items-center justify-between gap-3 px-3 py-2.5">
             <span>{s.title}{s.optional ? <span className="text-muted"> (optional)</span> : null}</span>
-            {s.state === "done" ? <Badge tone="notary">Done</Badge> : <button type="button" className="font-semibold text-notary underline" onClick={() => onGo(steps.indexOf(s))}>{s.optional ? "Look" : "Finish"}</button>}
+            {s.state === "done" ? <Badge tone="good">Done</Badge> : <button type="button" className="font-semibold text-notary underline" onClick={() => onGo(steps.indexOf(s))}>{s.optional ? "Look" : "Finish"}</button>}
           </li>
         ))}
       </ul>

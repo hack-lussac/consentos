@@ -21,6 +21,7 @@ export default {
         danger: "rgb(var(--danger) / <alpha-value>)",
         navy: "rgb(var(--navy) / <alpha-value>)",
         seal: "rgb(var(--seal) / <alpha-value>)",
+        success: "rgb(var(--success) / <alpha-value>)",
       },
       fontFamily: { sans: ['"Public Sans"', "system-ui", "-apple-system", "Segoe UI", "Roboto", "sans-serif"] },
       fontSize: { display: ["1.75rem", { lineHeight: "2.25rem", letterSpacing: "-0.02em", fontWeight: "700" }] },
