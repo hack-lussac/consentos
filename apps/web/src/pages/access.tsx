@@ -15,6 +15,8 @@ interface CustomDomain {
   dns: { txt: { name: string; value: string }; cname: { name: string; value: string } };
 }
 interface AccessSettings {
+  requireMfa: boolean;
+  members: { email: string; mfaOn: boolean }[];
   emailDomains: string[];
   yourEmailDomain: string;
   /** Your own address is at a free provider (gmail.com…), which can't be locked to. */
@@ -55,11 +57,56 @@ export function AccessPage() {
         <p className="text-muted">Loading…</p>
       ) : (
         <div className="flex flex-col gap-8">
+          <RequireMfa orgId={orgId} data={data} editable={editable} onSaved={store} />
           <EmailDomains orgId={orgId} data={data} editable={editable} onSaved={store} />
           <CustomDomains orgId={orgId} data={data} editable={editable} onSaved={store} />
         </div>
       )}
     </>
+  );
+}
+
+// ------------------------------------------------------------------------------------- require two-step sign-in
+
+function RequireMfa({ orgId, data, editable, onSaved }: { orgId: string; data: AccessSettings; editable: boolean; onSaved: (a: AccessSettings) => void }) {
+  const [err, setErr] = useState<string | null>(null);
+  const save = useMutation({
+    mutationFn: (required: boolean) => api.request<AccessSettings>("PUT", `/organizations/${orgId}/access/require-mfa`, { required }),
+    onSuccess: (a) => { onSaved(a); setErr(null); },
+    onError: (e) => setErr(message(e)),
+  });
+  const without = data.members.filter((m) => !m.mfaOn);
+  return (
+    <Section
+      title="Require two-step sign-in"
+      description="Everyone in this organization must use an authenticator app. Members who have not set it up are blocked until they do."
+      actions={<Badge tone={data.requireMfa ? "notary" : "neutral"}>{data.requireMfa ? "On" : "Off"}</Badge>}
+    >
+      {err && <Notice tone="error">{err}</Notice>}
+      {!data.requireMfa && without.length > 0 && (
+        <Notice tone="warning">{without.length} of {data.members.length} members have not set up two-step sign-in. They will be blocked as soon as you turn this on.</Notice>
+      )}
+      {editable && (
+        <div>
+          <Button type="button" variant={data.requireMfa ? "secondary" : "primary"} disabled={save.isPending} onClick={() => save.mutate(!data.requireMfa)}>
+            {save.isPending ? "Saving…" : data.requireMfa ? "Turn off" : "Require for everyone"}
+          </Button>
+        </div>
+      )}
+      <div className="mt-4 overflow-x-auto">
+        <table className="w-full min-w-[20rem] text-left text-sm">
+          <thead><tr className="text-muted"><th className="py-1 pr-3">Member</th><th className="py-1">Two-step sign-in</th></tr></thead>
+          <tbody>
+            {data.members.map((m) => (
+              <tr key={m.email} className="border-t border-rule">
+                <td className="break-all py-2 pr-3">{m.email}</td>
+                <td className="py-2"><Badge tone={m.mfaOn ? "notary" : "caution"}>{m.mfaOn ? "On" : "Not set up"}</Badge></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Section>
   );
 }
 

@@ -151,13 +151,16 @@ export class AccessService {
       const domains = org?.domains ?? [];
       const members = await tx.membership.findMany({
         where: { organizationId: ctx.orgId, status: "active" },
-        select: { user: { select: { email: true } } },
+        select: { user: { select: { email: true, mfaEnabledAt: true } } },
       });
+      const [mfa] = await tx.$queryRaw<{ on: boolean }[]>`SELECT require_mfa AS "on" FROM organizations WHERE id = ${ctx.orgId}::uuid`;
       const outside = members.map((m) => m.user.email).filter((e) => !emailDomainAllowed(e, domains));
       const rows = await tx.$queryRaw<{ id: string; hostname: string; verification_token: string; verified_at: Date | null; last_checked_at: Date | null; last_error: string | null; created_at: Date }[]>`
         SELECT id, hostname, verification_token, verified_at, last_checked_at, last_error, created_at
         FROM organization_custom_domains WHERE organization_id = ${ctx.orgId}::uuid ORDER BY created_at`;
       return {
+        requireMfa: mfa?.on ?? false,
+        members: members.map((m) => ({ email: m.user.email, mfaOn: m.user.mfaEnabledAt !== null })),
         emailDomains: domains,
         yourEmailDomain: domainOf(me.email),
         yourEmailDomainIsFree: PUBLIC_EMAIL_DOMAINS.has(domainOf(me.email)),
@@ -177,6 +180,20 @@ export class AccessService {
         automaticHosting: Boolean(this.opts.vercel),
       };
     });
+  }
+
+  async setRequireMfa(ctx: OrgContext, actor: AccessActor, on: boolean) {
+    if (on) {
+      const me = await this.db.user.findUniqueOrThrow({ where: { id: actor.userId }, select: { mfaEnabledAt: true } });
+      if (!me.mfaEnabledAt) {
+        throw new BadRequestError("Turn on two-step sign-in for your own account first (Settings > Security), or you would lock yourself out.");
+      }
+    }
+    await this.tx(ctx, actor, async (tx) => {
+      await tx.$executeRaw`UPDATE organizations SET require_mfa = ${on} WHERE id = ${ctx.orgId}::uuid`;
+      await this.log(tx, ctx, actor, "organization.require_mfa_updated", ctx.orgId, { requireMfa: on });
+    });
+    return this.get(ctx, actor);
   }
 
   async setEmailDomains(ctx: OrgContext, actor: AccessActor, input: string[]) {
