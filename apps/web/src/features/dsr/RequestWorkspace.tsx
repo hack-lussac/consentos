@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { clsx } from "clsx";
 import { Badge, Button, Empty, Notice, SelectField, Table, TextField } from "../../components/ui";
 import { useAuth } from "../../lib/auth";
+import { api } from "../../lib/api";
 import {
   dsrApi, errorText, EVIDENCE_CATEGORIES, fmtDate, fmtDateTime, label, remaining, saveBlob, slaTone,
   type Approval, type Member, type RegisterRow, type Workspace,
@@ -430,8 +431,21 @@ function CommunicationTab({ client, rid, orgId, can, run, busy, who, stage }: Ta
   const [body, setBody] = useState("");
   const [pause, setPause] = useState(false);
   const internal = kind === "COMMENT" || kind === "REVIEWER_NOTE";
+  const templates = useQuery({ queryKey: ["privacy-templates", orgId], queryFn: () => api.get<{ data: Array<{ key: string; label: string; kind: string }> }>(`/organizations/${orgId}/privacy-templates`), staleTime: 60_000 });
+  const [tplError, setTplError] = useState<string | null>(null);
+  const useTemplate = async (key: string) => {
+    if (!key) return;
+    setTplError(null);
+    try {
+      const r = await api.post<{ kind: string; body: string }>(`/organizations/${orgId}/privacy-templates/${key}/render`, { requestId: rid });
+      setBody(r.body);
+      if (OUTBOUND.includes(r.kind)) setKind(r.kind);
+    } catch { setTplError("Could not load that template."); }
+  };
+  const blanks = !internal && /\[\[[^\]]*\]\]/.test(body);
   const send = (e: FormEvent) => {
     e.preventDefault();
+    if (blanks) return;
     const fn = internal ? () => client.addNote(rid, { kind: kind as "COMMENT" | "REVIEWER_NOTE", body }) : () => client.sendSubject(rid, { kind, body, pauseForInfo: kind === "INFO_REQUEST" ? pause : undefined });
     run(fn, internal ? "Note saved." : "Message queued for delivery.", kind === "COMPLETION_NOTICE" || kind === "REJECTION_NOTICE" ? "Send the final outcome to the data subject? This stops the SLA clock." : undefined);
     setBody("");
@@ -477,9 +491,17 @@ function CommunicationTab({ client, rid, orgId, can, run, busy, who, stage }: Ta
           <optgroup label="To the person">{OUTBOUND.map((k) => <option key={k} value={k} disabled={!can("dsr:communicate") || (k === "COMPLETION_NOTICE" && stage !== "APPROVED") || (k === "REJECTION_NOTICE" && stage !== "REJECTED")}>{label(k)}</option>)}</optgroup>
           <optgroup label="Internal only"><option value="COMMENT">Comment</option><option value="REVIEWER_NOTE" disabled={!can("dsr:resolve")}>Reviewer note</option></optgroup>
         </SelectField>
-        <Area label="Message" rows={4} value={body} onChange={setBody} hint={internal ? "Never shown to the data subject." : "Emailed to the subject and shown in their portal. Do not include other people’s data."} />
+        {!internal && (templates.data?.data.length ?? 0) > 0 && (
+          <SelectField label="Start from a template" value="" onChange={(e) => void useTemplate(e.target.value)}>
+            <option value="">Choose a ready-made reply…</option>
+            {templates.data!.data.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
+          </SelectField>
+        )}
+        {tplError && <Notice tone="error">{tplError}</Notice>}
+        <Area label="Message" rows={8} value={body} onChange={setBody} hint={internal ? "Never shown to the data subject." : "Emailed to the subject and shown in their portal. Do not include other people’s data."} />
         {kind === "INFO_REQUEST" && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={pause} onChange={(e) => setPause(e.target.checked)} /> Pause the SLA clock while waiting (if the policy allows)</label>}
-        <div><Button disabled={busy || !body.trim()}>{internal ? "Save note" : "Send to subject"}</Button></div>
+        {blanks && <Notice tone="warning">Fill in the parts in [[double brackets]] before you send. They are there because only you know the answer.</Notice>}
+        <div><Button disabled={busy || !body.trim() || blanks}>{internal ? "Save note" : "Send to subject"}</Button></div>
       </form>
     </div>
   );

@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import { api, ApiError } from "../lib/api";
 import { CustomerSystemsPanel } from "./privacy-systems";
 import { fmtDate, fmtDateTime } from "../lib/format";
@@ -518,6 +518,7 @@ export function PrivacyRequestsPage() {
                         >
                           Manage
                         </button>
+                        <Link className="ml-3 text-sm text-muted underline" to={`/o/${orgId}/privacy-record/${row.id}`}>Record</Link>
                       </td>
                     </tr>
                   );
