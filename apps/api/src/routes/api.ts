@@ -193,7 +193,7 @@ export function buildApi(deps: ApiDeps): Api {
   const dsrBase = "/organizations/:orgId/privacy-workflow";
   const dsrWorkflow = buildDsrWorkflowRouter();
   router.use(dsrBase, auth.authenticate, orgContext(permissions), dsrWorkflow);
-  const compliance = complianceRouter({ db: deps.db, authenticate: auth.authenticate, resolver: permissions });
+  const compliance = complianceRouter({ db: deps.db, authenticate: auth.authenticate, resolver: permissions, email, publicWebUrl: config.publicWebUrl });
   router.use(compliance);
   // Records & Risks 2.0: data list, risk register, guided DPIA, law checklist (reads the posture and DPDP readiness checks).
   const recordsPosture = new CompliancePostureService(deps.db);

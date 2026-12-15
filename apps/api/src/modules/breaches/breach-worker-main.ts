@@ -13,6 +13,8 @@ import { VendorService } from "../vendors/vendor.service.js";
 import { TrainingService } from "../training/training.service.js";
 // eslint-disable-next-line consentos/module-boundaries
 import { AutomationService } from "../automation/automation.service.js";
+import { ComplianceAutoService } from "../compliance/compliance-auto.js";
+import { CompliancePostureService } from "../compliance/compliance-posture.service.js";
 // eslint-disable-next-line consentos/module-boundaries
 import { DpdpService } from "../dpdp/dpdp.service.js";
 
@@ -42,6 +44,7 @@ const automation = new AutomationService(db, new AuditService(db), {
   alertEmail: process.env.ALERT_EMAIL || null, vendors, dpdp: new DpdpService(db, new AuditService(db), null, { publicWebUrl: config.publicWebUrl }),
   warn: (m) => process.stdout.write(`${new Date().toISOString()} breach-worker ${m}\n`),
 });
+const complianceAuto = new ComplianceAutoService(db, new CompliancePostureService(db), { email, publicWebUrl: config.publicWebUrl, warn: (m) => process.stdout.write(`${new Date().toISOString()} breach-worker ${m}\n`) });
 const log = (msg: string) => process.stdout.write(`${new Date().toISOString()} breach-worker ${msg}\n`);
 
 let busy = false;
@@ -98,6 +101,12 @@ async function run() {
       log(`automation: ${x.organizations} organizations, ${x.sorted} cookies sorted, ${x.drafts} notice drafts, ${x.summaries} weekly summary emails`);
     } catch (error) {
       log(`automation failed: ${error instanceof Error ? error.message : "unknown error"}`);
+    }
+    try {
+      const c = await complianceAuto.run(now);
+      if (c.organizations) log(`compliance: ${c.organizations} organizations checked, ${c.raised} findings raised, ${c.assessments} draft assessments, ${c.reminded} reminders`);
+    } catch (error) {
+      log(`compliance check failed: ${error instanceof Error ? error.message : "unknown error"}`);
     }
     try {
       if (await automation.selfCheckDue(now)) { const c = await automation.selfCheck(now); log(`self-check: ${c.status}${c.alerted ? " (alert emailed)" : ""}`); }

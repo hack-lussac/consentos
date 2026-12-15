@@ -323,8 +323,8 @@ export class CompliancePostureService {
       if (!assessment) throw new NotFoundError("Compliance assessment not found.");
       if (assessment.status === "COMPLETED") throw new BadRequestError("Completed assessments cannot be changed.");
 
-      const controls = await tx.$queryRaw<{ control_code: string; title: string }[]>`
-        SELECT control_code, title FROM privacy_framework_controls WHERE framework = ${assessment.framework} ORDER BY control_code`;
+      const controls = await tx.$queryRaw<{ control_code: string; title: string; auto_checks: string[] }[]>`
+        SELECT control_code, title, auto_checks FROM privacy_framework_controls WHERE framework = ${assessment.framework} ORDER BY control_code`;
       const existing = await tx.$queryRaw<{ control_code: string; status: string; notes: string }[]>`
         SELECT control_code, status, notes FROM compliance_assessment_controls
         WHERE organization_id = ${orgId}::uuid AND assessment_id = ${assessmentId}::uuid`;
@@ -335,7 +335,7 @@ export class CompliancePostureService {
       const evidenceFor = new Set<string>();
 
       for (const control of controls) {
-        const linked = posture.checks.filter((c) => c.controls.includes(control.control_code) && c.status !== "NOT_APPLICABLE");
+        const linked = posture.checks.filter((c) => (c.controls.includes(control.control_code) || control.auto_checks.includes(`P:${c.code}`)) && c.status !== "NOT_APPLICABLE");
         if (!linked.length) { skipped.push({ controlCode: control.control_code, reason: "No automated check covers this control" }); continue; }
         const prev = current.get(control.control_code);
         if (prev && prev.status !== "NOT_ASSESSED" && !prev.notes.startsWith("[auto]")) {

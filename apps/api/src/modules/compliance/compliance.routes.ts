@@ -5,12 +5,15 @@ import { orgContext, requirePermission, type PermissionResolver } from "../permi
 import type { Db } from "../../database/index.js";
 import { ComplianceService } from "./compliance.service.js";
 import { CompliancePostureService } from "./compliance-posture.service.js";
+import { ComplianceAutoService } from "./compliance-auto.js";
+import type { EmailSender } from "../notifications/index.js";
 import { activityBody, assessmentBody, approvalBody, controlMapBody, dpiaBody, evidenceBody, evidenceQuery, findingBody, frameworkQuery, itemParams, listQuery, orgParams, riskBody } from "./compliance.schemas.js";
 
-export function complianceRouter(d: { db: Db; authenticate: RequestHandler; resolver: PermissionResolver }): Router {
+export function complianceRouter(d: { db: Db; authenticate: RequestHandler; resolver: PermissionResolver; email?: EmailSender; publicWebUrl?: string }): Router {
   const r = Router();
   const svc = new ComplianceService(d.db);
   const posture = new CompliancePostureService(d.db);
+  const auto = new ComplianceAutoService(d.db, posture, { email: d.email, publicWebUrl: d.publicWebUrl });
   const base = "/organizations/:orgId/compliance";
   r.use(base, d.authenticate);
   const inOrg = orgContext(d.resolver);
@@ -72,6 +75,25 @@ export function complianceRouter(d: { db: Db; authenticate: RequestHandler; reso
   });
   r.post(`${base}/assessments/:itemId/auto-evaluate`, ...manage, validate({ params: itemParams }), async (req, res) => {
     res.json(await posture.applyToAssessment(req.org!.orgId, req.auth!.userId, req.params.itemId as string));
+  });
+  r.get(`${base}/history`, ...read, validate({ params: orgParams, query: z.strictObject({ days: z.coerce.number().int().min(7).max(365).optional() }) }), async (req, res) => {
+    res.json(await auto.history(req.org!.orgId, req.auth!.userId, (res.locals.query as { days?: number }).days ?? 90));
+  });
+  r.get(`${base}/tasks`, ...read, validate({ params: orgParams }), async (req, res) => {
+    res.json(await auto.tasks(req.org!.orgId, req.auth!.userId));
+  });
+  r.get(`${base}/report-data`, ...read, validate({ params: orgParams }), async (req, res) => {
+    res.json(await auto.report(req.org!.orgId, req.auth!.userId));
+  });
+  r.get(`${base}/auto`, ...read, validate({ params: orgParams }), async (req, res) => {
+    res.json(await auto.state(req.org!.orgId, req.auth!.userId));
+  });
+  r.put(`${base}/auto`, ...manage, validate({ params: orgParams, body: z.strictObject({ enabled: z.boolean() }) }), async (req, res) => {
+    res.json(await auto.setEnabled(req.org!.orgId, req.auth!.userId, req.body.enabled));
+  });
+  r.post(`${base}/run-now`, ...manage, validate({ params: orgParams }), async (req, res) => {
+    const result = await auto.runOrg(req.org!.orgId);
+    res.json({ result, state: await auto.state(req.org!.orgId, req.auth!.userId) });
   });
   r.get(`${base}/export`, ...read, validate({ params: orgParams }), async (req, res) => {
     res.setHeader("Content-Disposition", 'attachment; filename="consentos-compliance-export.json"');

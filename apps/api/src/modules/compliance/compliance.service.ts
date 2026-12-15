@@ -173,11 +173,12 @@ async addEvidence(orgId: string, userId: string, input: JsonRecord) {
     }
     const rows = await tx.$queryRaw<JsonRecord[]>`
       INSERT INTO compliance_evidence
-        (id, organization_id, title, description, evidence_type, external_reference, sha256, captured_at, entity_type, entity_id, uploaded_by)
+        (id, organization_id, title, description, evidence_type, external_reference, sha256, captured_at, entity_type, entity_id, uploaded_by, expires_at)
       VALUES (${id}::uuid, ${orgId}::uuid, ${String(input.title)}, ${String(input.description ?? "")},
         ${String(input.evidenceType)}, ${input.externalReference ?? null}, ${input.sha256 ?? null},
         ${input.capturedAt ? new Date(String(input.capturedAt)) : null},
-        ${input.entityType ?? null}, ${input.entityId ?? null}::uuid, ${userId}::uuid)
+        ${input.entityType ?? null}, ${input.entityId ?? null}::uuid, ${userId}::uuid,
+        ${input.expiresAt ? new Date(String(input.expiresAt)) : null})
       RETURNING *`;
     await tx.$executeRaw`
       INSERT INTO compliance_activity_events (organization_id, entity_type, entity_id, actor_user_id, action, event_data)
@@ -191,7 +192,7 @@ async listEvidence(orgId: string, userId: string, entityType?: string, entityId?
   return withTenant(this.db, { organizationId: orgId, userId }, (tx) => tx.$queryRaw`
     SELECT id, title, description, evidence_type AS "evidenceType", external_reference AS "externalReference",
       sha256, captured_at AS "capturedAt", entity_type AS "entityType", entity_id AS "entityId",
-      uploaded_by AS "uploadedBy", created_at AS "createdAt"
+      uploaded_by AS "uploadedBy", created_at AS "createdAt", expires_at AS "expiresAt"
     FROM compliance_evidence
     WHERE organization_id=${orgId}::uuid
       AND (${entityType ?? null}::text IS NULL OR entity_type=${entityType ?? null})

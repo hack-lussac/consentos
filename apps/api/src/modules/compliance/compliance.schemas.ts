@@ -70,6 +70,7 @@ export const evidenceBody = z.strictObject({
   externalReference: z.string().url().max(2000).refine((value) => new URL(value).protocol === "https:", "Evidence references must use HTTPS").nullable().optional(),
   sha256: z.string().regex(/^[a-fA-F0-9]{64}$/).nullable().optional(),
   capturedAt: z.string().datetime({ offset: true }).nullable().optional(),
+  expiresAt: z.string().datetime({ offset: true }).nullable().optional(),
   entityType: z.enum(["ACTIVITY","DPIA","RISK","ASSESSMENT","FINDING"]).nullable().optional(),
   entityId: z.string().uuid().nullable().optional(),
 });

@@ -4,6 +4,7 @@ import { Link, useParams } from "react-router-dom";
 import { api, ApiError } from "../lib/api";
 import { fmtDateTime } from "../lib/format";
 import { ScoreNote, Term } from "../components/help";
+import { ScoreTrend } from "../components/ScoreTrend";
 
 type CheckStatus = "PASS" | "WARN" | "FAIL" | "NOT_APPLICABLE";
 type Check = { code: string; area: string; title: string; status: CheckStatus; summary: string; details: string[]; controls: string[]; fix: string; scope?: "website" | "organization" };
@@ -137,6 +138,8 @@ export function CompliancePosturePage() {
           {posture.isFetching ? "Checking…" : "Re-check now"}
         </button>
       </header>
+
+      <ScoreTrend orgId={orgId} />
 
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         <div className="col-span-2 rounded-xl border border-rule bg-surface p-5 lg:col-span-1">

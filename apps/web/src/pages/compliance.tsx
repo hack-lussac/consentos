@@ -16,7 +16,7 @@ export function CompliancePage() {
   const [risk, setRisk] = useState({title:"",description:"",category:"DATA_BREACH",likelihood:3,impact:3,treatment:"MITIGATE",mitigation:"",status:"OPEN"});
   const [assessment, setAssessment] = useState({name:"",framework:"DPDP_INDIA",scope:"",status:"DRAFT"});
   const [dpia, setDpia] = useState({title:"",description:"",necessity:"",proportionality:"",status:"DRAFT"});
-  const [evidence, setEvidence] = useState({title:"",description:"",evidenceType:"DOCUMENT_REFERENCE",externalReference:"",sha256:"",entityType:"",entityId:""});
+  const [evidence, setEvidence] = useState({title:"",description:"",evidenceType:"DOCUMENT_REFERENCE",externalReference:"",sha256:"",entityType:"",entityId:"",expiresOn:""});
   const [frameworkFilter, setFrameworkFilter] = useState("DPDP_INDIA");
   const [selectedAssessment, setSelectedAssessment] = useState("");
   const [controlCode, setControlCode] = useState("");
@@ -40,8 +40,8 @@ export function CompliancePage() {
     onError:e=>setMessage(msg(e))
   });
   const registerEvidence = useMutation({
-    mutationFn:()=>api.post(`${base}/evidence`,{...evidence,externalReference:evidence.externalReference||null,sha256:evidence.sha256||null,entityType:evidence.entityType||null,entityId:evidence.entityId||null}),
-    onSuccess:async()=>{setEvidence({title:"",description:"",evidenceType:"DOCUMENT_REFERENCE",externalReference:"",sha256:"",entityType:"",entityId:""});setMessage("Evidence reference registered.");await qc.invalidateQueries({queryKey:["compliance-evidence",orgId]});},
+    mutationFn:()=>api.post(`${base}/evidence`,{...(({expiresOn:_x,...rest})=>rest)(evidence),expiresAt:evidence.expiresOn?new Date(`${evidence.expiresOn}T23:59:59`).toISOString():null,externalReference:evidence.externalReference||null,sha256:evidence.sha256||null,entityType:evidence.entityType||null,entityId:evidence.entityId||null}),
+    onSuccess:async()=>{setEvidence({title:"",description:"",evidenceType:"DOCUMENT_REFERENCE",externalReference:"",sha256:"",entityType:"",entityId:"",expiresOn:""});setMessage("Evidence reference registered.");await qc.invalidateQueries({queryKey:["compliance-evidence",orgId]});},
     onError:e=>setMessage(msg(e))
   });
   const mapControl = useMutation({
@@ -143,11 +143,12 @@ export function CompliancePage() {
         <label className={labelClass}>SHA-256 (optional)<input pattern="[a-fA-F0-9]{64}" className={inputClass} value={evidence.sha256} onChange={e=>setEvidence({...evidence,sha256:e.target.value})}/></label>
         <label className={labelClass}>Linked record type<select className={inputClass} value={evidence.entityType} onChange={e=>setEvidence({...evidence,entityType:e.target.value,entityId:""})}><option value="">No linked record</option>{["ACTIVITY","DPIA","RISK","ASSESSMENT","FINDING"].map(x=><option key={x}>{x}</option>)}</select></label>
         <label className={labelClass}>Linked record UUID (optional)<input className={inputClass} value={evidence.entityId} onChange={e=>setEvidence({...evidence,entityId:e.target.value})}/></label>
+        <label className={labelClass}>Good until (optional)<input type="date" className={inputClass} value={evidence.expiresOn} onChange={e=>setEvidence({...evidence,expiresOn:e.target.value})}/></label>
         <label className={`${labelClass} md:col-span-2`}>Description<textarea className={inputClass} rows={2} value={evidence.description} onChange={e=>setEvidence({...evidence,description:e.target.value})}/></label>
         <div className="md:col-span-2"><button disabled={registerEvidence.isPending} className="rounded-md bg-notary px-4 py-2 text-sm font-semibold text-white">Register evidence reference</button></div>
       </form>
       <p className="text-xs text-muted">This registers evidence metadata and a reference; it does not upload or store document files.</p>
-      <div className="space-y-2">{evidenceRows.data?.map(e=><div key={e.id} className="rounded-md border border-rule p-3 text-sm"><p className="font-semibold">{String(e.title)}</p><p className="text-xs text-muted">{String(e.evidenceType ?? e.evidence_type)} · {String(e.createdAt ?? e.created_at ?? "")}</p>{Boolean(e.externalReference ?? e.external_reference) && <a className="text-notary underline" href={String(e.externalReference ?? e.external_reference)} target="_blank" rel="noreferrer">Open evidence reference</a>}</div>)}</div>
+      <div className="space-y-2">{evidenceRows.data?.map(e=><div key={e.id} className="rounded-md border border-rule p-3 text-sm"><p className="font-semibold">{String(e.title)}</p><p className="text-xs text-muted">{String(e.evidenceType ?? e.evidence_type)} · {String(e.createdAt ?? e.created_at ?? "")}{Boolean(e.expiresAt) && <span className={`ml-2 rounded px-1.5 py-0.5 ${new Date(String(e.expiresAt)) < new Date() ? "bg-danger/10 text-danger" : "bg-caution/10 text-caution"}`}>{new Date(String(e.expiresAt)) < new Date() ? "Expired" : "Good until"} {String(e.expiresAt).slice(0,10)}</span>}</p>{Boolean(e.externalReference ?? e.external_reference) && <a className="text-notary underline" href={String(e.externalReference ?? e.external_reference)} target="_blank" rel="noreferrer">Open evidence reference</a>}</div>)}</div>
     </section>
     <section className="rounded-xl border border-rule bg-surface p-5 space-y-3">
       <h2 className="font-semibold">Assessment approvals and upcoming due items</h2>

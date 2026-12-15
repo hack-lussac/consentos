@@ -39,6 +39,9 @@ import { IntegrationsPage } from "./pages/integrations";
 import { DeveloperPortalPage } from "./pages/developer";
 import { RecordsPage } from "./pages/records";
 import { CompliancePosturePage } from "./pages/compliance-posture";
+import { ComplianceTasksPage } from "./pages/compliance-tasks";
+import { ComplianceReportPage } from "./pages/compliance-report";
+import { CompliancePage } from "./pages/compliance";
 import { BreachesPage } from "./pages/breaches";
 import { BreachDetailPage } from "./pages/breach-detail";
 import { BreachAlertsPage } from "./pages/breach-alerts";
@@ -127,6 +130,9 @@ const router = createBrowserRouter([
       { path: "/o/:orgId/compliance", element: <RecordsPage /> },
       { path: "/o/:orgId/compliance/classic", element: <Navigate to=".." relative="path" replace /> },
       { path: "/o/:orgId/compliance/posture", element: <CompliancePosturePage /> },
+      { path: "/o/:orgId/compliance-tasks", element: <ComplianceTasksPage /> },
+      { path: "/o/:orgId/compliance-report", element: <ComplianceReportPage /> },
+      { path: "/o/:orgId/compliance/manage", element: <CompliancePage /> },
       { path: "/o/:orgId/breaches", element: <BreachesPage /> },
       { path: "/o/:orgId/breaches/:breachId", element: <BreachDetailPage /> },
       { path: "/o/:orgId/breach-alerts", element: <BreachAlertsPage /> },
