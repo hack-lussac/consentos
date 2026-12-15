@@ -60,15 +60,18 @@ const SCORES = {
 export function ScoreNote({ orgId, current }: { orgId: string; current: keyof typeof SCORES }) {
   const others = (Object.keys(SCORES) as (keyof typeof SCORES)[]).filter((k) => k !== current);
   return (
-    <p className="max-w-3xl text-sm text-muted">
-      <span className="font-semibold text-ink">{SCORES[current].name}</span> measures {SCORES[current].what}. The other scores measure different things, so
-      their numbers differ:{" "}
-      {others.map((k, i) => (
-        <span key={k}>
-          {i > 0 && " and "}
-          <Link className="font-semibold text-notary underline" to={`/o/${orgId}/${SCORES[k].path}`}>{SCORES[k].name}</Link> ({SCORES[k].what})
-        </span>
-      ))}.
-    </p>
+    <details className="max-w-3xl text-sm text-muted">
+      <summary className="cursor-pointer font-semibold text-ink">How is this score worked out?</summary>
+      <p className="mt-2">
+        <span className="font-semibold text-ink">{SCORES[current].name}</span> measures {SCORES[current].what}. The other scores measure different things, so
+        their numbers differ:{" "}
+        {others.map((k, i) => (
+          <span key={k}>
+            {i > 0 && " and "}
+            <Link className="font-semibold text-notary underline" to={`/o/${orgId}/${SCORES[k].path}`}>{SCORES[k].name}</Link> ({SCORES[k].what})
+          </span>
+        ))}.
+      </p>
+    </details>
   );
 }

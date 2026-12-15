@@ -17,7 +17,7 @@ const FOLDABLE = new Set(["Connect", "Organization"]);
 
 export const NAV: NavSection[] = [
   { pages: [
-    { label: "Start here", path: "/start", icon: "compass", hint: "Every step in order" },
+    { label: "Start here", path: "/start", icon: "compass", also: ["/onboarding"], hint: "Every step in order" },
     { label: "Dashboard", path: "/dashboard", icon: "dashboard", hint: "Charts, trends and the report" },
     { label: "Overview", path: "", icon: "overview", hint: "To-dos and website status today" },
     { label: "Training and policies", path: "/training", icon: "doc", hint: "Policies to read and sign, and short trainings" },
@@ -71,7 +71,6 @@ export const NAV: NavSection[] = [
     { label: "Roles", path: "/roles", icon: "key", permission: "role:read" },
     { label: "Access and domains", path: "/access", icon: "lock", permission: "organization:read", hint: "Company email lock and your own sign-in address" },
     { label: "Plan", path: "/plan", icon: "badge", permission: "organization:read", hint: "Your plan, what you use and upgrades" },
-    { label: "Customer onboarding", path: "/onboarding", icon: "rocket" },
   ] },
 ];
 
