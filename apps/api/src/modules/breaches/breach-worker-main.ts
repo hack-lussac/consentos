@@ -7,6 +7,10 @@ import { BreachService } from "./breach.service.js";
 import { BreachWatchService } from "./watch.service.js";
 // eslint-disable-next-line consentos/module-boundaries
 import { DiscoveryService } from "../discovery/discovery.service.js";
+// eslint-disable-next-line consentos/module-boundaries
+import { VendorService } from "../vendors/vendor.service.js";
+// eslint-disable-next-line consentos/module-boundaries
+import { TrainingService } from "../training/training.service.js";
 
 /**
  * Breach deadline worker: reminders (24 h left, 6 h left, daily when overdue), continues large people
@@ -27,6 +31,8 @@ const watch = new BreachWatchService(db, new AuditService(db), email,
   new ContactProtector(config.consent.subjectRefKey, config.dsrEvidence.encryptionKeyBase64), service, { publicWebUrl: config.publicWebUrl });
 // Data discovery: scheduled scans of each organization's databases and websites.
 const discovery = new DiscoveryService(db, new AuditService(db), { email, publicWebUrl: config.publicWebUrl, warn: (m) => process.stdout.write(`${new Date().toISOString()} breach-worker ${m}\n`) });
+const vendors = new VendorService(db, new AuditService(db), { email, publicWebUrl: config.publicWebUrl, warn: (m) => process.stdout.write(`${new Date().toISOString()} breach-worker ${m}\n`) });
+const training = new TrainingService(db, new AuditService(db), { email, publicWebUrl: config.publicWebUrl, warn: (m) => process.stdout.write(`${new Date().toISOString()} breach-worker ${m}\n`) });
 const log = (msg: string) => process.stdout.write(`${new Date().toISOString()} breach-worker ${msg}\n`);
 
 let busy = false;
@@ -65,6 +71,18 @@ async function run() {
       log(`data discovery: ${d.sources} scheduled scans (${d.failed} failed), ${t.emails} fix-task reminders`);
     } catch (error) {
       log(`data discovery failed: ${error instanceof Error ? error.message : "unknown error"}`);
+    }
+    try {
+      const v = await vendors.remind(now);
+      log(`vendor register: ${v.emails} reminder emails`);
+    } catch (error) {
+      log(`vendor register failed: ${error instanceof Error ? error.message : "unknown error"}`);
+    }
+    try {
+      const t = await training.remind(now);
+      log(`training sign-offs: ${t.emails} reminder emails`);
+    } catch (error) {
+      log(`training sign-offs failed: ${error instanceof Error ? error.message : "unknown error"}`);
     }
   } catch (error) {
     log(`run failed: ${error instanceof Error ? error.message : "unknown error"}`);

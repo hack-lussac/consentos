@@ -20,6 +20,7 @@ export const NAV: NavSection[] = [
     { label: "Start here", path: "/start", icon: "compass", hint: "Every step in order" },
     { label: "Dashboard", path: "/dashboard", icon: "dashboard", hint: "Charts, trends and the report" },
     { label: "Overview", path: "", icon: "overview", hint: "To-dos and website status today" },
+    { label: "Training and policies", path: "/training", icon: "doc", hint: "Policies to read and sign, and short trainings" },
   ] },
   { title: "1 · Set up", pages: [
     { label: "Websites", path: "/websites", icon: "globe", hint: "Add a website and get the one-line code" },
@@ -53,7 +54,9 @@ export const NAV: NavSection[] = [
       { label: "DPDP readiness", path: "/dpdp", permission: "compliance:read", hint: "What is still missing for Indian law" },
       { label: "DPDP website scan", path: "/dpdp/scan", permission: "compliance:read", hint: "Score any website against DPDP basics" },
       { label: "Data discovery", path: "/data-discovery", permission: "compliance:read", hint: "Find where personal data lives in databases, files and forms" },
+      { label: "Vendors", path: "/vendors", permission: "compliance:read", hint: "Who handles personal data for you: agreements, security checks, renewals" },
       { label: "Records and risks", path: "/compliance", permission: "compliance:read", hint: "Data list, risks, deep reviews, law checklist" },
+      { label: "Audit report", path: "/audit-pack", permission: "compliance:read", hint: "One printable report with the evidence from every part, for an auditor" },
       { label: "Compliance score", path: "/compliance/posture", permission: "compliance:read", hint: "Automatic checks of live data" },
     ] },
     { label: "Activity log", path: "/audit", icon: "ledger", permission: "audit_log:read", hint: "Who did what, tamper-evident" },

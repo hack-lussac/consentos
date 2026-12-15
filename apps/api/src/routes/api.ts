@@ -49,6 +49,9 @@ import { RecordsService, recordsRouter } from "../modules/records/index.js";
 import { AnalyticsService, analyticsRouter } from "../modules/analytics/index.js";
 import { DataConnectService, dataConnectRouter } from "../modules/dataconnect/index.js";
 import { DiscoveryService, discoveryRouter } from "../modules/discovery/index.js";
+import { VendorService, vendorRouter } from "../modules/vendors/index.js";
+import { TrainingService, trainingRouter } from "../modules/training/index.js";
+import { AuditPackService, auditPackRouter } from "../modules/auditpack/index.js";
 import { AccessService, accessRouter, tenantGate } from "../modules/access/index.js";
 import { setDynamicOriginCheck } from "../middleware/origins.js";
 import { integrationsRouter, integrationsOperations } from "../modules/integrations/index.js";
@@ -196,6 +199,20 @@ export function buildApi(deps: ApiDeps): Api {
   });
   router.use(recordsRouter({ service: recordsService, authenticate: auth.authenticate, resolver: permissions }));
   // Data discovery: finds where personal data lives (databases, files, website forms) and can add what it finds to the data list.
+  // Audit report pack: one report that pulls the evidence from every part of the product (needs compliance:read).
+  router.use(auditPackRouter({ service: new AuditPackService(deps.db, audit), authenticate: auth.authenticate, resolver: permissions }));
+  // Staff training and policy sign-off: policies and training for the whole team, with a quiz, a signed record and reminders.
+  router.use(trainingRouter({
+    service: new TrainingService(deps.db, audit, { email, publicWebUrl: config.publicWebUrl, warn: (msg, err) => deps.logger.warn({ err }, msg) }),
+    authenticate: auth.authenticate,
+    resolver: permissions,
+  }));
+  // Vendor register: every company that handles personal data for the organization, with agreements, reviews and renewal reminders.
+  router.use(vendorRouter({
+    service: new VendorService(deps.db, audit, { email, publicWebUrl: config.publicWebUrl, warn: (msg, err) => deps.logger.warn({ err }, msg) }),
+    authenticate: auth.authenticate,
+    resolver: permissions,
+  }));
   router.use(discoveryRouter({
     service: new DiscoveryService(deps.db, audit, { records: recordsService, email, publicWebUrl: config.publicWebUrl, warn: (msg, err) => deps.logger.warn({ err }, msg) }),
     authenticate: auth.authenticate,
