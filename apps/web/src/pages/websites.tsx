@@ -2,6 +2,7 @@ import { useState } from "react";
 import { PlatformGuides } from "../components/PlatformGuides";
 import { MobileApps } from "../components/MobileApps";
 import { RequestPageLink } from "../components/RequestPageLink";
+import { RotateKey } from "../components/RotateKey";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
 import { api, ApiError } from "../lib/api";
@@ -253,6 +254,7 @@ export function WebsitesPage() {
                   {open === site.id && <InstallSteps install={site.install} />}
                   {open === site.id && <MobileApps install={site.install} origins={origins} adding={addOrigin.isPending} onAddOrigin={(origin) => addOrigin.mutate({ id: site.id, origin })} />}
                   {open === site.id && <RequestPageLink install={site.install} />}
+                  {open === site.id && can("website:manage") && <RotateKey orgId={orgId} websiteId={site.id} name={site.name} />}
                 </li>
               );
             })}
