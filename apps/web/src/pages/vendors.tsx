@@ -1,6 +1,7 @@
 import { useState } from "react";
+import { VendorChecklist } from "../components/VendorChecklist";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import { Badge, Button, Empty, Notice, PageHeader, Section, SelectField, Table, TextField } from "../components/ui";
 import { VendorImport } from "../components/VendorImport";
 import { api, ApiError } from "../lib/api";
@@ -57,6 +58,7 @@ export function VendorsPage() {
       <PageHeader title="Vendors">
         Every company that handles personal data for you. Keep the agreement, the security check and the renewal dates in one place. ANTIMORA emails the owner a month before an agreement ends and when a yearly review is due.
       </PageHeader>
+      <p className="-mt-3 text-sm"><Link to={`/o/${orgId}/vendor-risk-report`} className="underline">Open the vendor risk report</Link></p>
       {flash && <Notice tone={flash.tone}>{flash.text}</Notice>}
       {q.isError && <Notice tone="error">{errorText(q.error)}</Notice>}
       {s && (
@@ -71,6 +73,7 @@ export function VendorsPage() {
       )}
       {manage && !!sugg.data?.data.length && editing === null && <Suggestions orgId={orgId} items={sugg.data.data} onDone={(n) => { setFlash({ tone: "success", text: `${n} vendor${n === 1 ? "" : "s"} added. Fill in the agreement and security details for each.` }); void refresh(); }} onError={(t) => setFlash({ tone: "error", text: t })} />}
       {manage && importing && <VendorImport orgId={orgId} onClose={() => setImporting(false)} onDone={() => void refresh()} />}
+      {editing && editing !== "new" && <VendorChecklist key={`c-${editing.id}`} orgId={orgId} vendorId={editing.id} defaultEmail={editing.contactEmail ?? ""} manage={manage} />}
       {editing && <VendorForm key={editing === "new" ? "new" : editing.id} orgId={orgId} vendor={editing === "new" ? null : editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); void refresh(); }} />}
       <div className="flex flex-wrap items-end gap-3">
         <SelectField label="Show" value={filter} onChange={(e) => setFilter(e.target.value)}><option value="active">Vendors we use</option><option value="high">High risk</option><option value="stopped">Stopped using</option><option value="all">Everything</option></SelectField>

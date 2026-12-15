@@ -46,7 +46,7 @@ export function healthOf(i: {
   return out;
 }
 
-const REQUEST_TYPE: Record<string, string> = { ACCESS: "access", ERASURE: "erasure", CORRECTION: "correction", RECTIFICATION: "correction", PORTABILITY: "data copy", DATA_PORTABILITY: "data copy", RESTRICTION: "restriction", NOMINATION: "nomination", OBJECTION: "objection", WITHDRAW_CONSENT: "consent withdrawal", GRIEVANCE: "complaint" };
+const REQUEST_TYPE: Record<string, string> = { ACCESS: "access", ERASURE: "erasure", CORRECTION: "correction", PORTABILITY: "data copy", OBJECTION: "objection", WITHDRAW_CONSENT: "consent withdrawal", GRIEVANCE: "complaint" };
 const cap = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
 /** The weekly email: the score and how it moved, the most urgent gaps, and the week's activity. */

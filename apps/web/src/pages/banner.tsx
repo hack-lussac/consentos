@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { BannerPlus } from "../components/BannerPlus";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
 import { Badge, Button, Empty, Notice, PageHeader, SelectField } from "../components/ui";
@@ -97,6 +98,7 @@ export function BannerPage() {
             )}
           </div>
           {flash && <Notice tone={flash.tone}>{flash.text}</Notice>}
+          {siteId && loaded.data && <BannerPlus orgId={orgId} siteId={siteId} dirty={dirty} abEnabled={!!loaded.data.draft?.ab?.enabled} manage={manage} />}
           {loaded.isError && <Notice tone="error">{errorText(loaded.error)}</Notice>}
 
           {loaded.data && (

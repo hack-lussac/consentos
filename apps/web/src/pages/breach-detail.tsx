@@ -116,6 +116,7 @@ export function BreachDetailPage() {
           <div className="min-w-0">
             <p className="text-sm font-semibold tabular-nums text-muted">{b.reference}</p>
             <h1 className="text-display">{b.title}</h1>
+            <Link to={`/o/${orgId}/breaches/${b.id}/report`} className="text-sm underline">Open the printable breach report</Link>
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <Badge tone={stageTone(b.stage)}>{STAGE_LABEL[b.stage]}</Badge>
               <Badge tone={severityTone(b.severity)}>{b.severity.charAt(0) + b.severity.slice(1).toLowerCase()} severity</Badge>

@@ -92,6 +92,7 @@ export function DataDiscoveryPage() {
         ANTIMORA spots names, phone numbers, Aadhaar, PAN, card numbers, health details and more, and shows what needs attention.
         Only column names, counts and masked examples are kept, never the data.
       </PageHeader>
+      <p className="-mt-3 text-sm"><Link to={`/o/${orgId}/data-map-report`} className="underline">Open the printable data map</Link></p>
       <div role="tablist" aria-label="Data discovery" className="flex flex-wrap gap-1 border-b border-rule">
         {TABS.map((t) => (
           <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}

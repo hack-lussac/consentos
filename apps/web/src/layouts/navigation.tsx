@@ -39,11 +39,13 @@ export const NAV: NavSection[] = [
     { label: "Keep and delete data", path: "/dpdp/retention", icon: "hourglass", permission: "compliance:read", hint: "How long data is kept, and erasure" },
   ] },
   { title: "2 · Every day", pages: [
-    { label: "Consent records", path: "/consent", icon: "consent", permission: "consent:read", hint: "Proof of every visitor's choice" },
+    { label: "Consent records", path: "/consent", icon: "consent", permission: "consent:read", hint: "Proof of every visitor's choice", children: [
+      { label: "Records", path: "/consent", permission: "consent:read", hint: "Find a person, record a choice by hand, check the chain" },
+      { label: "Proof report", path: "/consent-proof", permission: "consent:read", hint: "A printable report and a spreadsheet of every decision" },
+    ] },
     { label: "Privacy requests", path: "/privacy", icon: "inbox", children: [
       { label: "Requests", path: "/privacy", permission: "privacy_ops:read", hint: "People asking to see, correct or delete data" },
       { label: "Request workflow", path: "/dsr", permission: "dsr:read", hint: "Stages, approvals and deadlines" },
-      { label: "Reply templates", path: "/privacy-templates", permission: "privacy_ops:read", hint: "Ready-made messages to the person" },
     ] },
     { label: "Parental consent", path: "/dpdp/guardians", icon: "family", permission: "compliance:read", hint: "Parents and guardians agree for children" },
     { label: "Consent Managers", path: "/dpdp/consent-managers", icon: "handshake", permission: "compliance:read", hint: "Consent people give through a registered Consent Manager" },

@@ -27,6 +27,7 @@ import {
 import { orgContext, PermissionResolver } from "../modules/permissions/index.js";
 import { cookieRouter, cookieOperations, cookieAuditRouter, cookieGovernanceRouter } from "../modules/cookies/index.js";
 import { bannerRouter } from "../modules/banner/index.js";
+import { consentBannerPlusRouter } from "../modules/consent/consent-proof.routes.js";
 import { iabRouter, iabPublicRouter } from "../modules/iab/index.js";
 import { ConsentManagerService, DpdpProtector, SiteScanService, DpdpService, GuardianService, RetentionService, dpdpMachineRouter, dpdpPublicRouter, dpdpRouter } from "../modules/dpdp/index.js";
 import { sendSignedWebhook } from "../modules/integrations/index.js";
@@ -48,12 +49,13 @@ import {
   configureDsrRuntime,
 } from "../modules/privacy/index.js";
 import { complianceRouter, complianceOperations, CompliancePostureService } from "../modules/compliance/index.js";
-import { privacyExtrasRouter } from "../modules/privacy/privacy-extras.routes.js";
 import { RecordsService, recordsRouter } from "../modules/records/index.js";
 import { AnalyticsService, analyticsRouter } from "../modules/analytics/index.js";
 import { DataConnectService, dataConnectRouter } from "../modules/dataconnect/index.js";
 import { DiscoveryService, discoveryRouter } from "../modules/discovery/index.js";
 import { VendorService, vendorRouter } from "../modules/vendors/index.js";
+import { vendorPlusRouter } from "../modules/vendors/vendor-plus.routes.js";
+import { breachReportRouter } from "../modules/breaches/breach-report.routes.js";
 import { TrainingService, trainingRouter } from "../modules/training/index.js";
 import { AuditPackService, auditPackRouter } from "../modules/auditpack/index.js";
 import { AutomationService, automationRouter } from "../modules/automation/index.js";
@@ -169,6 +171,7 @@ export function buildApi(deps: ApiDeps): Api {
   const breachProtect = new ContactProtector(config.consent.subjectRefKey, config.dsrEvidence.encryptionKeyBase64);
   const breachService = new BreachService(deps.db, audit, email, breachProtect, { publicWebUrl: config.publicWebUrl });
   router.use(breachRouter({ service: breachService, authenticate: auth.authenticate, resolver: permissions }));
+  router.use(breachReportRouter({ db: deps.db, authenticate: auth.authenticate, resolver: permissions }));
   // Breach alerts: website watch, account activity, security-tool alerts and leak checks, reviewed before becoming a breach.
   const breachWatch = new BreachWatchService(deps.db, audit, email, breachProtect, breachService, { publicWebUrl: config.publicWebUrl });
   router.use(breachWatchRouter({ service: breachWatch, authenticate: auth.authenticate, resolver: permissions }));
@@ -177,6 +180,7 @@ export function buildApi(deps: ApiDeps): Api {
   router.use(cookies);
   router.use(cookieAuditRouter({ db: deps.db, authenticate: auth.authenticate, resolver: permissions }));
   router.use(bannerRouter({ db: deps.db, audit, authenticate: auth.authenticate, resolver: permissions }));
+  router.use(consentBannerPlusRouter({ db: deps.db, audit, consent: consent.service, authenticate: auth.authenticate, resolver: permissions }));
   router.use(cookieGovernanceRouter({ db: deps.db, audit, consent: consent.service, authenticate: auth.authenticate, resolver: permissions }));
   router.use(iabRouter({ db: deps.db, audit, authenticate: auth.authenticate, resolver: permissions }));
   // India DPDP: notices, retention and erasure, parental / guardian consent, readiness.
@@ -189,7 +193,6 @@ export function buildApi(deps: ApiDeps): Api {
   router.use(dpdpMachineRouter({ db: deps.db, limiter, retention: dpdpRetention, guardians: dpdpGuardians }));
   const privacy = privacyRouter({ db: deps.db, authenticate: auth.authenticate, resolver: permissions });
   router.use(privacy);
-  router.use(privacyExtrasRouter({ db: deps.db, authenticate: auth.authenticate, resolver: permissions }));
 
   // DSR staff workflow: JWT authentication + active organization membership.
   const dsrBase = "/organizations/:orgId/privacy-workflow";
@@ -221,11 +224,13 @@ export function buildApi(deps: ApiDeps): Api {
     resolver: permissions,
   }));
   // Vendor register: every company that handles personal data for the organization, with agreements, reviews and renewal reminders.
+  const vendorService = new VendorService(deps.db, audit, { email, publicWebUrl: config.publicWebUrl, warn: (msg, err) => deps.logger.warn({ err }, msg) });
   router.use(vendorRouter({
-    service: new VendorService(deps.db, audit, { email, publicWebUrl: config.publicWebUrl, warn: (msg, err) => deps.logger.warn({ err }, msg) }),
+    service: vendorService,
     authenticate: auth.authenticate,
     resolver: permissions,
   }));
+  router.use(vendorPlusRouter({ db: deps.db, vendors: vendorService, email, publicWebUrl: config.publicWebUrl, limiter, authenticate: auth.authenticate, resolver: permissions }));
   router.use(discoveryRouter({
     service: new DiscoveryService(deps.db, audit, { records: recordsService, email, publicWebUrl: config.publicWebUrl, warn: (msg, err) => deps.logger.warn({ err }, msg) }),
     authenticate: auth.authenticate,

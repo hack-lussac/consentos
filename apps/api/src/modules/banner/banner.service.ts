@@ -56,6 +56,10 @@ export class BannerService {
         ON CONFLICT (organization_id, website_id) DO UPDATE SET published = website_banner_settings.draft,
           version = website_banner_settings.version + 1, published_at = now(), published_by = EXCLUDED.published_by
         RETURNING version`;
+      await tx.$executeRaw`
+        INSERT INTO banner_versions (organization_id, website_id, version, settings, published_by)
+        SELECT organization_id, website_id, version, published, ${actor.userId}::uuid FROM website_banner_settings
+        WHERE organization_id = ${orgId}::uuid AND website_id = ${websiteId}::uuid ON CONFLICT DO NOTHING`;
       await this.audit.record(tx, {
         organizationId: orgId, actorUserId: actor.userId, actorType: "user", action: "banner.published", resourceType: "website",
         resourceId: websiteId, requestId: actor.requestId ?? null, sourceIp: null, metadata: { version: row!.version },
