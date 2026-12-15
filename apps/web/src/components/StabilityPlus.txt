@@ -3,3 +3,4 @@ Database indexes and tests: every foreign key is now indexed.
 API reference and IAB tests added (docsplus).
 Auto-fulfillment: access package (fulfillplus).
 Modern theme (designplus1).
+Notification panel drawn on top (bellfix).

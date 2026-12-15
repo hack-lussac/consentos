@@ -1,5 +1,6 @@
 import { clsx } from "clsx";
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { api } from "../lib/api";
@@ -15,12 +16,14 @@ export function NotificationBell({ orgId }: { orgId: string }) {
   const [open, setOpen] = useState(false);
   const [seen, setSeen] = useState(() => getSeen(orgId));
   const box = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState({ top: 0, left: 0 });
   const auto = useQuery({ queryKey: ["bell-auto", orgId], queryFn: () => api.get<Auto>(`/organizations/${orgId}/automation`), staleTime: 120_000, refetchInterval: 300_000, retry: false });
   const gaps = useQuery({ queryKey: ["bell-gaps", orgId], queryFn: () => api.get<Gaps>(`/organizations/${orgId}/audit-pack?period=3m`), enabled: open, staleTime: 300_000, retry: false });
 
   useEffect(() => {
     if (!open) return;
-    const away = (e: MouseEvent) => { if (box.current && !box.current.contains(e.target as Node)) setOpen(false); };
+    const away = (e: MouseEvent) => { const t = e.target as Node; if (box.current && !box.current.contains(t) && !panel.current?.contains(t)) setOpen(false); };
     const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
     document.addEventListener("mousedown", away); document.addEventListener("keydown", esc);
     return () => { document.removeEventListener("mousedown", away); document.removeEventListener("keydown", esc); };
@@ -32,6 +35,9 @@ export function NotificationBell({ orgId }: { orgId: string }) {
   const problems = auto.data.health.checks.filter((c) => c.level === "PROBLEM");
   const unread = newest > seen || problems.length > 0;
   const toggle = () => {
+    // The panel is drawn on top of the whole page (not inside the menu), so the page content can never cover it.
+    const r = box.current?.getBoundingClientRect();
+    if (r) setPos({ top: Math.round(r.bottom + 8), left: Math.max(8, Math.min(Math.round(r.left), window.innerWidth - 19 * 16 - 8)) });
     setOpen((v) => !v);
     if (!open) { const t = Date.now(); try { localStorage.setItem(seenKey(orgId), String(t)); } catch { /* ignore */ } setSeen(t); }
   };
@@ -43,7 +49,7 @@ export function NotificationBell({ orgId }: { orgId: string }) {
         {unread && <span aria-hidden="true" className={clsx("absolute right-1 top-1 h-2 w-2 rounded-full ring-2 ring-navy", problems.length ? "bg-danger" : "bg-seal")} />}
       </button>
       {open && (
-        <div role="dialog" aria-label="Notifications" className="absolute left-0 top-full z-50 mt-2 max-h-[70vh] w-[19rem] overflow-y-auto rounded-xl border border-rule bg-surface p-3 text-ink shadow-lift">
+        createPortal(<div ref={panel} role="dialog" aria-label="Notifications" style={{ top: pos.top, left: pos.left }} className="fixed z-[70] max-h-[70vh] w-[19rem] max-w-[calc(100vw-1rem)] overflow-y-auto rounded-xl border border-rule bg-surface p-3 text-ink shadow-lift">
           {problems.length > 0 && (
             <div className="mb-3 rounded-lg bg-danger/10 p-2.5 text-sm"><p className="font-semibold text-danger">{problems.length === 1 ? "A background job has a problem" : `${problems.length} background jobs have problems`}</p>
               <p className="mt-0.5 text-muted">{problems[0]!.text}</p></div>
@@ -58,7 +64,7 @@ export function NotificationBell({ orgId }: { orgId: string }) {
             <ul className="mt-1 space-y-1.5">{log.map((l) => <li key={l.id} className="text-sm">{l.detail}<span className="block text-xs text-muted">{fmtDateTime(l.at)}</span></li>)}</ul>
           )}
           <Link to={`/o/${orgId}/automation`} onClick={() => setOpen(false)} className="mt-3 block border-t border-rule pt-2 text-sm font-semibold text-notary hover:underline">Open Automation</Link>
-        </div>
+        </div>, document.body)
       )}
     </div>
   );
