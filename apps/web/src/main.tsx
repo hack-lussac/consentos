@@ -31,6 +31,8 @@ import { IabPage } from "./pages/iab";
 import { WebsitesPage } from "./pages/websites";
 import { PrivacyRequestsPage } from "./pages/privacy";
 import { DsrPage } from "./pages/dsr";
+import { PrivacyTemplatesPage } from "./pages/privacy-templates";
+import { PrivacyRecordPage } from "./pages/privacy-record";
 import { VendorQuestionnairePage } from "./pages/vendor-questionnaire";
 import { VendorRiskReportPage } from "./pages/vendor-risk-report";
 import { BreachReportPage } from "./pages/breach-report";
@@ -130,6 +132,8 @@ const router = createBrowserRouter([
       { path: "/o/:orgId/iab", element: <IabPage /> },
       { path: "/o/:orgId/privacy", element: <PrivacyRequestsPage /> },
       { path: "/o/:orgId/dsr", element: <DsrPage /> },
+      { path: "/o/:orgId/privacy-templates", element: <PrivacyTemplatesPage /> },
+      { path: "/o/:orgId/privacy-record/:requestId", element: <PrivacyRecordPage /> },
       { path: "/o/:orgId/vendor-risk-report", element: <VendorRiskReportPage /> },
       { path: "/o/:orgId/breaches/:breachId/report", element: <BreachReportPage /> },
       { path: "/o/:orgId/data-map-report", element: <DataMapReportPage /> },

@@ -90,12 +90,31 @@ export async function resolvePolicy(tx: Tx, organizationId: string, requestType:
       jurisdiction: { in: [jurisdiction?.trim() || 'DEFAULT', 'DEFAULT'] },
     },
   });
-  const policy =
+  let policy =
     candidates.find((c) => c.jurisdiction === (jurisdiction?.trim() || 'DEFAULT')) ??
     candidates.find((c) => c.jurisdiction === 'DEFAULT');
+  if (!policy && (await seedDefaultPolicies(tx, organizationId))) {
+    policy = await tx.dsrSlaPolicy.findFirst({ where: { organizationId, requestType, isActive: true, jurisdiction: 'DEFAULT' } }) ?? undefined;
+  }
   if (!policy)
     throw Errors.validation(
       `No active SLA policy configured for ${requestType}. An administrator must configure one before the workflow can start.`,
     );
   return policy;
+}
+
+/**
+ * A new organization has no deadlines configured, and without one a request workflow cannot start.
+ * The first time one is needed, standard deadlines are added for every request type: 30 days to reply, one extension of up to 30 days
+ * (60 for complaints, so the total stays inside 90 days), reminders at 7, 3 and 1 days, and a different person approves the outcome.
+ * An administrator can change them any time under Request workflow > Deadlines.
+ */
+async function seedDefaultPolicies(tx: Tx, organizationId: string): Promise<boolean> {
+  const rows = await tx.$executeRaw`
+    INSERT INTO dsr_sla_policies (id, organization_id, request_type, jurisdiction, name, response_days, day_type, at_risk_threshold_pct, allow_clock_pause, max_extensions, max_extension_days, reminder_offset_days, holidays, require_separation_of_duties, is_active, created_by_id, created_at, updated_at)
+    SELECT gen_random_uuid(), ${organizationId}::uuid, t.type, 'DEFAULT', 'Standard deadline (30 days)', 30, 'CALENDAR', 80, true, 1, CASE WHEN t.type = 'GRIEVANCE' THEN 60 ELSE 30 END, ARRAY[7, 3, 1], ARRAY[]::text[], true, true, m.user_id, now(), now()
+    FROM unnest(ARRAY['ACCESS', 'DATA_PORTABILITY', 'RECTIFICATION', 'ERASURE', 'RESTRICTION', 'OBJECTION', 'GRIEVANCE']) AS t(type)
+    CROSS JOIN LATERAL (SELECT user_id FROM memberships WHERE organization_id = ${organizationId}::uuid AND status = 'active' ORDER BY created_at LIMIT 1) m
+    ON CONFLICT (organization_id, request_type, jurisdiction) DO NOTHING`;
+  return rows > 0;
 }
