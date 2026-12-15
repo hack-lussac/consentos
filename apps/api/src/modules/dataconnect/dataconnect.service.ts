@@ -235,6 +235,26 @@ export class DataConnectService {
     return { results };
   }
 
+  /** Looks an email address up in every connected system without tying it to a request (for the "everything we hold on this person" report). */
+  async lookup(ctx: OrgContext, a: Actor, email: string) {
+    const rows = await this.tx(ctx, a, (tx) => this.rows(tx, ctx.orgId));
+    const results: { connectionId: string; provider: Provider; providerName: string; name: string; status: "found" | "not_found" | "error"; records: FoundRecord[]; error: string | null }[] = [];
+    for (const row of rows) {
+      try {
+        const { records } = await this.connector(row).find(email);
+        results.push({ connectionId: row.id, provider: row.provider, providerName: LABEL[row.provider], name: row.name, status: records.length ? "found" : "not_found", records, error: null });
+      } catch (e) {
+        const msg = e instanceof ConnectorError ? e.message : "The search failed.";
+        if (!(e instanceof ConnectorError)) this.logger.warn({ err: e, provider: row.provider }, "data connection lookup failed");
+        results.push({ connectionId: row.id, provider: row.provider, providerName: LABEL[row.provider], name: row.name, status: "error", records: [], error: msg });
+      }
+    }
+    await this.tx(ctx, a, (tx) => this.log(tx, ctx, a, "data_connection.person_lookup", "organization", ctx.orgId, {
+      systems: results.map((r) => ({ provider: r.provider, name: r.name, status: r.status, count: r.records.length })),
+    }));
+    return results;
+  }
+
   async runs(ctx: OrgContext, a: Actor, requestId: string) {
     return this.tx(ctx, a, async (tx) => {
       await this.request(tx, ctx.orgId, requestId);

@@ -47,6 +47,7 @@ export const NAV: NavSection[] = [
       { label: "Requests", path: "/privacy", permission: "privacy_ops:read", hint: "People asking to see, correct or delete data" },
       { label: "Request workflow", path: "/dsr", permission: "dsr:read", hint: "Stages, approvals and deadlines" },
       { label: "Reply templates", path: "/privacy-templates", permission: "privacy_ops:read", hint: "Ready-made messages to the person" },
+      { label: "Find a person", path: "/person-report", permission: "privacy_ops:manage", hint: "Everything held on one person, in every database and connected system" },
     ] },
     { label: "Parental consent", path: "/dpdp/guardians", icon: "family", permission: "compliance:read", hint: "Parents and guardians agree for children" },
     { label: "Consent Managers", path: "/dpdp/consent-managers", icon: "handshake", permission: "compliance:read", hint: "Consent people give through a registered Consent Manager" },

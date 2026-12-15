@@ -56,6 +56,8 @@ import { DataConnectService, dataConnectRouter } from "../modules/dataconnect/in
 import { DiscoveryService, discoveryRouter } from "../modules/discovery/index.js";
 import { VendorService, vendorRouter } from "../modules/vendors/index.js";
 import { vendorPlusRouter } from "../modules/vendors/vendor-plus.routes.js";
+import { PersonReportService } from "../modules/discovery/person-report.js";
+import { personReportRouter } from "../modules/discovery/person-report.routes.js";
 import { publicRequestRouter } from "../modules/privacy/public-request.routes.js";
 import { breachReportRouter } from "../modules/breaches/breach-report.routes.js";
 import { TrainingService, trainingRouter } from "../modules/training/index.js";
@@ -165,7 +167,8 @@ export function buildApi(deps: ApiDeps): Api {
   router.use(tenantGate(access));
   router.use("/auth", auth.router);
   // Customer systems (Shopify, HubSpot, Salesforce): find and erase a person's data for privacy requests.
-  router.use(dataConnectRouter({ svc: new DataConnectService(deps.db, audit, deps.logger), authenticate: auth.authenticate, resolver: permissions }));
+  const dataConnectService = new DataConnectService(deps.db, audit, deps.logger);
+  router.use(dataConnectRouter({ svc: dataConnectService, authenticate: auth.authenticate, resolver: permissions }));
   router.use(accessRouter({ svc: access, authenticate: auth.authenticate, resolver: permissions }));
   router.use(orgs.router);
   router.use(auditR);
@@ -235,8 +238,10 @@ export function buildApi(deps: ApiDeps): Api {
   }));
   router.use(vendorPlusRouter({ db: deps.db, vendors: vendorService, email, publicWebUrl: config.publicWebUrl, limiter, authenticate: auth.authenticate, resolver: permissions }));
   router.use(publicRequestRouter({ db: deps.db, limiter, email, publicWebUrl: config.publicWebUrl, resolveKey: async (k) => { const x = await consent.service.resolvePublicKey(k); return x ? { organizationId: x.organizationId, websiteId: x.websiteId, name: x.name } : null; } }));
+  const discoveryService = new DiscoveryService(deps.db, audit, { records: recordsService, email, publicWebUrl: config.publicWebUrl, warn: (msg, err) => deps.logger.warn({ err }, msg) });
+  router.use(personReportRouter({ service: new PersonReportService(discoveryService, dataConnectService), authenticate: auth.authenticate, resolver: permissions }));
   router.use(discoveryRouter({
-    service: new DiscoveryService(deps.db, audit, { records: recordsService, email, publicWebUrl: config.publicWebUrl, warn: (msg, err) => deps.logger.warn({ err }, msg) }),
+    service: discoveryService,
     authenticate: auth.authenticate,
     resolver: permissions,
   }));

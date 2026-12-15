@@ -74,6 +74,7 @@ import { DataConnectionsPage } from "./pages/data-connections";
 import { AccessPage } from "./pages/access";
 import { SubjectPortalPage } from "./pages/portal";
 import { PrivacyRequestPage } from "./pages/privacy-request";
+import { PersonReportPage } from "./pages/person-report";
 
 // The design preview ships its own global stylesheet; lazy-loading keeps it off every other page.
 
@@ -135,6 +136,7 @@ const router = createBrowserRouter([
       { path: "/o/:orgId/privacy", element: <PrivacyRequestsPage /> },
       { path: "/o/:orgId/dsr", element: <DsrPage /> },
       { path: "/o/:orgId/privacy-templates", element: <PrivacyTemplatesPage /> },
+      { path: "/o/:orgId/person-report", element: <PersonReportPage /> },
       { path: "/o/:orgId/privacy-record/:requestId", element: <PrivacyRecordPage /> },
       { path: "/o/:orgId/vendor-risk-report", element: <VendorRiskReportPage /> },
       { path: "/o/:orgId/breaches/:breachId/report", element: <BreachReportPage /> },

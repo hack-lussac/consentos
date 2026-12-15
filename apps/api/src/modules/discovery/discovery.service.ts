@@ -15,7 +15,7 @@ import type { RecordsService } from "../records/records.service.js";
 import {
   CATEGORY_LABEL, GAP_WORDS, SENSITIVITY_RANK, TYPES, classifyAll, typeOf, type FoundColumn, type Sensitivity,
 } from "./classifier.js";
-import { countPerson, scanPostgres, testPostgres, type PgConfig, type PgScanResult, type PgSecret } from "./pg-scanner.js";
+import { countPerson, countPersonPhone, scanPostgres, testPostgres, type PgConfig, type PgScanResult, type PgSecret } from "./pg-scanner.js";
 import { MAX_CONTENT, PLATFORM_FIELDS, parseSchemaText, readForms, scanFile, scanPlatform, type ScanColumns } from "./scanners.js";
 
 export interface Actor { userId: string | null; requestId?: string | null; ip?: string | null }
@@ -601,6 +601,30 @@ export class DiscoveryService {
     }
     await this.tx(orgId, a, (tx) => this.log(tx, orgId, a, "discovery.person_searched", "discovery_source", sources[0]?.id ?? orgId, { emailRef: sha(`${orgId}:${em}`), sources: out.length }));
     return { sourcesSearched: out.length, results: out, note: out.length ? null : "No database source has an email column to search yet. Add a PostgreSQL source and scan it first." };
+  }
+
+  /** Same as findPerson, by phone number: columns found as phone numbers are searched by their last 10 digits. Counts only. */
+  async findPersonPhone(ctx: OrgContext, a: Actor, phone: string) {
+    const orgId = ctx.orgId;
+    const last10 = clean(phone).replace(/\D/g, "").slice(-10);
+    if (last10.length < 10) throw new BadRequestError("Enter a phone number with at least 10 digits.");
+    const { sources, targets } = await this.tx(orgId, a, async (tx) => {
+      const sources = (await this.sourceSql(tx, orgId, null)).filter((s) => s.type === "POSTGRES");
+      const targets = await tx.$queryRaw<{ source_id: string; location: string; column_name: string }[]>`
+        SELECT source_id, location, column_name FROM discovery_findings WHERE organization_id = ${orgId}::uuid AND kind = 'PHONE' AND status IN ('NEW', 'CONFIRMED') AND confidence >= 60`;
+      return { sources, targets };
+    });
+    const out: { sourceId: string; sourceName: string; error: string | null; places: { location: string; column: string; count: number | null; error?: string }[] }[] = [];
+    for (const s of sources) {
+      const mine = targets.filter((t) => t.source_id === s.id).map((t) => ({ location: t.location, column: t.column_name }));
+      if (!mine.length) continue;
+      try {
+        const places = await countPersonPhone(s.config as unknown as PgConfig, JSON.parse(decryptSecret(s.secret_encrypted!)) as PgSecret, mine, last10);
+        out.push({ sourceId: s.id, sourceName: s.name, error: null, places });
+      } catch (e) { out.push({ sourceId: s.id, sourceName: s.name, error: messageOf(e), places: [] }); }
+    }
+    await this.tx(orgId, a, (tx) => this.log(tx, orgId, a, "discovery.person_searched", "discovery_source", sources[0]?.id ?? orgId, { phoneRef: sha(`${orgId}:${last10}`), sources: out.length }));
+    return { sourcesSearched: out.length, results: out, note: out.length ? null : "No database source has a phone column to search yet. Add a PostgreSQL source and scan it first." };
   }
 
   // ------------------------------------------------------------------------------------------------ settings, alerts and fix tasks

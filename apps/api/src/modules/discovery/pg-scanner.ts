@@ -121,6 +121,22 @@ export async function scanPostgres(cfg: PgConfig, secret: PgSecret, words: Map<s
   });
 }
 
+/** Counts, per table, the rows that hold one phone number (compared by its last 10 digits, so +91 and spacing do not matter). Counts only. */
+export async function countPersonPhone(cfg: PgConfig, secret: PgSecret, targets: { location: string; column: string }[], last10: string): Promise<{ location: string; column: string; count: number | null; error?: string }[]> {
+  return withClient(cfg, secret, async (c) => {
+    const out: { location: string; column: string; count: number | null; error?: string }[] = [];
+    for (const t of targets.slice(0, 100)) {
+      const parts = t.location.split(".");
+      const [schema, table] = parts.length === 2 ? [parts[0]!, parts[1]!] : ["public", t.location];
+      try {
+        const r = await c.query<{ n: string }>(`SELECT count(*)::text AS n FROM ${q(schema)}.${q(table)} WHERE right(regexp_replace(${q(t.column)}::text, '\\D', '', 'g'), 10) = $1`, [last10]);
+        out.push({ location: t.location, column: t.column, count: Number(r.rows[0]?.n ?? 0) });
+      } catch (e) { out.push({ location: t.location, column: t.column, count: null, error: friendly(e) }); }
+    }
+    return out;
+  });
+}
+
 /** Counts, per table, the rows that belong to one e-mail address. Counts only; no row is returned. */
 export async function countPerson(cfg: PgConfig, secret: PgSecret, targets: { location: string; column: string }[], email: string): Promise<{ location: string; column: string; count: number | null; error?: string }[]> {
   return withClient(cfg, secret, async (c) => {
