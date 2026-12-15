@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { PlatformGuides } from "../components/PlatformGuides";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
 import { api, ApiError } from "../lib/api";
@@ -71,6 +72,7 @@ function InstallSteps({ install }: { install: Install }) {
       <CopyBlock label="1. Paste as the first line inside <head> on every page" text={install.snippet} />
       <CopyBlock label="2. Optional: where your cookie policy page should list the cookies" text={install.cookiePolicySnippet} />
       <CopyBlock label="3. Optional: a link that reopens the cookie settings (for your footer)" text={install.settingsLinkSnippet} />
+      <PlatformGuides install={install} />
       <p className="mt-3 text-xs text-muted">
         That's all. ANTIMORA shows the banner, holds back Google Analytics, Google Ads, Meta Pixel, Hotjar, LinkedIn, TikTok,
         Clarity, YouTube and map embeds until the visitor agrees, records every choice, and keeps the cookie list up to date with

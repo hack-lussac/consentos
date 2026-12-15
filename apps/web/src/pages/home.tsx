@@ -69,7 +69,7 @@ function CreateOrganization() {
     mutationFn: (v: OrgForm) => api.post<{ id: string }>("/organizations", v),
     onSuccess: async (org) => {
       await qc.invalidateQueries({ queryKey: ["orgs"] });
-      navigate(`/o/${org.id}`);
+      navigate(`/o/${org.id}/onboarding`);
     },
     onError: (err) => {
       if (err instanceof ApiError && err.status === 409) form.setError("slug", { message: err.message });

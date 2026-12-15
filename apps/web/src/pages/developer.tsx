@@ -24,6 +24,33 @@ function isFromAntimora(rawBody, headers, secret) {
   return sig.length === want.length && timingSafeEqual(Buffer.from(sig), Buffer.from(want));
 }`;
 
+const verifyPy = `import hmac, hashlib, time
+
+def is_from_antimora(raw_body: bytes, headers, secret: str) -> bool:
+    ts = headers.get("X-Antimora-Timestamp", "")
+    sig = headers.get("X-Antimora-Signature", "").removeprefix("v1=")
+    if not ts.isdigit() or abs(time.time() - int(ts)) > 300:
+        return False
+    want = hmac.new(secret.encode(), ts.encode() + b"." + raw_body, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(sig, want)`;
+
+const verifyPhp = `<?php
+function is_from_antimora(string $raw, array $h, string $secret): bool {
+  $ts  = $h['X-Antimora-Timestamp'] ?? '';
+  $sig = preg_replace('/^v1=/', '', $h['X-Antimora-Signature'] ?? '');
+  if (!ctype_digit($ts) || abs(time() - (int)$ts) > 300) return false;
+  return hash_equals(hash_hmac('sha256', $ts . '.' . $raw, $secret), $sig);
+}`;
+
+const EVENTS: { name: string; when: string; sample: string }[] = [
+  { name: "consent.created", when: "A visitor makes a consent choice.", sample: '{ "subjectRef": "customer-123", "purposes": ["analytics"] }' },
+  { name: "consent.withdrawn", when: "A visitor withdraws consent.", sample: '{ "subjectRef": "customer-123", "purposes": ["marketing"] }' },
+  { name: "privacy_request.created", when: "A new privacy request arrives.", sample: '{ "requestId": "…", "type": "ERASURE", "status": "SUBMITTED" }' },
+  { name: "privacy_request.updated", when: "A request changes status.", sample: '{ "requestId": "…", "status": "COMPLETED" }' },
+  { name: "banner.published", when: "Someone publishes the cookie banner for a website.", sample: '{ "websiteId": "…", "version": 4 }' },
+  { name: "breach.created", when: "A breach is logged.", sample: '{ "breachId": "…" }' },
+];
+
 export function DeveloperPortalPage() {
   const { orgId = "" } = useParams();
   const integrations = orgId ? `/o/${orgId}/integrations` : "/";
@@ -65,7 +92,7 @@ export function DeveloperPortalPage() {
         <ul className="list-disc space-y-2 pl-5 text-sm text-muted">
           <li>Any website: the one-line snippet from Websites shows the banner and holds back trackers. On the page, <code>window.Antimora</code> lets your code read consent or open the preferences.</li>
           <li>Shopify, HubSpot and Salesforce: connect them under Customer systems to find and delete a person's data for privacy requests.</li>
-          <li>WordPress, Shopify theme and Google Tag Manager: ask the ANTIMORA team for the add-on and its setup guide.</li>
+          <li>WordPress: download the ANTIMORA Consent plugin from Websites, under Install. Shopify, Wix, Squarespace, Webflow and Google Tag Manager have step-by-step guides in the same place.</li>
         </ul>
       </Section>
       <Section title="Checking webhooks come from ANTIMORA">
@@ -74,6 +101,30 @@ export function DeveloperPortalPage() {
           body, made with your endpoint's secret. Reject old timestamps and compare in constant time.
         </p>
         <pre className="mt-3 overflow-x-auto rounded-lg bg-slate-950 p-4 text-xs text-slate-100"><code>{verify}</code></pre>
+        <p className="mt-4 text-sm text-muted">Python</p>
+        <pre className="mt-1 overflow-x-auto rounded-lg bg-slate-950 p-4 text-xs text-slate-100"><code>{verifyPy}</code></pre>
+        <p className="mt-4 text-sm text-muted">PHP</p>
+        <pre className="mt-1 overflow-x-auto rounded-lg bg-slate-950 p-4 text-xs text-slate-100"><code>{verifyPhp}</code></pre>
+      </Section>
+      <Section title="Events you can subscribe to">
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[32rem] text-left text-sm">
+            <thead><tr className="text-muted"><th className="py-1 pr-3">Event</th><th className="py-1 pr-3">Sent when</th><th className="py-1">Example data</th></tr></thead>
+            <tbody>
+              {EVENTS.map((e) => (
+                <tr key={e.name} className="border-t border-rule align-top">
+                  <td className="py-2 pr-3"><code>{e.name}</code></td>
+                  <td className="py-2 pr-3 text-muted">{e.when}</td>
+                  <td className="py-2"><code className="text-xs">{e.sample}</code></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="mt-3 text-sm text-muted">Every delivery is a JSON body with <code>id</code>, <code>type</code>, <code>created_at</code> and the event data (<code>data</code>, shown above). Your endpoint should answer with a 2xx within a few seconds; failed deliveries are retried and can be re-sent from the delivery log.</p>
+      </Section>
+      <Section title="Full API reference">
+        <p className="text-sm text-muted">The machine-readable reference for the public API is at <code>/api/v1/openapi-public.json</code>. Import it into Postman, Insomnia or a code generator.</p>
       </Section>
     </div>
   );

@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { PlatformGuides } from "../components/PlatformGuides";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { Badge, Button, Notice, PageHeader, SelectField, TextField } from "../components/ui";
@@ -357,6 +358,7 @@ function InstallStep({ orgId, sites, status, siteId, onSite, canManage, refresh,
       )}
       <p>Copy this line and paste it as the <strong>first line inside &lt;head&gt;</strong> on every page of the site (in WordPress, Shopify or Wix, use the "header code" setting). It shows the banner and holds back analytics and advertising tags until the visitor agrees.</p>
       {s && <CopyBlock label="Paste first in <head>" text={s.install.snippet} />}
+      {s && <PlatformGuides install={s.install} />}
       <div className="flex flex-wrap items-center gap-3">
         <div className="min-w-0 flex-1">{state()}</div>
         <Button variant="secondary" onClick={refresh} disabled={refreshing}>{refreshing ? "Checking…" : "Check now"}</Button>

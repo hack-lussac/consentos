@@ -22,6 +22,7 @@ export const webhookBody = z.object({
       "consent.withdrawn",
       "privacy_request.created",
       "privacy_request.updated",
+      "banner.published",
       "breach.created",
       "breach.updated",
       "breach.notified",

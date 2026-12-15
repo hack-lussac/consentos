@@ -64,6 +64,10 @@ export class BannerService {
         organizationId: orgId, actorUserId: actor.userId, actorType: "user", action: "banner.published", resourceType: "website",
         resourceId: websiteId, requestId: actor.requestId ?? null, sourceIp: null, metadata: { version: row!.version },
       });
+      const hooks = await tx.webhookEndpoint.findMany({ where: { organizationId: orgId, isActive: true, events: { has: "banner.published" } }, select: { id: true } });
+      if (hooks.length) {
+        await tx.webhookDelivery.createMany({ data: hooks.map((h) => ({ organizationId: orgId, endpointId: h.id, eventType: "banner.published", payload: { websiteId, version: row!.version } })) });
+      }
       return { version: row!.version, note: "Live within 5 minutes (the snippet is cached by browsers for up to 5 minutes)." };
     });
   }
