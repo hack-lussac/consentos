@@ -65,7 +65,7 @@ export function PricingPage() {
                   {p.monthlyInr === 0 ? "Start free" : "Start 14-day trial"}
                 </Link>
               )} />
-              <p className="text-center text-xs text-muted">{data.gstNote} Online payment is coming soon; for now we invoice you once you choose a plan.</p>
+              <p className="text-center text-xs text-muted">{data.gstNote} Sign in and open Plan to pay online and get a GST invoice.</p>
               {enterprise && (
                 <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-rule bg-surface p-6">
                   <div>

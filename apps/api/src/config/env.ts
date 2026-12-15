@@ -50,6 +50,9 @@ const envSchema = z
     EMAIL_FROM: z.string().email().default("no-reply@consentos.local"),
     // Where "Upgrade" and "Talk to us" on the pricing and Plan pages send people (optional).
     SALES_EMAIL: z.string().email().optional(),
+    RAZORPAY_KEY_ID: z.string().regex(/^rzp_(test|live)_[A-Za-z0-9]+$/, "RAZORPAY_KEY_ID must look like rzp_test_xxxx or rzp_live_xxxx").optional(),
+    RAZORPAY_KEY_SECRET: z.string().min(8).optional(),
+    RAZORPAY_WEBHOOK_SECRET: z.string().min(8).optional(),
     LOGIN_MAX_ATTEMPTS_PER_EMAIL: z.coerce.number().int().min(1).default(10),
     LOGIN_MAX_ATTEMPTS_PER_IP: z.coerce.number().int().min(1).default(50),
     AUTH_RATE_WINDOW_SECONDS: z.coerce.number().int().min(1).default(900),
@@ -144,6 +147,7 @@ export type Config = Readonly<{
   }>;
   email: Readonly<{ transport: "console" | "capture" | "resend"; from: string; resendApiKey: string | null }>;
   salesEmail: string | null;
+  razorpay: { keyId: string; keySecret: string; webhookSecret: string | null } | null;
   rateLimitPrefix: string;
   mfa: Readonly<{ encryptionKey: Buffer; issuer: string }>;
   consent: Readonly<{ subjectRefKey: Buffer }>;
@@ -197,6 +201,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     }),
     email: Object.freeze({ transport: e.EMAIL_TRANSPORT, from: e.EMAIL_FROM, resendApiKey: e.RESEND_API_KEY ?? null }),
     salesEmail: e.SALES_EMAIL ?? null,
+    razorpay: e.RAZORPAY_KEY_ID && e.RAZORPAY_KEY_SECRET ? { keyId: e.RAZORPAY_KEY_ID, keySecret: e.RAZORPAY_KEY_SECRET, webhookSecret: e.RAZORPAY_WEBHOOK_SECRET ?? null } : null,
     rateLimitPrefix: e.RATE_LIMIT_PREFIX,
     mfa: Object.freeze({ encryptionKey: Buffer.from(e.MFA_ENCRYPTION_KEY, "base64"), issuer: e.MFA_ISSUER }),
     consent: Object.freeze({ subjectRefKey: Buffer.from(e.SUBJECT_REF_KEY, "base64") }),

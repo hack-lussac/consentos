@@ -5,8 +5,9 @@ import clsx from "clsx";
 import { Notice, PageHeader, Section } from "../components/ui";
 import { BillingToggle, Comparison, LIMIT_ROWS, PlanCards, amount, type Catalog, type Plan, type Resource } from "../components/pricing";
 import { api, ApiError } from "../lib/api";
-import { useOrg } from "../lib/hooks";
+import { useCan, useOrg } from "../lib/hooks";
 import { fmtDate } from "../lib/format";
+import { Checkout, type Billing } from "../components/Checkout";
 
 type OrgPlan = {
   plan: Plan | null;
@@ -22,6 +23,11 @@ export function PlanPage() {
   const { orgId = "" } = useParams();
   const org = useOrg(orgId).data;
   const [yearly, setYearly] = useState(false);
+  const [buying, setBuying] = useState<Plan | null>(null);
+  const canPay = useCan(orgId)("organization:update");
+  const billing = useQuery({ queryKey: ["billing", orgId], queryFn: () => api.get<Billing>(`/organizations/${orgId}/billing`), retry: false });
+  const invoices = useQuery({ queryKey: ["invoices", orgId], queryFn: () => api.get<{ data: { id: string; number: string; planName: string; period: string; periodEnd: string; totalPaise: number; issuedAt: string }[] }>(`/organizations/${orgId}/billing/invoices`) });
+  const online = billing.data?.enabled === true;
   const mine = useQuery({ queryKey: ["plan", orgId], queryFn: () => api.get<OrgPlan>(`/organizations/${orgId}/plan`) });
   const catalog = useQuery({
     queryKey: ["plans-catalog"], staleTime: 300_000,
@@ -80,13 +86,27 @@ export function PlanPage() {
         </Section>
       )}
 
-      <Section title="Change plan" description={contact ? "Choose a plan and we’ll switch you over and send a GST invoice. Online payment is coming soon." : "To change plan, contact the ANTIMORA team. Online payment is coming soon."}
+      {(invoices.data?.data.length ?? 0) > 0 && (
+        <Section title="Invoices" description="Your GST invoices. Open one to print it or save it as a PDF.">
+          <ul className="divide-y divide-rule text-sm">
+            {invoices.data!.data.map((i) => (
+              <li key={i.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
+                <span><Link to={`/o/${orgId}/invoices/${i.id}`} className="font-semibold underline">{i.number}</Link> <span className="text-muted">· {i.planName}, {i.period}, until {fmtDate(i.periodEnd)}</span></span>
+                <span className="tabular-nums">₹{(i.totalPaise / 100).toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span>
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
+
+      <Section title="Change plan" description={online ? "Pay online and your plan switches on straight away, with a GST invoice. Prices exclude 18% GST." : contact ? "Choose a plan and we’ll switch you over and send a GST invoice." : "To change plan, contact the ANTIMORA team."}
         actions={<BillingToggle yearly={yearly} onChange={setYearly} />}>
         {catalog.isError && <Notice tone="error">Prices couldn’t be loaded.</Notice>}
         {catalog.data && (
           <div className="flex flex-col gap-6 pt-3">
             <PlanCards plans={catalog.data.plans} yearly={yearly} current={m?.plan?.key === "professional" ? "growth" : m?.plan?.key} action={(p) => {
               if (p.key === m?.plan?.key) return <p className="py-2.5 text-center text-sm font-semibold text-notary">This is your plan</p>;
+              if (online && canPay && p.monthlyInr !== null && p.monthlyInr > 0) return <button type="button" onClick={() => setBuying(p)} className="rounded-lg bg-notary px-4 py-2.5 text-center text-sm font-semibold text-white hover:bg-notary/90">Pay for {p.name}</button>;
               const href = ask(p);
               return href ? <a href={href} className="rounded-lg border border-rule px-4 py-2.5 text-center text-sm font-semibold hover:bg-paper">Choose {p.name}</a>
                 : <span className="text-sm text-muted">Contact us to switch</span>;
@@ -107,6 +127,7 @@ export function PlanPage() {
           </div>
         )}
       </Section>
+      {buying && <Checkout orgId={orgId} plan={buying} period={yearly ? "yearly" : "monthly"} orgName={org?.name ?? ""} mode={billing.data?.mode ?? null} onClose={() => setBuying(null)} />}
     </div>
   );
 }

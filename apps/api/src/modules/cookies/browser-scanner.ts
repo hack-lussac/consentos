@@ -19,6 +19,8 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import type { Duplex } from "node:stream";
 import { isPublicIpAddress } from "../integrations/index.js";
 import { isForbiddenHostname, resolvePublicHost } from "./safe-target.js";
+import { pickExtraPages } from "./cookie-sense.js";
+import { matchStorageKey, matchTracker } from "./tracker-catalog.js";
 
 export type ScanPhase = "PRE_CONSENT" | "POST_CONSENT";
 export interface ScannedCookie {
@@ -37,6 +39,20 @@ export interface BrowserScanResult {
   consentAction: ConsentAction;
   finalUrl: string;
   blockedRequests: number;
+  /** Home page plus the extra pages that were opened. */
+  pagesScanned: number;
+  /** Trackers that set no cookie: storage keys, pixels and scripts from known tracking services. */
+  trackers: ScannedTracker[];
+  /** What happened when consent was withdrawn (only tried after a banner was accepted). */
+  withdrawal: WithdrawalOutcome;
+}
+export interface ScannedTracker { kind: "STORAGE" | "PIXEL" | "REQUEST"; name: string; host: string; vendor: string; category: "FUNCTIONAL" | "ANALYTICS" | "ADVERTISING"; phase: ScanPhase }
+export interface WithdrawalOutcome {
+  /** WITHDRAWN: a control was found and used. NO_CONTROL: there was nothing we could use. NOT_RUN: no banner was accepted. */
+  status: "WITHDRAWN" | "NO_CONTROL" | "NOT_RUN";
+  method: string | null;
+  cookiesAfter: { name: string; domain: string }[];
+  trackersAfter: ScannedTracker[];
 }
 
 const SCAN_BUDGET_MS = Number(process.env.COOKIE_SCANNER_TIMEOUT_MS ?? 90_000);
@@ -322,7 +338,181 @@ let running = 0;
 const MAX_CONCURRENT = Math.max(1, Number(process.env.COOKIE_SCANNER_MAX_CONCURRENT ?? 2));
 export const browserScanSlotsFree = () => running < MAX_CONCURRENT;
 
-export async function runBrowserScan(targetUrl: string): Promise<BrowserScanResult> {
+// --------------------------------------------------------------------------- the scan itself
+
+const REJECT_SELECTORS = [
+  "#onetrust-reject-all-handler", ".ot-pc-refuse-all-handler", "#CybotCookiebotDialogBodyButtonDecline", "#CybotCookiebotDialogBodyLevelButtonLevelOptinDeclineAll",
+  ".cky-btn-reject", "#didomi-notice-disagree-button", ".cmplz-deny", ".cc-deny", "[data-testid='uc-deny-all-button']", "button.sp_choice_type_13", "#wt-cli-reject-btn",
+];
+const REJECT_TEXT = /^\s*(reject|reject all|reject all cookies|reject non-essential|reject optional|decline|decline all|decline cookies|deny|deny all|refuse|refuse all|only necessary|necessary only|only essential|essential only|use necessary cookies only|withdraw|withdraw consent|opt out)\s*$/i;
+const SETTINGS_SELECTORS = ["#ot-sdk-btn", ".ot-sdk-show-settings", "#CookiebotWidget", ".cky-btn-revisit", "#cmplz-manage-consent", "[data-cookie-settings]", "[data-consentos-open]", ".consentos-manage", "a[href='#cookie-settings']"];
+const SETTINGS_TEXT = /(cookie (settings|preferences|choices)|manage (cookies|consent|preferences)|privacy (settings|choices)|change (my )?consent|your privacy choices)/i;
+
+/** Opens the preference screen of the visitor's consent tool again and refuses everything, the way a visitor withdrawing consent would. */
+async function withdrawConsent(page: Page): Promise<string | null> {
+  // The ANTIMORA SDK has a withdraw call of its own.
+  const sdk = await page.evaluate(`(async () => { const c = window.ConsentOS; if (c && typeof c.withdrawConsent === "function") { try { await c.withdrawConsent(); return true; } catch (e) { return false; } } return false; })()`).catch(() => false);
+  if (sdk) return "ANTIMORA SDK withdrawConsent()";
+  // Other consent tools: reopen their preference screen through their own page API, or by clicking their "cookie settings" link.
+  const opened = await page.evaluate(`(() => { const w = window; try {
+    if (w.OneTrust && w.OneTrust.ToggleInfoDisplay) { w.OneTrust.ToggleInfoDisplay(); return "OneTrust"; }
+    if (w.Cookiebot && w.Cookiebot.renew) { w.Cookiebot.renew(); return "Cookiebot"; }
+    if (w.Didomi && w.Didomi.preferences && w.Didomi.preferences.show) { w.Didomi.preferences.show(); return "Didomi"; }
+    if (w.UC_UI && w.UC_UI.showFirstLayer) { w.UC_UI.showFirstLayer(); return "Usercentrics"; }
+    if (w.cookieyes && w.cookieyes.showSettings) { w.cookieyes.showSettings(); return "CookieYes"; }
+  } catch (e) {} return null; })()`).catch(() => null) as string | null;
+  let how = opened;
+  if (!how) {
+    for (const frame of page.frames()) {
+      for (const sel of SETTINGS_SELECTORS) {
+        const el = frame.locator(sel).first();
+        if (await el.isVisible().catch(() => false) && await el.click({ timeout: 2_500 }).then(() => true, () => false)) { how = `settings link ${sel}`; break; }
+      }
+      if (how) break;
+    }
+  }
+  if (!how) {
+    for (const role of ["button", "link"] as const) {
+      const el = page.getByRole(role, { name: SETTINGS_TEXT }).first();
+      if (await el.isVisible().catch(() => false) && await el.click({ timeout: 2_500 }).then(() => true, () => false)) { how = "settings link by its text"; break; }
+    }
+  }
+  if (!how) return null;
+  await page.waitForTimeout(1_000);
+  for (const frame of page.frames()) {
+    for (const sel of REJECT_SELECTORS) {
+      const el = frame.locator(sel).first();
+      if (await el.isVisible().catch(() => false) && await el.click({ timeout: 2_500 }).then(() => true, () => false)) return `${how}, then ${sel}`;
+    }
+  }
+  for (const frame of page.frames()) {
+    for (const role of ["button", "link"] as const) {
+      const el = frame.getByRole(role, { name: REJECT_TEXT }).first();
+      if (await el.isVisible().catch(() => false) && await el.click({ timeout: 2_500 }).then(() => true, () => false)) return `${how}, then refuse`;
+    }
+  }
+  return null;
+}
+
+/**
+ * Drives one scan in an already-open browser page: load the home page, accept the banner, visit a few more pages, then
+ * (optionally) withdraw consent and look at what is still there. Kept free of the network protections, which belong to the
+ * caller, so it can be tested against a local site.
+ */
+export async function driveScan(page: Page, context: import("playwright-core").BrowserContext, targetUrl: string,
+  opts: { extraPages: number; withdraw: boolean; deadline: number }): Promise<Omit<BrowserScanResult, "blockedRequests">> {
+  page.on("dialog", (dialog) => void dialog.dismiss().catch(() => undefined));
+  const requests: { url: string; type: string }[] = [];
+  page.on("request", (r) => { if (requests.length < 3000) requests.push({ url: r.url(), type: r.resourceType() }); });
+
+  const response = await page.goto(targetUrl, { waitUntil: "domcontentloaded", timeout: 30_000 });
+  if (!response) throw new Error("The website did not respond.");
+  if (response.status() >= 400) throw new Error(`Website returned HTTP ${response.status()}.`);
+  await settle(page, 2_000);
+
+  const storageNow = async (): Promise<string[]> => {
+    const keys = await page.evaluate(`(() => { const o = []; for (const st of [window.localStorage, window.sessionStorage]) { try { for (let i = 0; i < st.length; i++) o.push(st.key(i)); } catch (e) {} } return o; })()`).catch(() => []) as string[];
+    return keys.slice(0, 300);
+  };
+  const heldScripts = async () => new Set(await page.evaluate(
+    `Array.from(document.scripts).filter((s) => s.src && s.type && !/^(text|application)\\/(x-)?(java|ecma)script$|^module$/i.test(s.type.trim())).map((s) => s.src)`,
+  ).catch(() => [] as string[]) as string[]);
+
+  const trackers = new Map<string, ScannedTracker>();
+  const noteTrackers = (reqs: { url: string; type: string }[], keys: string[], phase: ScanPhase, into: Map<string, ScannedTracker>, held: Set<string>) => {
+    for (const r of reqs) {
+      const t = matchTracker(r.url);
+      if (!t || (r.type === "script" && held.has(r.url))) continue;   // a script a consent tool held back never ran
+      let host = ""; try { host = new URL(r.url).hostname; } catch { continue; }
+      const kind = r.type === "image" || r.type === "ping" || r.type === "beacon" ? "PIXEL" : "REQUEST";
+      const k = `${kind}|${t.vendor}|${host}`;
+      const had = into.get(k);
+      if (!had || (had.phase === "POST_CONSENT" && phase === "PRE_CONSENT")) into.set(k, { kind, name: t.vendor, host, vendor: t.vendor, category: t.category, phase });
+    }
+    for (const key of keys) {
+      const t = matchStorageKey(key);
+      if (!t) continue;
+      const k = `STORAGE|${key}|`;
+      if (!into.has(k) || (into.get(k)!.phase === "POST_CONSENT" && phase === "PRE_CONSENT")) into.set(k, { kind: "STORAGE", name: key.slice(0, 200), host: "", vendor: t.vendor, category: t.category, phase });
+    }
+  };
+
+  const preRequests = requests.length;
+  const before = await context.cookies();
+  noteTrackers(requests.slice(0, preRequests), await storageNow(), "PRE_CONSENT", trackers, await heldScripts());
+  const accepted = await clickAccept(page);
+  if (accepted) await settle(page, 3_000);
+  let after = accepted ? await context.cookies() : before;
+  const phaseOfLater: ScanPhase = accepted ? "POST_CONSENT" : "PRE_CONSENT";
+  noteTrackers(requests.slice(preRequests), await storageNow(), phaseOfLater, trackers, new Set());
+
+  // Other parts of a site (login, cart, blog) often set cookies the home page does not: open a few of them as well.
+  let pagesScanned = 1;
+  const home = page.url();
+  if (opts.extraPages > 0) {
+    const hrefs = await page.$$eval("a[href]", (as) => as.slice(0, 300).map((a) => String((a as unknown as { href?: string }).href ?? ""))).catch(() => [] as string[]);
+    const started = Date.now();
+    for (const url of pickExtraPages(hrefs, home, opts.extraPages)) {
+      if (Date.now() - started > 30_000 || Date.now() > opts.deadline - 25_000) break;
+      const mark = requests.length;
+      const ok = await page.goto(url, { waitUntil: "domcontentloaded", timeout: 15_000 }).then((r) => !!r && r.status() < 400, () => false);
+      if (!ok) continue;
+      await settle(page, 1_200);
+      pagesScanned++;
+      noteTrackers(requests.slice(mark), await storageNow(), phaseOfLater, trackers, new Set());
+    }
+    if (pagesScanned > 1) after = await context.cookies();
+  }
+
+  const key = (c: { name: string; domain: string; path: string }) => `${c.name}\u0000${c.domain.replace(/^\./, "").toLowerCase()}\u0000${c.path}`;
+  const preKeys = new Set(before.map(key));
+  const seen = new Map<string, ScannedCookie>();
+  for (const c of [...before, ...after]) {
+    const k = key(c);
+    if (seen.has(k) || seen.size >= MAX_COOKIES) continue;
+    seen.set(k, {
+      name: c.name.slice(0, 256),
+      domain: c.domain.replace(/^\./, "").toLowerCase().slice(0, 255),
+      path: (c.path || "/").slice(0, 512),
+      secure: c.secure,
+      httpOnly: c.httpOnly,
+      sameSite: c.sameSite ?? null,
+      duration: humanDuration(c.expires),
+      // With no banner to accept, nothing the site sets on any page was agreed to.
+      phase: preKeys.has(k) || !accepted ? "PRE_CONSENT" : "POST_CONSENT",
+    });
+  }
+
+  // Withdrawal test: take consent back, load the home page again, and see what the site sets or loads now.
+  let withdrawal: WithdrawalOutcome = { status: "NOT_RUN", method: null, cookiesAfter: [], trackersAfter: [] };
+  if (accepted && opts.withdraw && Date.now() < opts.deadline - 12_000) {
+    await page.goto(home, { waitUntil: "domcontentloaded", timeout: 15_000 }).catch(() => undefined);
+    await settle(page, 1_000);
+    const method = await withdrawConsent(page);
+    if (!method) {
+      withdrawal = { status: "NO_CONTROL", method: null, cookiesAfter: [], trackersAfter: [] };
+    } else {
+      await settle(page, 2_000);
+      const mark = requests.length;
+      await page.goto(home, { waitUntil: "domcontentloaded", timeout: 15_000 }).catch(() => undefined);
+      await settle(page, 2_500);
+      const later = new Map<string, ScannedTracker>();
+      noteTrackers(requests.slice(mark), await storageNow(), "POST_CONSENT", later, await heldScripts());
+      withdrawal = {
+        status: "WITHDRAWN", method,
+        cookiesAfter: (await context.cookies()).map((c) => ({ name: c.name.slice(0, 256), domain: c.domain.replace(/^\./, "").toLowerCase().slice(0, 255) })).slice(0, MAX_COOKIES),
+        trackersAfter: [...later.values()].slice(0, 100),
+      };
+    }
+  }
+
+  return { cookies: [...seen.values()], consentAction: accepted ? "ACCEPTED" : "NO_BANNER_FOUND", finalUrl: home, pagesScanned, trackers: [...trackers.values()].slice(0, 200), withdrawal };
+}
+
+/** Extra pages to open after the home page: 4 normally, 2 on a small server. */
+export const defaultExtraPages = () => (lowMemoryMode() ? 2 : 4);
+
+export async function runBrowserScan(targetUrl: string, opts: { extraPages?: number; withdraw?: boolean } = {}): Promise<BrowserScanResult> {
   const pw = await loadPlaywright();
   const executablePath = pw ? chromiumPath(pw) : null;
   if (!pw || !executablePath) throw new Error("Browser scanner is not installed.");
@@ -352,41 +542,8 @@ export async function runBrowserScan(targetUrl: string): Promise<BrowserScanResu
       return route.continue();
     });
     const page = await context.newPage();
-    page.on("dialog", (dialog) => void dialog.dismiss().catch(() => undefined));
-
-    const response = await page.goto(targetUrl, { waitUntil: "domcontentloaded", timeout: 30_000 });
-    if (!response) throw new Error("The website did not respond.");
-    if (response.status() >= 400) throw new Error(`Website returned HTTP ${response.status()}.`);
-    await settle(page, 2_000);
-
-    const before = await context.cookies();
-    const accepted = await clickAccept(page);
-    if (accepted) await settle(page, 3_000);
-    const after = accepted ? await context.cookies() : before;
-
-    const key = (c: { name: string; domain: string; path: string }) => `${c.name}\u0000${c.domain.replace(/^\./, "").toLowerCase()}\u0000${c.path}`;
-    const preKeys = new Set(before.map(key));
-    const seen = new Map<string, ScannedCookie>();
-    for (const c of [...before, ...after]) {
-      const k = key(c);
-      if (seen.has(k) || seen.size >= MAX_COOKIES) continue;
-      seen.set(k, {
-        name: c.name.slice(0, 256),
-        domain: c.domain.replace(/^\./, "").toLowerCase().slice(0, 255),
-        path: (c.path || "/").slice(0, 512),
-        secure: c.secure,
-        httpOnly: c.httpOnly,
-        sameSite: c.sameSite ?? null,
-        duration: humanDuration(c.expires),
-        phase: preKeys.has(k) ? "PRE_CONSENT" : "POST_CONSENT",
-      });
-    }
-    return {
-      cookies: [...seen.values()],
-      consentAction: accepted ? "ACCEPTED" : "NO_BANNER_FOUND",
-      finalUrl: page.url(),
-      blockedRequests: proxy.blocked() + blockedInBrowser,
-    };
+    const result = await driveScan(page, context, targetUrl, { extraPages: opts.extraPages ?? 0, withdraw: opts.withdraw ?? false, deadline: Date.now() + SCAN_BUDGET_MS - 8_000 });
+    return { ...result, blockedRequests: proxy.blocked() + blockedInBrowser };
   })();
 
   let timer: NodeJS.Timeout | undefined;

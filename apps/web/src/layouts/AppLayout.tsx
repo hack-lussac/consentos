@@ -7,6 +7,9 @@ import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { useCan, useMyOrgs } from "../lib/hooks";
 import { useTenant } from "../lib/tenant";
+import { CommandPalette, OPEN_SEARCH } from "../components/CommandPalette";
+import { NotificationBell } from "../components/NotificationBell";
+import { ThemeToggle } from "../components/ThemeToggle";
 import { SectionBar, SideNav } from "./navigation";
 
 // ------------------------------------------------------------------------------------------ icons
@@ -80,6 +83,11 @@ export function AppLayout() {
     if (outside) navigate(`/o/${tenant.id}`, { replace: true });
   }, [tenant, orgId, location.pathname, navigate]);
 
+  // An organization this person doesn't belong to (a stale bookmark, a mistyped id): back to their own list instead of a broken page.
+  useEffect(() => {
+    if (!tenant && orgs && orgId && !orgs.some((o) => o.id === orgId)) navigate("/", { replace: true });
+  }, [tenant, orgs, orgId, navigate]);
+
   const signOut = async () => {
     await api.logout();
     qc.clear();
@@ -127,6 +135,18 @@ export function AppLayout() {
         )}
       </div>
 
+      {orgId && (
+        <div className="mx-3 mb-3 flex items-center gap-2">
+          <button type="button" onClick={() => window.dispatchEvent(new Event(OPEN_SEARCH))} aria-label="Search pages"
+            className="flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2 text-left text-sm text-white/60 hover:bg-white/10 hover:text-white">
+            <svg viewBox="0 0 20 20" aria-hidden="true" className="h-4 w-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"><circle cx="9" cy="9" r="5.5" /><path d="m13.2 13.2 3.3 3.3" /></svg>
+            <span className="flex-1 truncate">Search</span>
+            <kbd className="hidden rounded border border-white/15 px-1.5 text-[0.65rem] text-white/50 lg:inline">Ctrl K</kbd>
+          </button>
+          {can("compliance:read") && <NotificationBell key={orgId} orgId={orgId} />}
+        </div>
+      )}
+
       <nav aria-label="Organization" className="nav-scroll flex-1 space-y-4 overflow-y-auto px-3 pb-4">
         {orgId ? (
           <SideNav orgId={orgId} can={can} linkClass={navLink}
@@ -160,6 +180,7 @@ export function AppLayout() {
             className={({ isActive }) => clsx("rounded-md p-1.5 hover:bg-white/10 hover:text-white", isActive ? "bg-white/10 text-white" : "text-white/65")}>
             <Icon name="lock" />
           </NavLink>
+          <ThemeToggle />
           <button onClick={signOut} title="Sign out" aria-label="Sign out" className="rounded-md p-1.5 text-white/65 hover:bg-white/10 hover:text-white">
             <Icon name="exit" />
           </button>
@@ -170,6 +191,7 @@ export function AppLayout() {
 
   return (
     <div className="min-h-screen md:flex">
+      <CommandPalette orgId={orgId} can={can} />
       <a
         href="#main"
         className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded focus:bg-surface focus:px-3 focus:py-2"

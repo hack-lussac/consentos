@@ -6,7 +6,7 @@ import { api, ApiError } from "../lib/api";
 import { useCan } from "../lib/hooks";
 import { fmtDateTime } from "../lib/format";
 
-type Settings = { weeklySummary: boolean; summaryDay: number; autopilot: boolean; lastSummaryAt: string | null; lastSummaryScore: number | null; lastAutopilotAt: string | null };
+type Settings = { weeklySummary: boolean; summaryDay: number; autopilot: boolean; lastSummaryAt: string | null; lastSummaryScore: number | null; lastAutopilotAt: string | null; autoRequests: boolean; autoVendors: boolean; autoTasks: boolean; monthlyReport: boolean; lastReportAt: string | null };
 type Check = { key: string; label: string; level: "OK" | "WARN" | "PROBLEM"; text: string };
 type Data = { settings: Settings; log: { id: string; kind: string; detail: string; at: string }[]; health: { checks: Check[]; workerAt: string | null; status: "OK" | "WARN" | "PROBLEM" } };
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -30,11 +30,16 @@ export function AutomationPage() {
   const [flash, setFlash] = useState<{ tone: "success" | "error"; text: string } | null>(null);
   const q = useQuery({ queryKey: ["automation", orgId], queryFn: () => api.get<Data>(`/organizations/${orgId}/automation`), refetchInterval: 60_000 });
   const save = useMutation({
-    mutationFn: (b: Partial<Pick<Settings, "weeklySummary" | "summaryDay" | "autopilot">>) => api.request<Settings>("PUT", `/organizations/${orgId}/automation`, b),
+    mutationFn: (b: Partial<Pick<Settings, "weeklySummary" | "summaryDay" | "autopilot" | "autoRequests" | "autoVendors" | "autoTasks" | "monthlyReport">>) => api.request<Settings>("PUT", `/organizations/${orgId}/automation`, b),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["automation", orgId] }), onError: (e) => setFlash({ tone: "error", text: errorText(e) }),
   });
   const send = useMutation({
     mutationFn: () => api.post<{ sent: number }>(`/organizations/${orgId}/automation/send-summary`),
+    onSuccess: (r) => setFlash(r.sent ? { tone: "success", text: "Sent. Check your inbox in a minute." } : { tone: "error", text: "Nothing was sent. Email may not be set up yet; see System health below." }),
+    onError: (e) => setFlash({ tone: "error", text: errorText(e) }),
+  });
+  const sendReport = useMutation({
+    mutationFn: () => api.post<{ sent: number }>(`/organizations/${orgId}/automation/send-report`),
     onSuccess: (r) => setFlash(r.sent ? { tone: "success", text: "Sent. Check your inbox in a minute." } : { tone: "error", text: "Nothing was sent. Email may not be set up yet; see System health below." }),
     onError: (e) => setFlash({ tone: "error", text: errorText(e) }),
   });
@@ -47,19 +52,31 @@ export function AutomationPage() {
       {d && (
         <>
           <div className="grid gap-6 lg:grid-cols-2">
-            <Section title="Autopilot" description="Safe setup work that happens by itself. It never publishes anything: you stay in charge of what goes live.">
+            <Section title="Autopilot" description="Setup and follow-up work that happens by itself, from the moment a client adds their data.">
               <Toggle checked={d.settings.autopilot} disabled={!manage || save.isPending} onChange={(v) => save.mutate({ autopilot: v })} label="Do the setup work automatically"
                 hint="Sorts cookies it recognises into groups after each scan, and drafts a privacy notice for each website that has none." />
+              <div className="flex flex-col gap-3 border-t border-rule pt-3">
+                <Toggle checked={d.settings.autoRequests} disabled={!manage || save.isPending || !d.settings.autopilot} onChange={(v) => save.mutate({ autoRequests: v })} label="Handle new privacy requests"
+                  hint="Gives each new request an owner (whoever has the fewest open), emails the person to confirm it arrived and when to expect an answer, and tells the owner." />
+                <Toggle checked={d.settings.autoVendors} disabled={!manage || save.isPending || !d.settings.autopilot} onChange={(v) => save.mutate({ autoVendors: v })} label="Fill the vendor register"
+                  hint="Adds the companies found in your cookie scans and data list. They start as 'no agreement', so the gaps are visible." />
+                <Toggle checked={d.settings.autoTasks} disabled={!manage || save.isPending || !d.settings.autopilot} onChange={(v) => save.mutate({ autoTasks: v })} label="Open and close fix tasks"
+                  hint="Opens a task for each serious data finding (due in 14 days) and closes it when a re-scan no longer finds the data." />
+              </div>
+              <p className="text-sm text-muted">Anything that publishes or deletes stays manual: banners, privacy notices and erasing data wait for a person's click.</p>
               <p className="text-sm text-muted">{d.settings.lastAutopilotAt ? `Last checked ${fmtDateTime(d.settings.lastAutopilotAt)}.` : "Not run yet. It starts a few minutes after you add a website."}</p>
             </Section>
             <Section title="Weekly summary" description="One short email with your score, what needs attention and the week's activity, sent to everyone who manages compliance.">
               <Toggle checked={d.settings.weeklySummary} disabled={!manage || save.isPending} onChange={(v) => save.mutate({ weeklySummary: v })} label="Email the weekly summary"
                 hint="New organizations get their first one after three days." />
+              <Toggle checked={d.settings.monthlyReport} disabled={!manage || save.isPending} onChange={(v) => save.mutate({ monthlyReport: v })} label="Email a monthly report"
+                hint="On the 1st of each month: every area in a few lines, with a link to the full audit report." />
               <div className="flex flex-wrap items-end gap-3">
                 <SelectField label="Send on" value={d.settings.summaryDay} disabled={!manage || save.isPending} onChange={(e) => save.mutate({ summaryDay: Number(e.target.value) })}>
                   {DAYS.map((n, i) => <option key={n} value={i}>{n}</option>)}
                 </SelectField>
                 {manage && <Button variant="secondary" disabled={send.isPending} onClick={() => { setFlash(null); send.mutate(); }}>{send.isPending ? "Sending…" : "Send me one now"}</Button>}
+                {manage && <Button variant="secondary" disabled={sendReport.isPending} onClick={() => { setFlash(null); sendReport.mutate(); }}>{sendReport.isPending ? "Sending…" : "Send me the monthly report"}</Button>}
               </div>
               <p className="text-sm text-muted">{d.settings.lastSummaryAt ? `Last sent ${fmtDateTime(d.settings.lastSummaryAt)}${d.settings.lastSummaryScore !== null ? `, score ${d.settings.lastSummaryScore}` : ""}.` : "Not sent yet."}</p>
             </Section>

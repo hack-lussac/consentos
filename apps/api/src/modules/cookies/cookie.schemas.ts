@@ -24,3 +24,5 @@ export const updateCookieBody = z.strictObject({
   purpose: z.string().trim().max(1000).optional(),
   provider: z.string().trim().max(200).nullable().optional(),
 }).refine((value) => Object.keys(value).length > 0, "Provide at least one field to update");
+
+export const acceptSuggestionsBody = z.strictObject({ ids: z.array(z.string().uuid()).min(1).max(500).optional() });

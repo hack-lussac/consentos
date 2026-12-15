@@ -1,0 +1,23 @@
+/* Fine-tuning found by checking every page at laptop and phone size. */
+
+/* A fieldset or panel never grows wider than the screen; wide tables scroll inside their own box instead of stretching the page. */
+#main fieldset, #main section, #main .overflow-x-auto { min-width: 0; max-width: 100%; }
+/* Hidden screen-reader text inside a scrolling table would otherwise sit outside the box and widen the page. */
+.overflow-x-auto { position: relative; }
+
+/* Keyboard users always see where they are. */
+:focus-visible { outline: 2px solid rgb(var(--seal)); outline-offset: 2px; }
+
+/* People who ask their device for less motion get none. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
+
+/* Long words and links (emails, URLs, IDs) wrap instead of pushing the page sideways. */
+#main p, #main li, #main dd, #main td { overflow-wrap: anywhere; }
+#main table td { overflow-wrap: break-word; }
+
+/* Printing: only the page itself. */
+@media print {
+  .no-print, aside, [role="dialog"] { display: none !important; }
+}

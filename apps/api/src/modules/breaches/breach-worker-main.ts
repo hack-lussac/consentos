@@ -39,10 +39,9 @@ const vendors = new VendorService(db, new AuditService(db), { email, publicWebUr
 const training = new TrainingService(db, new AuditService(db), { email, publicWebUrl: config.publicWebUrl, warn: (m) => process.stdout.write(`${new Date().toISOString()} breach-worker ${m}\n`) });
 const automation = new AutomationService(db, new AuditService(db), {
   email, publicWebUrl: config.publicWebUrl, emailTransport: config.email.transport, publicApiUrl: process.env.PUBLIC_API_URL ?? `http://localhost:${process.env.PORT ?? 4000}`,
-  alertEmail: process.env.ALERT_EMAIL || null, dpdp: new DpdpService(db, new AuditService(db), null, { publicWebUrl: config.publicWebUrl }),
+  alertEmail: process.env.ALERT_EMAIL || null, vendors, dpdp: new DpdpService(db, new AuditService(db), null, { publicWebUrl: config.publicWebUrl }),
   warn: (m) => process.stdout.write(`${new Date().toISOString()} breach-worker ${m}\n`),
 });
-let lastSelfCheck = 0;
 const log = (msg: string) => process.stdout.write(`${new Date().toISOString()} breach-worker ${msg}\n`);
 
 let busy = false;
@@ -101,7 +100,7 @@ async function run() {
       log(`automation failed: ${error instanceof Error ? error.message : "unknown error"}`);
     }
     try {
-      if (Date.now() - lastSelfCheck > 20 * 3_600_000) { lastSelfCheck = Date.now(); const c = await automation.selfCheck(now); log(`self-check: ${c.status}${c.alerted ? " (alert emailed)" : ""}`); }
+      if (await automation.selfCheckDue(now)) { const c = await automation.selfCheck(now); log(`self-check: ${c.status}${c.alerted ? " (alert emailed)" : ""}`); }
       await automation.beat("worker", true, "run finished");
     } catch (error) {
       log(`self-check failed: ${error instanceof Error ? error.message : "unknown error"}`);

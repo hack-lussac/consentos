@@ -3,6 +3,10 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { createBrowserRouter, Navigate, RouterProvider } from "react-router-dom";
 import "./index.css";
+import "./finetune.css";
+import { NotFoundPage } from "./pages/not-found";
+import "./theme-switch.css";
+import "./lib/theme";
 import "./theme-ledger.css";
 import { AppLayout } from "./layouts/AppLayout";
 import { ApiError } from "./lib/api";
@@ -52,6 +56,7 @@ import { DpdpConsentManagersPage } from "./pages/dpdp-consent-managers";
 import { DpdpScanPage } from "./pages/dpdp-scan";
 import { PricingPage } from "./pages/pricing";
 import { PlanPage } from "./pages/plan";
+import { InvoicePage } from "./pages/invoice";
 import { GuardianPage } from "./pages/guardian";
 import { OnboardingPage } from "./pages/onboarding";
 import { DataConnectionsPage } from "./pages/data-connections";
@@ -134,12 +139,14 @@ const router = createBrowserRouter([
       { path: "/o/:orgId/dpdp/consent-managers", element: <DpdpConsentManagersPage /> },
       { path: "/o/:orgId/dpdp/scan", element: <DpdpScanPage /> },
       { path: "/o/:orgId/plan", element: <PlanPage /> },
+      { path: "/o/:orgId/invoices/:id", element: <InvoicePage /> },
       { path: "/onboarding", element: <OnboardingPage /> },
       { path: "/o/:orgId/onboarding", element: <OnboardingPage /> },
       { path: "/o/:orgId/members", element: <MembersPage /> },
       { path: "/o/:orgId/roles", element: <RolesPage /> },
       { path: "/o/:orgId/access", element: <AccessPage /> },
       { path: "/o/:orgId/audit", element: <AuditPage /> },
+      { path: "/o/:orgId/*", element: <NotFoundPage /> },
     ],
   },
   { path: "*", element: <Navigate to="/" replace /> },

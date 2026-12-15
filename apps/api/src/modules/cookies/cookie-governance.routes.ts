@@ -28,6 +28,8 @@ export function cookieGovernanceRouter(d: { db: Db; audit: AuditService; consent
   r.get(base, ...read, validate({ params: site }), async (req, res) => { res.json(await svc.policy(P(req).orgId!, a(req), P(req).websiteId!)); });
   r.post(`${base}/publish`, ...manage, validate({ params: site, body: z.strictObject({ note: z.string().max(2000).optional(), reconsent: z.array(category).max(3).default([]) }) }),
     async (req, res) => { res.json(await svc.publish(P(req).orgId!, a(req), P(req).websiteId!, req.body)); });
+  r.get(`${base}/text`, ...read, validate({ params: site }), async (req, res) => { res.set("Cache-Control", "no-store").json(await svc.policyText(P(req).orgId!, a(req), P(req).websiteId!)); });
+  r.get(`${base}/health`, ...read, validate({ params: site }), async (req, res) => { res.set("Cache-Control", "no-store").json(await svc.health(P(req).orgId!, a(req), P(req).websiteId!)); });
   r.get(`${base}/versions/:version`, ...read, validate({ params: ver }), async (req, res) => { res.json(await svc.version(P(req).orgId!, a(req), P(req).websiteId!, Number(P(req).version))); });
   r.get(`${base}/versions/:version/export.csv`, ...read, validate({ params: ver }), async (req, res) => {
     const body = await svc.exportCsv(P(req).orgId!, a(req), P(req).websiteId!, Number(P(req).version));

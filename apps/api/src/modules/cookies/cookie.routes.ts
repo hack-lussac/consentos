@@ -3,7 +3,7 @@ import { validate } from "../../middleware/validate.js";
 import { orgContext, requirePermission, type PermissionResolver } from "../permissions/index.js";
 import { CookieService } from "./cookie.service.js";
 import { CookieScheduleService } from "./cookie-schedule.service.js";
-import { alertIdParams, alertListQuery, cookieIdParams, createScanBody, orgOnlyParams, scanChangesParams, scanParams, scheduleBody, updateCookieBody } from "./cookie.schemas.js";
+import { acceptSuggestionsBody, alertIdParams, alertListQuery, cookieIdParams, createScanBody, orgOnlyParams, scanChangesParams, scanParams, scheduleBody, updateCookieBody } from "./cookie.schemas.js";
 import type { Db } from "../../database/index.js";
 
 export function cookieRouter(d: { db: Db; authenticate: RequestHandler; resolver: PermissionResolver }): Router {
@@ -13,6 +13,7 @@ export function cookieRouter(d: { db: Db; authenticate: RequestHandler; resolver
   const base = "/organizations/:orgId/websites/:websiteId";
   r.use(`${base}/cookie-scans`, d.authenticate);
   r.use(`${base}/cookies`, d.authenticate);
+  r.use(`${base}/trackers`, d.authenticate);
   r.use(`${base}/cookie-schedule`, d.authenticate);
   r.use("/organizations/:orgId/cookie-alerts", d.authenticate);
   const inOrg = orgContext(d.resolver);
@@ -31,6 +32,15 @@ export function cookieRouter(d: { db: Db; authenticate: RequestHandler; resolver
   });
   r.post(`${base}/cookies/auto-classify`, ...manage, validate({ params: scanParams }), async (req, res) => {
     res.json(await svc.autoClassify(req.org!.orgId, req.auth!.userId, req.params.websiteId as string));
+  });
+  r.get(`${base}/trackers`, ...read, validate({ params: scanParams }), async (req, res) => {
+    res.json({ data: await svc.listTrackers(req.org!.orgId, req.auth!.userId, req.params.websiteId as string) });
+  });
+  r.post(`${base}/cookies/accept-suggestions`, ...manage, validate({ params: scanParams, body: acceptSuggestionsBody }), async (req, res) => {
+    res.json(await svc.acceptSuggestions(req.org!.orgId, req.auth!.userId, req.params.websiteId as string, req.body.ids));
+  });
+  r.post(`${base}/cookies/archive-stale`, ...manage, validate({ params: scanParams }), async (req, res) => {
+    res.json(await svc.archiveStale(req.org!.orgId, req.auth!.userId, req.params.websiteId as string));
   });
   r.get("/organizations/:orgId/cookie-scanner", d.authenticate, ...read, validate({ params: orgOnlyParams }), async (_req, res) => {
     res.json(await svc.scannerInfo());

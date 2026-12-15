@@ -1,3 +1,4 @@
+import { PolicyWording } from "../components/PolicyWording";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
@@ -9,6 +10,7 @@ import { fmtDateTime } from "../lib/format";
 type Website = { id: string; name: string };
 type Cookie = { name: string; domain: string; path: string; category: string; provider: string | null; purpose: string; previousCategory?: string };
 type Policy = {
+  suggestedNote?: string;
   current: { version: number; publishedAt: string | null; count: number };
   pending: { added: Cookie[]; removed: Cookie[]; changed: Cookie[]; newCategories: string[]; suggestReconsent: string[]; unclassified: number; hasChanges: boolean };
   versions: { version: number; publishedAt: string; publishedBy: string | null; note: string; count: number; changes: { added: number; removed: number; changed: number }; reconsent: string[] }[];
@@ -118,6 +120,7 @@ function Versions({ orgId }: { orgId: string }) {
                     <label className="flex flex-col gap-1 text-sm">
                       <span className="font-semibold">What changed (optional, kept with the version)</span>
                       <input className="h-10 rounded-lg border border-rule bg-surface px-3" maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Added the Meta pixel for ad measurement" />
+                      {!note && q.data?.suggestedNote && <button type="button" onClick={() => setNote(q.data!.suggestedNote!)} className="self-start text-xs font-semibold text-notary underline">Use a note written from the changes</button>}
                     </label>
                     <div><Button disabled={publish.isPending || p.pending.unclassified > 0} onClick={() => publish.mutate()}>{publish.isPending ? "Publishing…" : `Publish version ${p.current.version + 1}`}</Button></div>
                   </div>
@@ -148,6 +151,7 @@ function Versions({ orgId }: { orgId: string }) {
               </div>
             )}
           </section>
+          {siteId && <PolicyWording orgId={orgId} websiteId={siteId} />}
         </>
       )}
     </div>

@@ -1,3 +1,4 @@
+import { driftCounts } from "./cookie-sense.js";
 import { withTenant, type Db } from "../../database/index.js";
 import { NotFoundError } from "../../common/errors.js";
 import type { EmailSender } from "../notifications/index.js";
@@ -17,6 +18,8 @@ export interface ScanChanges {
 type Due = { website_id: string; origin: string; frequency: Frequency; notify_emails: boolean; website_name: string; org_name: string };
 
 /** Scheduled scans, change detection between scans, and alerts. */
+interface Signals { withdrawalFailed: boolean; newTrackers: string[]; drift: { added: number; removed: number; changed: number; fingerprint: string } | null }
+
 export class CookieScheduleService {
   constructor(private readonly db: Db) {}
 
@@ -143,7 +146,7 @@ export class CookieScheduleService {
         const result = await cookies.scan(orgId, null, item.website_id, item.origin, "auto");
         scanId = result.id;
         const changes = await this.scanChanges(orgId, null, item.website_id, scanId);
-        const alert = await this.recordAlert(orgId, item.website_id, scanId, changes);
+        const alert = await this.recordAlert(orgId, item.website_id, scanId, changes, await this.signals(orgId, item.website_id, scanId));
         await this.finishRun(orgId, item.website_id, scanId, null);
         log(`scan ${item.website_name}: ${result.cookieCount} cookies, ${changes.added.length} new, ${changes.removed.length} removed, ${changes.newViolations.length} new violations`);
         if (alert && item.notify_emails) await this.emailAlert(orgId, item, alert, email, publicWebUrl, log);
@@ -162,17 +165,52 @@ export class CookieScheduleService {
       WHERE organization_id = ${orgId}::uuid AND website_id = ${websiteId}::uuid`);
   }
 
+  /**
+   * What else a scheduled scan found that deserves an alert: consent withdrawal that stopped working, new trackers before consent,
+   * and a published cookie policy that no longer matches the cookies. The same policy drift is reported once, not on every scan.
+   */
+  private async signals(orgId: string, websiteId: string, scanId: string): Promise<Signals> {
+    return withTenant(this.db, { organizationId: orgId, userId: null }, async (tx) => {
+      const [now] = await tx.$queryRaw<{ result: string | null }[]>`SELECT withdrawal_result AS result FROM cookie_scans WHERE id = ${scanId}::uuid AND organization_id = ${orgId}::uuid`;
+      const [prev] = await tx.$queryRaw<{ result: string | null }[]>`
+        SELECT withdrawal_result AS result FROM cookie_scans WHERE organization_id = ${orgId}::uuid AND website_id = ${websiteId}::uuid AND status = 'COMPLETED'
+          AND withdrawal_result IS NOT NULL AND id <> ${scanId}::uuid ORDER BY started_at DESC LIMIT 1`;
+      const trackers = await tx.$queryRaw<{ vendor: string | null; name: string }[]>`
+        SELECT vendor, name FROM tracker_inventory WHERE organization_id = ${orgId}::uuid AND website_id = ${websiteId}::uuid AND first_scan_id = ${scanId}::uuid
+          AND set_before_consent AND category IN ('ANALYTICS','ADVERTISING') AND archived_at IS NULL LIMIT 20`;
+      const [ver] = await tx.$queryRaw<{ cookies: { name: string; domain: string; path: string; category: string }[] }[]>`
+        SELECT cookies FROM cookie_policy_versions WHERE organization_id = ${orgId}::uuid AND website_id = ${websiteId}::uuid ORDER BY version DESC LIMIT 1`;
+      let drift: Signals["drift"] = null;
+      if (ver) {
+        const cur = await tx.$queryRaw<{ name: string; domain: string; path: string; category: string }[]>`
+          SELECT cookie_name AS name, domain, cookie_path AS path, category::text AS category FROM cookie_inventory
+          WHERE organization_id = ${orgId}::uuid AND website_id = ${websiteId}::uuid AND archived_at IS NULL LIMIT 2000`;
+        const d = driftCounts(ver.cookies, cur);
+        if (d.added + d.removed + d.changed > 0) {
+          const [lastAlert] = await tx.$queryRaw<{ fp: string | null }[]>`
+            SELECT details->'drift'->>'fingerprint' AS fp FROM cookie_scan_alerts
+            WHERE organization_id = ${orgId}::uuid AND website_id = ${websiteId}::uuid AND details->'drift' IS NOT NULL ORDER BY created_at DESC LIMIT 1`;
+          if (lastAlert?.fp !== d.fingerprint) drift = d;
+        }
+      }
+      return { withdrawalFailed: now?.result === "FAILED" && prev?.result !== "FAILED", newTrackers: trackers.map((t) => t.vendor ?? t.name), drift };
+    });
+  }
+
   /** Stores an alert when the scan found something worth a person's attention. */
-  private async recordAlert(orgId: string, websiteId: string, scanId: string, c: ScanChanges) {
+  private async recordAlert(orgId: string, websiteId: string, scanId: string, c: ScanChanges, x: Signals = { withdrawalFailed: false, newTrackers: [], drift: null }) {
     const parts: string[] = [];
+    if (x.withdrawalFailed) parts.push("tracking continues after consent is withdrawn");
+    if (x.newTrackers.length) parts.push(`${x.newTrackers.length} new tracker${x.newTrackers.length === 1 ? "" : "s"} load before consent (${x.newTrackers.slice(0, 3).join(", ")})`);
     if (c.newViolations.length) parts.push(`${c.newViolations.length} new cookie${c.newViolations.length === 1 ? "" : "s"} set before consent`);
     if (c.added.length) parts.push(`${c.added.length} new cookie${c.added.length === 1 ? "" : "s"}`);
     if (c.removed.length) parts.push(`${c.removed.length} removed`);
+    if (x.drift) parts.push(`your published cookie policy is out of date (${x.drift.added} new, ${x.drift.removed} gone, ${x.drift.changed} regrouped)`);
     if (!parts.length) return null;
     if (c.unclassified) parts.push(`${c.unclassified} unclassified`);
-    const severity = c.newViolations.length ? "HIGH" : "INFO";
+    const severity = c.newViolations.length || x.withdrawalFailed || x.newTrackers.length ? "HIGH" : "INFO";
     const summary = parts.join(", ");
-    const details = { added: c.added, removed: c.removed, newViolations: c.newViolations, unclassified: c.unclassified, previousScanId: c.previousScanId };
+    const details = { added: c.added, removed: c.removed, newViolations: c.newViolations, unclassified: c.unclassified, previousScanId: c.previousScanId, withdrawalFailed: x.withdrawalFailed, newTrackers: x.newTrackers, drift: x.drift };
     await withTenant(this.db, { organizationId: orgId, userId: null }, (tx) => tx.$executeRaw`
       INSERT INTO cookie_scan_alerts (organization_id, website_id, scan_id, severity, summary, details)
       VALUES (${orgId}::uuid, ${websiteId}::uuid, ${scanId}::uuid, ${severity}, ${summary}, ${JSON.stringify(details)}::jsonb)`);
@@ -199,7 +237,7 @@ export class CookieScheduleService {
             websiteName: item.website_name,
             severity: alert.severity,
             summary: alert.summary,
-            newViolations: names(alert.changes.newViolations),
+            newViolations: names(alert.changes.newViolations) || alert.summary,
             added: names(alert.changes.added),
             link: `${publicWebUrl}/`,
           },

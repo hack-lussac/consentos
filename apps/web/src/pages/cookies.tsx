@@ -3,6 +3,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useParams } from "react-router-dom";
 import { api, ApiError } from "../lib/api";
 import { durationText, fmtDateTime } from "../lib/format";
+import { CookieHealth } from "../components/CookieHealth";
+import { TrackersPanel } from "../components/TrackersPanel";
 
 type Website = {
   id: string;
@@ -29,6 +31,11 @@ type Cookie = {
   lastDetectedAt?: string;
   setBeforeConsent?: boolean;
   preConsentStatus?: "VIOLATION" | "REVIEW" | "OK" | null;
+  confidence?: "high" | "medium" | "low";
+  suggestedCategory?: string | null;
+  suggestedReason?: string | null;
+  missedScans?: number;
+  lifetimeDays?: number | null;
 };
 
 type Scan = {
@@ -269,14 +276,14 @@ export function CookieManagementPage() {
 
   const autoClassify = useMutation({
     mutationFn: () =>
-      api.post<{ classified: number; remaining: number; knownPatterns: number }>(
+      api.post<{ classified: number; suggested?: number; remaining: number; knownPatterns: number }>(
         `/organizations/${orgId}/websites/${selectedId}/cookies/auto-classify`,
         {},
       ),
     onSuccess: async (result) => {
       setMessage(
-        `Auto-classified ${result.classified} cookies using ${result.knownPatterns} known-cookie rules. ` +
-          `${result.remaining} still need manual review.`,
+        `Sorted ${result.classified} cookies using ${result.knownPatterns} known-cookie rules and your earlier choices. ` +
+          `${result.suggested ?? 0} have a suggestion waiting for you; ${result.remaining} still need a decision.`,
       );
       await qc.invalidateQueries({ queryKey: ["cookies", orgId, selectedId] });
     },
@@ -435,7 +442,10 @@ export function CookieManagementPage() {
         ))}
       </section>
 
-      <section className="space-y-4 rounded-xl border border-rule bg-surface p-5">
+            {selectedId && <CookieHealth orgId={orgId} websiteId={selectedId} onMessage={setMessage} />}
+      {selectedId && <TrackersPanel orgId={orgId} websiteId={selectedId} />}
+
+<section className="space-y-4 rounded-xl border border-rule bg-surface p-5">
         <h2 className="font-semibold">Website scanner</h2>
 
         <label className="block text-sm">
@@ -636,7 +646,7 @@ export function CookieManagementPage() {
             disabled={!selectedId || autoClassify.isPending || !counts.unclassified}
             onClick={() => autoClassify.mutate()}
             className="rounded-md border border-rule px-3 py-2 text-sm disabled:opacity-50"
-            title="Classify unknown cookies using the built-in list of known cookies"
+            title="Sort unknown cookies using the known-cookie list and your earlier choices, and suggest a group for the rest"
           >
             {autoClassify.isPending ? "Classifying…" : `Auto-classify (${counts.unclassified})`}
           </button>
@@ -733,6 +743,16 @@ export function CookieManagementPage() {
                     <td className="py-3 pr-3">{cookie.domain}</td>
                     <td className="py-3 pr-3">
                       {cookie.category}
+                      {cookie.category === "UNCLASSIFIED" && cookie.suggestedCategory && (
+                        <p className="mt-1 text-xs" title={cookie.suggestedReason ?? undefined}>
+                          <span className="text-muted">Suggested: </span><b>{cookie.suggestedCategory}</b>
+                          <span className="text-muted"> ({cookie.confidence === "medium" ? "likely" : "a guess"})</span>
+                          <button onClick={() => setEditing({ ...cookie, category: cookie.suggestedCategory! })} className="ml-1 font-semibold text-notary underline">Review</button>
+                        </p>
+                      )}
+                      {cookie.classificationSource === "memory" && (
+                        <span className="ml-1 rounded bg-paper px-1.5 py-0.5 text-[10px] uppercase text-muted" title="Sorted the same way as on another website of yours">remembered</span>
+                      )}
                       {cookie.classificationSource === "auto" && (
                         <span className="ml-1 rounded bg-paper px-1.5 py-0.5 text-[10px] uppercase text-muted" title="Classified automatically from the known-cookie list">
                           auto
@@ -744,7 +764,11 @@ export function CookieManagementPage() {
                         {consentLabel[consentKey(cookie)]!.text}
                       </span>
                     </td>
-                    <td className="py-3 pr-3">{durationText(cookie.duration)}</td>
+                    <td className="py-3 pr-3">
+                      {durationText(cookie.duration)}
+                      {(cookie.lifetimeDays ?? 0) > 397 && <span className="mt-1 block text-xs text-amber-800" title="Cookies are best kept to 13 months or less">Over 13 months</span>}
+                      {(cookie.missedScans ?? 0) >= 3 && <span className="mt-1 block text-xs text-muted" title="Not seen in the last 3 browser scans">Not seen lately</span>}
+                    </td>
                     <td className="py-3 pr-3 text-xs">
                       {[
                         cookie.secure && "Secure",

@@ -15,20 +15,21 @@ const proxy = { "/api": { target: API, changeOrigin: false }, "/public": { targe
 export const SECURITY_HEADERS = {
   "Content-Security-Policy": [
     "default-src 'self'",
-    "script-src 'self'",
+    "script-src 'self' https://checkout.razorpay.com",
     "style-src 'self'",
-    "img-src 'self' data:",
+    "img-src 'self' data: https://cdn.razorpay.com https://checkout.razorpay.com",
     "font-src 'self'",
-    "connect-src 'self'",
+    "connect-src 'self' https://api.razorpay.com https://lumberjack.razorpay.com",
     "object-src 'none'",
     "base-uri 'self'",
-    "form-action 'self'",
+    "form-action 'self' https://api.razorpay.com",
+    "frame-src https://api.razorpay.com https://checkout.razorpay.com",
     "frame-ancestors 'none'",
   ].join("; "),
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "no-referrer",
   "X-Frame-Options": "DENY",
-  "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=()",
+  "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=(self \"https://api.razorpay.com\" \"https://checkout.razorpay.com\")",
   "Cross-Origin-Opener-Policy": "same-origin",
 };
 

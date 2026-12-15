@@ -9,13 +9,18 @@ import { AuditPackService, type Pack } from "../auditpack/auditpack.service.js";
 import { classifyCookie } from "../cookies/cookie-classifier.js";
 // eslint-disable-next-line consentos/module-boundaries
 import type { DpdpService } from "../dpdp/dpdp.service.js";
+// eslint-disable-next-line consentos/module-boundaries
+import type { VendorService } from "../vendors/vendor.service.js";
 
 export interface Actor { userId: string | null; requestId?: string | null; ip?: string | null }
 const SYSTEM: Actor = { userId: null };
 const MIN = 60_000;
 export const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] as const;
 
-export interface Settings { weeklySummary: boolean; summaryDay: number; autopilot: boolean; lastSummaryAt: string | null; lastSummaryScore: number | null; lastAutopilotAt: string | null }
+export interface Settings {
+  weeklySummary: boolean; summaryDay: number; autopilot: boolean; lastSummaryAt: string | null; lastSummaryScore: number | null; lastAutopilotAt: string | null;
+  autoRequests: boolean; autoVendors: boolean; autoTasks: boolean; monthlyReport: boolean; lastReportAt: string | null;
+}
 export interface HealthCheck { key: string; label: string; level: "OK" | "WARN" | "PROBLEM"; text: string }
 
 /** Turns the raw facts about the system into plain-language checks. Pure, so it is easy to test. */
@@ -28,7 +33,7 @@ export function healthOf(i: {
   if (!i.workerAt) add("worker", "Background worker", "WARN", "It has not reported in yet. Start the worker (on Render it is the breach worker) so scans, reminders and summaries run on their own.");
   else {
     const mins = Math.round((i.now.getTime() - i.workerAt.getTime()) / MIN);
-    add("worker", "Background worker", mins <= 15 ? "OK" : "PROBLEM", mins <= 15 ? `Last ran ${mins <= 1 ? "just now" : `${mins} minutes ago`}.` : `Last ran ${mins >= 120 ? `${Math.round(mins / 60)} hours` : `${mins} minutes`} ago. Scans, reminders and summaries are not running.`);
+    add("worker", "Background worker", mins <= 30 ? "OK" : "PROBLEM", mins <= 30 ? `Last ran ${mins <= 1 ? "just now" : `${mins} minutes ago`}.` : `Last ran ${mins >= 120 ? `${Math.round(mins / 60)} hours` : `${mins} minutes`} ago. Scans, reminders and summaries are not running. On the free Render plan the service sleeps when nobody visits; an uptime monitor on /health/background keeps it awake.`);
   }
   add("email", "Email", i.emailTransport === "resend" ? "OK" : "WARN", i.emailTransport === "resend" ? "Real emails are switched on." : "Email is not set up, so reminders, alerts and summaries are only written to the log. Add the email service key to send real ones.");
   const local = (u: string) => /localhost|127\.0\.0\.1|\[::1\]/.test(u);
@@ -41,6 +46,7 @@ export function healthOf(i: {
   return out;
 }
 
+const REQUEST_TYPE: Record<string, string> = { ACCESS: "access", ERASURE: "erasure", CORRECTION: "correction", PORTABILITY: "data copy", OBJECTION: "objection", WITHDRAW_CONSENT: "consent withdrawal", GRIEVANCE: "complaint" };
 const cap = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
 /** The weekly email: the score and how it moved, the most urgent gaps, and the week's activity. */
@@ -66,6 +72,24 @@ export function summaryText(p: Pack, week: { choices: number; newRequests: numbe
   return { subject, body: lines.filter((l, i, a) => l !== "" || a[i - 1] !== "").join("\n") };
 }
 
+/** The monthly report email. */
+export function reportText(p: Pack, link: string): { subject: string; body: string } {
+  const L: string[] = [];
+  L.push(`Here is the monthly privacy report for ${p.organization}, covering the last ${p.period.months} months.`, "");
+  if (p.readiness) L.push(`Readiness score: ${p.readiness.score} out of 100 (${p.readiness.passing} checks passing, ${p.readiness.warnings} warnings, ${p.readiness.failing} failing).`);
+  if (p.consent) L.push(`Consent: ${p.consent.granted + p.consent.denied + p.consent.withdrawn} choices from ${p.consent.people} people (${p.consent.granted} accepted, ${p.consent.denied} declined, ${p.consent.withdrawn} withdrawn).`);
+  if (p.requests) L.push(`Privacy requests: ${p.requests.total} received, ${p.requests.completed} completed${p.requests.onTimePercent !== null ? ` (${p.requests.onTimePercent}% on time)` : ""}, ${p.requests.open} open, ${p.requests.overdue} overdue.`);
+  if (p.breaches) L.push(`Breaches: ${p.breaches.total} recorded, ${p.breaches.open} still open.`);
+  if (p.vendors) L.push(`Vendors: ${p.vendors.total} listed, ${p.vendors.noAgreement} without a signed agreement, ${p.vendors.notReviewed} not security checked.`);
+  if (p.discovery?.sources) L.push(`Data discovery: ${p.discovery.openFindings} open findings (${p.discovery.serious} serious), ${p.discovery.tasksOpen} fix tasks open, ${p.discovery.tasksDone} done.`);
+  if (p.training?.percent !== null && p.training) L.push(`Training: ${p.training.percent}% of sign-offs done.`);
+  L.push(`Activity log: ${p.auditTrail.entries} entries, ${p.auditTrail.intact === false ? "FAILED the tamper check" : "no tampering found"}.`);
+  L.push("", p.gaps.length ? `What an auditor would raise first (${p.gaps.length}):` : "An auditor would find no major gaps today.");
+  for (const g of p.gaps.slice(0, 8)) L.push(`- ${g.level === "HIGH" ? "Urgent: " : ""}${g.text}`);
+  L.push("", link ? `Open the full report (print it to PDF from there): ${link}` : "");
+  return { subject: `${cap(p.organization, 40)}: monthly privacy report`, body: L.filter((l, i, a) => l !== "" || a[i - 1] !== "").join("\n") };
+}
+
 export class AutomationService {
   private readonly pack: AuditPackService;
   constructor(
@@ -73,23 +97,29 @@ export class AutomationService {
     private readonly audit: AuditService,
     private readonly o: {
       email?: EmailSender; publicWebUrl?: string; emailTransport: string; publicApiUrl: string; alertEmail?: string | null;
-      dpdp?: DpdpService; warn?: (msg: string, err?: unknown) => void;
+      dpdp?: DpdpService; vendors?: VendorService; warn?: (msg: string, err?: unknown) => void;
     },
   ) { this.pack = new AuditPackService(db, audit); }
   private tx<T>(orgId: string, a: Actor, fn: (tx: TenantTx) => Promise<T>) { return withTenant(this.db, { organizationId: orgId, userId: a.userId }, fn); }
 
   async settings(orgId: string, a: Actor): Promise<Settings> {
-    const [r] = await this.tx(orgId, a, (tx) => tx.$queryRaw<{ ws: boolean; d: number; ap: boolean; ls: Date | null; sc: number | null; la: Date | null }[]>`
-      SELECT weekly_summary AS ws, summary_day AS d, autopilot AS ap, last_summary_at AS ls, last_summary_score AS sc, last_autopilot_at AS la FROM automation_settings WHERE organization_id = ${orgId}::uuid`);
-    return { weeklySummary: r?.ws ?? true, summaryDay: r?.d ?? 1, autopilot: r?.ap ?? true, lastSummaryAt: r?.ls?.toISOString() ?? null, lastSummaryScore: r?.sc ?? null, lastAutopilotAt: r?.la?.toISOString() ?? null };
+    const [r] = await this.tx(orgId, a, (tx) => tx.$queryRaw<{ ws: boolean; d: number; ap: boolean; ls: Date | null; sc: number | null; la: Date | null; rq: boolean; vn: boolean; tk: boolean; mr: boolean; lr: Date | null }[]>`
+      SELECT weekly_summary AS ws, summary_day AS d, autopilot AS ap, last_summary_at AS ls, last_summary_score AS sc, last_autopilot_at AS la,
+             auto_requests AS rq, auto_vendors AS vn, auto_tasks AS tk, monthly_report AS mr, last_report_at AS lr FROM automation_settings WHERE organization_id = ${orgId}::uuid`);
+    return {
+      weeklySummary: r?.ws ?? true, summaryDay: r?.d ?? 1, autopilot: r?.ap ?? true, lastSummaryAt: r?.ls?.toISOString() ?? null, lastSummaryScore: r?.sc ?? null, lastAutopilotAt: r?.la?.toISOString() ?? null,
+      autoRequests: r?.rq ?? true, autoVendors: r?.vn ?? true, autoTasks: r?.tk ?? true, monthlyReport: r?.mr ?? true, lastReportAt: r?.lr?.toISOString() ?? null,
+    };
   }
 
-  async saveSettings(orgId: string, a: Actor, input: { weeklySummary?: boolean; summaryDay?: number; autopilot?: boolean }): Promise<Settings> {
+  async saveSettings(orgId: string, a: Actor, input: Partial<Pick<Settings, "weeklySummary" | "summaryDay" | "autopilot" | "autoRequests" | "autoVendors" | "autoTasks" | "monthlyReport">>): Promise<Settings> {
     await this.tx(orgId, a, async (tx) => {
       await tx.$executeRaw`INSERT INTO automation_settings (organization_id) VALUES (${orgId}::uuid) ON CONFLICT (organization_id) DO NOTHING`;
       await tx.$executeRaw`
         UPDATE automation_settings SET weekly_summary = COALESCE(${input.weeklySummary ?? null}::boolean, weekly_summary), summary_day = COALESCE(${input.summaryDay ?? null}::smallint, summary_day),
-               autopilot = COALESCE(${input.autopilot ?? null}::boolean, autopilot), updated_at = now() WHERE organization_id = ${orgId}::uuid`;
+               autopilot = COALESCE(${input.autopilot ?? null}::boolean, autopilot), auto_requests = COALESCE(${input.autoRequests ?? null}::boolean, auto_requests),
+               auto_vendors = COALESCE(${input.autoVendors ?? null}::boolean, auto_vendors), auto_tasks = COALESCE(${input.autoTasks ?? null}::boolean, auto_tasks),
+               monthly_report = COALESCE(${input.monthlyReport ?? null}::boolean, monthly_report), updated_at = now() WHERE organization_id = ${orgId}::uuid`;
     });
     return this.settings(orgId, a);
   }
@@ -98,7 +128,7 @@ export class AutomationService {
     return this.tx(orgId, a, (tx) => tx.$queryRaw<{ id: string; kind: string; detail: string; at: Date }[]>`
       SELECT id, kind, detail, created_at AS at FROM automation_log WHERE organization_id = ${orgId}::uuid ORDER BY created_at DESC LIMIT ${limit}`);
   }
-  private note(tx: TenantTx, orgId: string, kind: "COOKIES_SORTED" | "NOTICE_DRAFTED" | "SUMMARY_SENT", detail: string) {
+  private note(tx: TenantTx, orgId: string, kind: "COOKIES_SORTED" | "NOTICE_DRAFTED" | "SUMMARY_SENT" | "REQUEST_HANDLED" | "VENDORS_ADDED" | "TASKS_OPENED" | "TASKS_CLOSED" | "REPORT_SENT", detail: string) {
     return tx.$executeRaw`INSERT INTO automation_log (id, organization_id, kind, detail) VALUES (${uuidv7()}::uuid, ${orgId}::uuid, ${kind}, ${cap(detail, 480)})`;
   }
 
@@ -140,10 +170,108 @@ export class AutomationService {
         }
       } catch (e) { this.o.warn?.("autopilot: notice draft failed", e); }
     }
+    const set = await this.settings(orgId, SYSTEM);
+    if (set.autoRequests) { try { await this.intake(orgId, now); } catch (e) { this.o.warn?.("autopilot: request intake failed", e); } }
+    if (set.autoVendors) { try { await this.addVendors(orgId); } catch (e) { this.o.warn?.("autopilot: vendors failed", e); } }
+    if (set.autoTasks) { try { await this.fixTasks(orgId, now); } catch (e) { this.o.warn?.("autopilot: fix tasks failed", e); } }
     await this.tx(orgId, SYSTEM, async (tx) => {
       await tx.$executeRaw`INSERT INTO automation_settings (organization_id, last_autopilot_at) VALUES (${orgId}::uuid, ${now}) ON CONFLICT (organization_id) DO UPDATE SET last_autopilot_at = ${now}`;
     });
     return { sorted, drafts };
+  }
+
+  /** Members who can run privacy requests (or manage compliance), with how many requests each already has open. */
+  private async handlers(orgId: string) {
+    return this.tx(orgId, SYSTEM, (tx) => tx.$queryRaw<{ id: string; email: string; name: string; load: number }[]>`
+      SELECT u.id, u.email::text AS email, coalesce(u.display_name, u.email::text) AS name,
+             (SELECT count(*)::int FROM privacy_requests p WHERE p.organization_id = m.organization_id AND p.assigned_to = u.id AND p.completed_at IS NULL) AS load
+      FROM memberships m JOIN users u ON u.id = m.user_id
+      WHERE m.organization_id = ${orgId}::uuid AND m.status = 'active'
+        AND EXISTS (SELECT 1 FROM role_permissions rp WHERE rp.organization_id = m.organization_id AND rp.role_id = m.role_id AND rp.permission_key IN ('privacy_ops:manage', 'compliance:manage'))
+      ORDER BY load, u.created_at LIMIT 25`);
+  }
+
+  /** Claims an item so it is handled once. True when this call got it. */
+  private async claim(tx: TenantTx, orgId: string, kind: string, ref: string): Promise<boolean> {
+    const rows = await tx.$queryRaw<{ ref_id: string }[]>`INSERT INTO automation_actions (kind, ref_id, organization_id) VALUES (${kind}, ${ref}::uuid, ${orgId}::uuid) ON CONFLICT DO NOTHING RETURNING ref_id`;
+    return rows.length > 0;
+  }
+
+  /**
+   * New privacy requests (from the last 3 days): gives each one an owner (the handler with the fewest open requests),
+   * emails the person who asked to confirm it arrived and when to expect an answer, and tells the owner.
+   */
+  async intake(orgId: string, now = new Date()): Promise<{ handled: number }> {
+    const rows = await this.tx(orgId, SYSTEM, (tx) => tx.$queryRaw<{ id: string; name: string; email: string; type: string; due: Date | null; to: string | null }[]>`
+      SELECT r.id, r.subject_name AS name, r.subject_email::text AS email, r.request_type::text AS type, r.due_at AS due, r.assigned_to::text AS "to"
+      FROM privacy_requests r
+      WHERE r.organization_id = ${orgId}::uuid AND r.completed_at IS NULL AND r.status::text NOT IN ('COMPLETED', 'REJECTED', 'CANCELLED')
+        AND r.created_at > ${new Date(now.getTime() - 3 * 86_400_000)}
+        AND NOT EXISTS (SELECT 1 FROM automation_actions a WHERE a.kind = 'REQUEST_INTAKE' AND a.ref_id = r.id)
+      ORDER BY r.created_at LIMIT 50`);
+    if (!rows.length) return { handled: 0 };
+    const [org] = await this.tx(orgId, SYSTEM, (tx) => tx.$queryRaw<{ name: string }[]>`SELECT name FROM organizations WHERE id = ${orgId}::uuid`);
+    const orgName = org?.name ?? "the organization";
+    const people = await this.handlers(orgId);
+    const load = new Map(people.map((p) => [p.id, p.load]));
+    let handled = 0;
+    for (const r of rows) {
+      const claimed = await this.tx(orgId, SYSTEM, (tx) => this.claim(tx, orgId, "REQUEST_INTAKE", r.id));
+      if (!claimed) continue;
+      let owner = r.to ? people.find((p) => p.id === r.to) ?? null : null;
+      if (!r.to && people.length) {
+        owner = [...people].sort((x, y) => (load.get(x.id) ?? 0) - (load.get(y.id) ?? 0))[0]!;
+        await this.tx(orgId, SYSTEM, (tx) => tx.$executeRaw`UPDATE privacy_requests SET assigned_to = ${owner!.id}::uuid, updated_at = now() WHERE id = ${r.id}::uuid AND organization_id = ${orgId}::uuid AND assigned_to IS NULL`);
+        load.set(owner.id, (load.get(owner.id) ?? 0) + 1);
+      }
+      const ref = r.id.slice(0, 8).toUpperCase();
+      if (this.o.email) {
+        const kind = REQUEST_TYPE[r.type] ?? "privacy";
+        const when = r.due ? ` We will reply by ${r.due.toISOString().slice(0, 10)}.` : "";
+        try { await this.mail({ email: r.email, name: r.name }, orgName, `We received your ${kind} request (reference ${ref})`,
+          `We have received your ${kind} request. Your reference is ${ref}.${when}\n\nIf we need to confirm who you are, we will email you from this address. You do not need to send the request again.`); } catch (e) { this.o.warn?.("request acknowledgement failed", e); }
+        if (owner) {
+          const link = this.o.publicWebUrl ? `\n\nOpen it: ${this.o.publicWebUrl.replace(/\/+$/, "")}/o/${orgId}/privacy-requests` : "";
+          try { await this.mail(owner, orgName, `New ${kind} request assigned to you (${ref})`, `${r.name} sent a ${kind} request.${r.due ? ` It is due ${r.due.toISOString().slice(0, 10)}.` : ""}${link}`); } catch (e) { this.o.warn?.("request owner email failed", e); }
+        }
+      }
+      await this.tx(orgId, SYSTEM, (tx) => this.note(tx, orgId, "REQUEST_HANDLED", `Request ${ref} (${REQUEST_TYPE[r.type] ?? r.type}): ${owner ? `assigned to ${owner.name}` : "no handler found to assign"}, requester notified.`));
+      handled++;
+    }
+    return { handled };
+  }
+
+  /** Adds the vendors found in the data list and cookie scans to the vendor register. They start as "no agreement, not reviewed", so the gaps show up. */
+  async addVendors(orgId: string): Promise<{ added: number }> {
+    if (!this.o.vendors) return { added: 0 };
+    const ctx = { orgId } as OrgContext;
+    const names = (await this.o.vendors.suggestions(ctx, SYSTEM)).data.map((x) => x.name);
+    if (!names.length) return { added: 0 };
+    const { added } = await this.o.vendors.importSuggested(ctx, SYSTEM, names);
+    if (added) await this.tx(orgId, SYSTEM, (tx) => this.note(tx, orgId, "VENDORS_ADDED", `Added ${added} vendor${added === 1 ? "" : "s"} found in your cookies and data list. Check their agreements under Vendors.`));
+    return { added };
+  }
+
+  /** Opens a fix task (owner, due in 14 days) for each serious data finding, and closes the task when a re-scan no longer finds it. */
+  async fixTasks(orgId: string, now = new Date()): Promise<{ opened: number; closed: number }> {
+    const owner = (await this.managers(orgId))[0];
+    return this.tx(orgId, SYSTEM, async (tx) => {
+      let opened = 0;
+      if (owner) {
+        const [u] = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM users WHERE email = ${owner.email}::citext`;
+        const due = new Date(now.getTime() + 14 * 86_400_000);
+        const rows = await tx.$queryRaw<{ id: string }[]>`
+          UPDATE discovery_findings SET fix_status = 'OPEN', fix_owner = ${u?.id ?? null}::uuid, fix_due_at = ${due}, fix_action = 'Move this data somewhere safe, protect it, or confirm it is meant to be there.'
+          WHERE id IN (SELECT id FROM discovery_findings WHERE organization_id = ${orgId}::uuid AND status IN ('NEW', 'CONFIRMED') AND sensitivity IN ('HIGH', 'CRITICAL') AND confidence >= 60 AND fix_status = 'NONE' LIMIT 100)
+          RETURNING id`;
+        opened = rows.length;
+      }
+      const done = await tx.$queryRaw<{ id: string }[]>`
+        UPDATE discovery_findings SET fix_status = 'DONE', fix_done_at = now() WHERE organization_id = ${orgId}::uuid AND status = 'RESOLVED' AND fix_status = 'OPEN' RETURNING id`;
+      if (opened) await this.note(tx, orgId, "TASKS_OPENED", `Opened ${opened} fix task${opened === 1 ? "" : "s"} for serious data findings, due in 14 days${owner ? `, owner ${owner.name}` : ""}.`);
+      if (done.length) await this.note(tx, orgId, "TASKS_CLOSED", `Closed ${done.length} fix task${done.length === 1 ? "" : "s"}: the data is no longer found.`);
+      return { opened, closed: done.length };
+    });
   }
 
   private async managers(orgId: string) {
@@ -192,14 +320,33 @@ export class AutomationService {
     return { sent };
   }
 
+  /** The monthly report: every area in a few lines, with a link to the full audit report (which prints to PDF). */
+  async sendReport(orgId: string, now = new Date(), only?: { email: string; name: string }): Promise<{ sent: number }> {
+    if (!this.o.email) return { sent: 0 };
+    const pack = await this.pack.build({ orgId } as OrgContext, SYSTEM, "3m", now);
+    const link = this.o.publicWebUrl ? `${this.o.publicWebUrl.replace(/\/+$/, "")}/o/${orgId}/audit-pack` : "";
+    const m = reportText(pack, link);
+    const to = only ? [only] : await this.managers(orgId);
+    let sent = 0;
+    for (const t of to) { try { await this.mail(t, pack.organization, m.subject, m.body); sent++; } catch (e) { this.o.warn?.("monthly report email failed", e); } }
+    if (!only) {
+      await this.tx(orgId, SYSTEM, async (tx) => {
+        await tx.$executeRaw`INSERT INTO automation_settings (organization_id, last_report_at) VALUES (${orgId}::uuid, ${now}) ON CONFLICT (organization_id) DO UPDATE SET last_report_at = ${now}`;
+        if (sent) await this.note(tx, orgId, "REPORT_SENT", `Monthly report emailed to ${sent} ${sent === 1 ? "person" : "people"}.`);
+      });
+    }
+    return { sent };
+  }
+
   /** Called by the background worker on every cycle. */
   async run(now = new Date()): Promise<{ organizations: number; sorted: number; drafts: number; summaries: number }> {
-    const due = await this.db.$queryRaw<{ organization_id: string; want_autopilot: boolean; want_summary: boolean }[]>`SELECT * FROM automation_due_organization_ids(${now})`;
+    const due = await this.db.$queryRaw<{ organization_id: string; want_autopilot: boolean; want_summary: boolean; want_report: boolean }[]>`SELECT * FROM automation_due_organization_ids(${now})`;
     let sorted = 0, drafts = 0, summaries = 0;
     for (const d of due) {
       try {
         if (d.want_autopilot) { const r = await this.autopilot(d.organization_id, now); sorted += r.sorted; drafts += r.drafts; }
         if (d.want_summary) summaries += (await this.sendSummary(d.organization_id, now)).sent;
+        if (d.want_report) summaries += (await this.sendReport(d.organization_id, now)).sent;
       } catch (e) { this.o.warn?.("automation failed for an organization", e); }
     }
     return { organizations: due.length, sorted, drafts, summaries };
@@ -223,6 +370,12 @@ export class AutomationService {
     const checks = healthOf({ now, dbOk, workerAt, emailTransport: this.o.emailTransport, publicWebUrl: this.o.publicWebUrl ?? "", publicApiUrl: this.o.publicApiUrl, scan });
     const status = checks.some((c) => c.level === "PROBLEM") ? "PROBLEM" : checks.some((c) => c.level === "WARN") ? "WARN" : "OK";
     return { checks, workerAt: workerAt?.toISOString() ?? null, status };
+  }
+
+  /** True when the daily self-check has not run for about a day (the worker may restart every round, so this is kept in the database). */
+  async selfCheckDue(now = new Date()): Promise<boolean> {
+    const [r] = await this.db.$queryRaw<{ last_at: Date }[]>`SELECT last_at FROM system_heartbeats WHERE name = 'self-check'`.catch(() => []);
+    return !r || r.last_at.getTime() < now.getTime() - 20 * 3_600_000;
   }
 
   /** Worker, once a day: runs the checks and emails ALERT_EMAIL (if set) about real problems, at most once a day. */

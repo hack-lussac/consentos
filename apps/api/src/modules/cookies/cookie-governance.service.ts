@@ -3,6 +3,8 @@ import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from ".
 import type { AuditService } from "../audit/audit.service.js";
 import type { ConsentService } from "../consent/index.js";
 import { categoryPurposeMap } from "../consent/loader.routes.js";
+import { buildPolicy } from "./cookie-policy-text.js";
+import { cookieHealth, MAX_LIFETIME_DAYS, suggestNote } from "./cookie-sense.js";
 import { cookieDbVendors, lookupCookieDatabase, searchCookieDatabase, COOKIE_DB_SIZE, COOKIE_DB_SNAPSHOT } from "./cookie-database.js";
 
 export interface GovActor { userId: string; requestId?: string | null }
@@ -69,10 +71,64 @@ export class CookieGovernanceService {
         WHERE v.organization_id = ${orgId}::uuid AND v.website_id = ${websiteId}::uuid ORDER BY v.version DESC LIMIT 100`;
       const pending = this.diff(last?.cookies ?? [], now);
       return {
+        suggestedNote: suggestNote(pending),
         current: { version: last?.version ?? 0, publishedAt: last?.published_at ?? null, count: last?.cookies.length ?? 0 },
         pending: { ...pending, hasChanges: !last || pending.added.length + pending.removed.length + pending.changed.length > 0 },
         versions,
       };
+    });
+  }
+
+  /** The readable cookie policy for a website: from the published version if there is one, otherwise from the current list (a draft). */
+  policyText(orgId: string, a: GovActor, websiteId: string) {
+    return this.tx(orgId, a.userId, async (tx) => {
+      const last = await this.latest(tx, orgId, websiteId);
+      const cookies = last?.cookies ?? await this.current(tx, orgId, websiteId);
+      const [names] = await tx.$queryRaw<{ site: string; org: string }[]>`SELECT w.name AS site, o.name AS org FROM websites w JOIN organizations o ON o.id = w.organization_id WHERE w.id = ${websiteId}::uuid AND w.organization_id = ${orgId}::uuid`;
+      if (!names) throw new NotFoundError("Website not found.");
+      const trackers = await tx.$queryRaw<{ kind: string; name: string; host: string; vendor: string | null; category: string }[]>`
+        SELECT kind, name, host, vendor, category::text AS category FROM tracker_inventory
+        WHERE organization_id = ${orgId}::uuid AND website_id = ${websiteId}::uuid AND archived_at IS NULL ORDER BY category, vendor, name LIMIT 200`;
+      const date = (last?.published_at ?? new Date()).toISOString().slice(0, 10);
+      const text = buildPolicy({ siteName: names.site, orgName: names.org, version: last?.version ?? null, date, cookies, trackers });
+      return { ...text, version: last?.version ?? null, draft: !last, cookieCount: cookies.length };
+    });
+  }
+
+  /** One score and a short checklist for a website's cookies: what is wrong, how serious, and what to do about it. */
+  health(orgId: string, a: GovActor, websiteId: string) {
+    return this.tx(orgId, a.userId, async (tx) => {
+      const now = await this.current(tx, orgId, websiteId);
+      const last = await this.latest(tx, orgId, websiteId);
+      const [c] = await tx.$queryRaw<{ total: number; violations: number; review: number; unclassified: number; suggestions: number; long: number; insecure: number; stale: number; pending: number }[]>`
+        SELECT count(*)::int AS total,
+          count(*) FILTER (WHERE set_before_consent AND category IN ('ANALYTICS','ADVERTISING'))::int AS violations,
+          count(*) FILTER (WHERE set_before_consent AND category IN ('FUNCTIONAL','UNCLASSIFIED'))::int AS review,
+          count(*) FILTER (WHERE category = 'UNCLASSIFIED')::int AS unclassified,
+          count(*) FILTER (WHERE category = 'UNCLASSIFIED' AND suggested_category IS NOT NULL)::int AS suggestions,
+          count(*) FILTER (WHERE lifetime_days > ${MAX_LIFETIME_DAYS})::int AS long,
+          count(*) FILTER (WHERE (is_first_party AND NOT secure) OR (lower(coalesce(same_site, '')) = 'none' AND NOT secure))::int AS insecure,
+          count(*) FILTER (WHERE missed_scans >= 3)::int AS stale,
+          (SELECT count(*)::int FROM cookie_change_requests r JOIN cookie_inventory i ON i.id = r.cookie_id
+            WHERE r.organization_id = ${orgId}::uuid AND i.website_id = ${websiteId}::uuid AND r.status = 'PENDING') AS pending
+        FROM cookie_inventory WHERE organization_id = ${orgId}::uuid AND website_id = ${websiteId}::uuid AND archived_at IS NULL`;
+      const [scan] = await tx.$queryRaw<{ days: number | null }[]>`
+        SELECT floor(extract(epoch FROM now() - max(completed_at)) / 86400)::int AS days FROM cookie_scans
+        WHERE organization_id = ${orgId}::uuid AND website_id = ${websiteId}::uuid AND status = 'COMPLETED'`;
+      const [sched] = await tx.$queryRaw<{ enabled: boolean }[]>`SELECT enabled FROM cookie_scan_schedules WHERE organization_id = ${orgId}::uuid AND website_id = ${websiteId}::uuid`;
+      const [tr] = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM tracker_inventory WHERE organization_id = ${orgId}::uuid AND website_id = ${websiteId}::uuid AND archived_at IS NULL AND set_before_consent AND category IN ('ANALYTICS','ADVERTISING')`;
+      const [wd] = await tx.$queryRaw<{ result: "WITHDRAWN_OK" | "FAILED" | "NO_CONTROL" | null; detail: { cookies?: unknown[]; trackers?: unknown[] } }[]>`
+        SELECT withdrawal_result AS result, withdrawal_detail AS detail FROM cookie_scans
+        WHERE organization_id = ${orgId}::uuid AND website_id = ${websiteId}::uuid AND status = 'COMPLETED' AND withdrawal_result IS NOT NULL ORDER BY started_at DESC LIMIT 1`;
+      const d = this.diff(last?.cookies ?? [], now);
+      const h = cookieHealth({
+        trackersBeforeConsent: tr?.n ?? 0, withdrawal: wd?.result ?? null, withdrawalRemaining: (wd?.detail?.cookies?.length ?? 0) + (wd?.detail?.trackers?.length ?? 0),
+        total: c!.total, violations: c!.violations, review: c!.review, unclassified: c!.unclassified, suggestions: c!.suggestions,
+        longLived: c!.long, insecure: c!.insecure, stale: c!.stale, daysSinceScan: scan?.days ?? null, scheduleOn: !!sched?.enabled,
+        drift: { added: d.added.length, removed: d.removed.length, changed: d.changed.length, published: !!last }, pendingReviews: c!.pending,
+      });
+      const ready = c!.total > 0 && c!.unclassified === 0 && c!.pending === 0 && (!last || d.added.length + d.removed.length + d.changed.length > 0);
+      return { ...h, counts: { total: c!.total, unclassified: c!.unclassified, suggestions: c!.suggestions, stale: c!.stale }, readyToPublish: ready };
     });
   }
 

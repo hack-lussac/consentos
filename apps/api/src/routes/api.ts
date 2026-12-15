@@ -31,6 +31,9 @@ import { iabRouter, iabPublicRouter } from "../modules/iab/index.js";
 import { ConsentManagerService, DpdpProtector, SiteScanService, DpdpService, GuardianService, RetentionService, dpdpMachineRouter, dpdpPublicRouter, dpdpRouter } from "../modules/dpdp/index.js";
 import { sendSignedWebhook } from "../modules/integrations/index.js";
 import { PlanService, plansPublicRouter, plansRouter } from "../modules/billing/index.js";
+import { BillingService } from "../modules/billing/billing.service.js";
+import { billingRouter, billingWebhookRouter } from "../modules/billing/billing.routes.js";
+import { razorpayGateway } from "../modules/billing/razorpay.js";
 import { BreachService, BreachWatchService, ContactProtector, breachRouter, breachWatchPublicRouter, breachWatchRouter } from "../modules/breaches/index.js";
 import { quickSetupRouter } from "../modules/consent/quick-setup.routes.js";
 import { loaderRouter } from "../modules/consent/loader.routes.js";
@@ -204,7 +207,7 @@ export function buildApi(deps: ApiDeps): Api {
   router.use(auditPackRouter({ service: new AuditPackService(deps.db, audit), authenticate: auth.authenticate, resolver: permissions }));
   // Automation: weekly summary email, autopilot (sorts cookies, drafts the privacy notice) and the health of the background worker.
   router.use(automationRouter({
-    service: new AutomationService(deps.db, audit, { email, publicWebUrl: config.publicWebUrl, emailTransport: config.email.transport, publicApiUrl: process.env.PUBLIC_API_URL ?? `http://localhost:${process.env.PORT ?? 4000}`, warn: (msg, err) => deps.logger.warn({ err }, msg) }),
+    service: new AutomationService(deps.db, audit, { email, publicWebUrl: config.publicWebUrl, emailTransport: config.email.transport, vendors: new VendorService(deps.db, audit, { email, publicWebUrl: config.publicWebUrl }), publicApiUrl: process.env.PUBLIC_API_URL ?? `http://localhost:${process.env.PORT ?? 4000}`, warn: (msg, err) => deps.logger.warn({ err }, msg) }),
     authenticate: auth.authenticate,
     resolver: permissions,
     findUser: async (id) => { const [u] = await deps.db.$queryRaw<{ email: string; name: string }[]>`SELECT email::text AS email, coalesce(display_name, email::text) AS name FROM users WHERE id = ${id}::uuid`; return u ?? null; },
@@ -237,7 +240,11 @@ export function buildApi(deps: ApiDeps): Api {
   // then the website-facing consent API. Mounted at /public/v1 before the staff CORS policy.
   const plans = new PlanService(deps.db, deps.config.salesEmail);
   router.use(plansRouter({ svc: plans, authenticate: auth.authenticate, resolver: permissions }));
+  const rz = deps.config.razorpay;
+  const billing = new BillingService(deps.db, audit, { gateway: rz ? razorpayGateway(rz.keyId, rz.keySecret) : null, keyId: rz?.keyId ?? null, keySecret: rz?.keySecret ?? null, webhookSecret: rz?.webhookSecret ?? null, email, publicWebUrl: deps.config.publicWebUrl, warn: (m, err) => deps.logger.error({ err }, m) });
+  router.use(billingRouter({ service: billing, authenticate: auth.authenticate, resolver: permissions }));
   const publicRouter = Router();
+  publicRouter.use(billingWebhookRouter(billing));
   publicRouter.use(plansPublicRouter(plans));
   publicRouter.use("/dsr-portal", buildSubjectPortalRouter(limiter));
   publicRouter.use("/dsr-exports", buildExportDownloadRouter(limiter));

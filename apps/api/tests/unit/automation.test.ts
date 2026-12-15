@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { healthOf, summaryText } from "../../src/modules/automation/automation.service.js";
+import { healthOf, reportText, summaryText } from "../../src/modules/automation/automation.service.js";
 import type { Pack } from "../../src/modules/auditpack/auditpack.service.js";
 
 const now = new Date("2026-12-15T10:00:00Z");
@@ -51,5 +51,27 @@ describe("summaryText", () => {
     expect(m.subject).not.toContain("readiness");
     expect(m.body).toContain("Nothing urgent");
     expect(m.body).toContain("not worked out yet");
+  });
+});
+
+describe("reportText", () => {
+  it("covers each area and ends with the full-report link", () => {
+    const m = reportText(pack(), "https://app.example.com/o/1/audit-pack");
+    expect(m.subject).toBe("Acme: monthly privacy report");
+    expect(m.body).toContain("Readiness score: 62 out of 100");
+    expect(m.body).toContain("Privacy requests: 5 received, 2 completed, 3 open, 1 overdue.");
+    expect(m.body).toContain("Urgent: 1 privacy request is past the due date.");
+    expect(m.body).toContain("https://app.example.com/o/1/audit-pack");
+  });
+  it("says so when there are no gaps", () => {
+    expect(reportText(pack({ gaps: [] }), "").body).toContain("no major gaps");
+  });
+});
+describe("worker timing", () => {
+  it("allows for the free plan running the worker in rounds about 10 minutes apart", () => {
+    const at = (min: number) => healthOf({ ...base, workerAt: new Date(now.getTime() - min * 60_000) }).find((c) => c.key === "worker")!.level;
+    expect(at(14)).toBe("OK");
+    expect(at(28)).toBe("OK");
+    expect(at(45)).toBe("PROBLEM");
   });
 });
