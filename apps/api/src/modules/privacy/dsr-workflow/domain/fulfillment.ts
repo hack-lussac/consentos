@@ -58,6 +58,13 @@ export const CHECKLIST_TEMPLATES: Record<DsrRequestType, Template> = {
     { key: 'processing_stopped', label: 'Stop processing, or document compelling grounds to continue', required: true },
     ...COMMON_END,
   ],
+  // DPDP Act section 14: a person may name someone to exercise their rights if they die or can no longer act for themselves.
+  NOMINATION: [
+    { key: 'nominee_recorded', label: 'Record the nominee’s name, relationship and contact details', required: true },
+    { key: 'conditions_explained', label: 'Tell the person the nominee can act only on their death or incapacity (section 14)', required: true },
+    { key: 'nomination_filed', label: 'File the nomination against the person’s records so it can be found later', required: true },
+    ...COMMON_END,
+  ],
   GRIEVANCE: [
     { key: 'complaint_logged', label: 'Log the complaint and acknowledge receipt', required: true },
     { key: 'investigated', label: 'Investigate and record findings', required: true },

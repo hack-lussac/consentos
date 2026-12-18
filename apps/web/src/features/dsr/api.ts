@@ -2,7 +2,7 @@ import { api, ApiError } from "../../lib/api";
 import { fmtDate as fmtDay, fmtDateTime as fmtStamp } from "../../lib/format";
 
 /** Typed client for /organizations/:orgId/privacy-workflow. Display types only; the API is authoritative. */
-export const REQUEST_TYPES = ["ACCESS", "DATA_PORTABILITY", "RECTIFICATION", "ERASURE", "RESTRICTION", "OBJECTION", "GRIEVANCE"] as const;
+export const REQUEST_TYPES = ["ACCESS", "DATA_PORTABILITY", "RECTIFICATION", "ERASURE", "RESTRICTION", "OBJECTION", "GRIEVANCE", "NOMINATION"] as const;
 export const STAGES = ["INTAKE_VERIFIED", "DISCOVERY", "AWAITING_SUBJECT_INFO", "FULFILLMENT", "PENDING_APPROVAL", "PENDING_REJECTION_APPROVAL", "APPROVED", "REJECTED", "RESPONDED", "CLOSED"] as const;
 export const SLA_STATUSES = ["ON_TRACK", "AT_RISK", "OVERDUE", "PAUSED", "MET", "BREACHED"] as const;
 export const EVIDENCE_CATEGORIES = ["APPROVAL", "FULFILLMENT", "EXPORT", "DELETION", "DISCOVERY", "COMMUNICATION", "OTHER"] as const;

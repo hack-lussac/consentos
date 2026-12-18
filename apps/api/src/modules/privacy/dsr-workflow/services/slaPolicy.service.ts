@@ -113,7 +113,7 @@ async function seedDefaultPolicies(tx: Tx, organizationId: string): Promise<bool
   const rows = await tx.$executeRaw`
     INSERT INTO dsr_sla_policies (id, organization_id, request_type, jurisdiction, name, response_days, day_type, at_risk_threshold_pct, allow_clock_pause, max_extensions, max_extension_days, reminder_offset_days, holidays, require_separation_of_duties, is_active, created_by_id, created_at, updated_at)
     SELECT gen_random_uuid(), ${organizationId}::uuid, t.type, 'DEFAULT', 'Standard deadline (30 days)', 30, 'CALENDAR', 80, true, 1, CASE WHEN t.type = 'GRIEVANCE' THEN 60 ELSE 30 END, ARRAY[7, 3, 1], ARRAY[]::text[], true, true, m.user_id, now(), now()
-    FROM unnest(ARRAY['ACCESS', 'DATA_PORTABILITY', 'RECTIFICATION', 'ERASURE', 'RESTRICTION', 'OBJECTION', 'GRIEVANCE']) AS t(type)
+    FROM unnest(ARRAY['ACCESS', 'DATA_PORTABILITY', 'RECTIFICATION', 'ERASURE', 'RESTRICTION', 'OBJECTION', 'GRIEVANCE', 'NOMINATION']) AS t(type)
     CROSS JOIN LATERAL (SELECT user_id FROM memberships WHERE organization_id = ${organizationId}::uuid AND status = 'active' ORDER BY created_at LIMIT 1) m
     ON CONFLICT (organization_id, request_type, jurisdiction) DO NOTHING`;
   return rows > 0;

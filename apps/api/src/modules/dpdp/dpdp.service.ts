@@ -373,6 +373,21 @@ export class DpdpService extends DpdpBase {
           summary: late!.n ? `${plural(late!.n, "request")} open for more than 90 days.` : `Nothing open for more than 90 days. Your stated period is ${s.grievanceDays} days.`, details: [] });
       }
 
+      // The period you publish must match the deadline the request clock really uses (Rule 14(3)).
+      {
+        const pol = await tx.$queryRaw<{ jurisdiction: string; days: number }[]>`
+          SELECT jurisdiction, response_days AS days FROM dsr_sla_policies
+           WHERE organization_id = ${orgId}::uuid AND request_type = 'GRIEVANCE' AND jurisdiction IN ('IN', 'DEFAULT')
+           ORDER BY (jurisdiction = 'IN') DESC LIMIT 1`.catch(() => []);
+        const days = pol[0]?.days ?? null;
+        checks.push({ code: "GRIEVANCE_CLOCK", area: "Rights and grievances", ref: "Rule 14(3)", fix: "dsr", title: "Your published reply period matches the real deadline",
+          status: days === null ? "WARN" : days > 90 || days > s.grievanceDays ? "FAIL" : "PASS",
+          summary: days === null ? "No deadline policy exists yet. It is created the first time a request starts its workflow."
+            : days > 90 ? `Requests are given ${days} days. The limit is 90.`
+            : days > s.grievanceDays ? `You publish ${s.grievanceDays} days but requests are given ${days}. Shorten the request deadline or publish ${days} days.`
+            : `You publish ${s.grievanceDays} days and requests are given ${days}.`, details: [] });
+      }
+
       // Breaches (s.8(6), Rule 7)
       {
         const rows = await tx.$queryRaw<{ n: number; overdue: number }[]>`

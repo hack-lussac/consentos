@@ -6,6 +6,7 @@ export const DSR_REQUEST_TYPES = [
   'RESTRICTION',
   'OBJECTION',
   'GRIEVANCE',
+  'NOMINATION',
 ] as const;
 export type DsrRequestType = (typeof DSR_REQUEST_TYPES)[number];
 

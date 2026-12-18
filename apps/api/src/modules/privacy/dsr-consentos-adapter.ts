@@ -6,7 +6,7 @@ import { noopStaffNotifier, unconfiguredSubjectNotifier } from './dsr-workflow/i
 import type { Actor, DsrRequestType } from './dsr-workflow/domain/types.js';
 import type { EvidenceStorage } from './dsr-workflow/infra/storage.js';
 
-const ALLOWED_DSR_TYPES = new Set<string>(['ACCESS', 'DATA_PORTABILITY', 'RECTIFICATION', 'ERASURE', 'RESTRICTION', 'OBJECTION', 'GRIEVANCE']);
+const ALLOWED_DSR_TYPES = new Set<string>(['ACCESS', 'DATA_PORTABILITY', 'RECTIFICATION', 'ERASURE', 'RESTRICTION', 'OBJECTION', 'GRIEVANCE', 'NOMINATION']);
 
 const STAFF_EVENT_LABEL: Record<string, string> = {
   'dsr.task.assigned': 'A DSR task was assigned to you',
@@ -78,7 +78,7 @@ export function createConsentOsDsrIntegration(args: {
         WHERE organization_id = ${organizationId}::uuid AND id = ${requestId}::uuid
         LIMIT 1`;
       const row = rows[0];
-      // NOMINATION and OTHER are valid privacy-request types but are never silently coerced.
+      // OTHER is a valid privacy-request type but is never silently coerced into one of these.
       if (!row || !ALLOWED_DSR_TYPES.has(row.requestType)) return null;
       return { id: row.id, organizationId: row.organizationId, type: row.requestType as DsrRequestType, receivedAt: row.createdAt, jurisdiction: row.jurisdiction };
     },
