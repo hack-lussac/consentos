@@ -1,0 +1,1 @@
+Sidebar can be hidden on desktop.

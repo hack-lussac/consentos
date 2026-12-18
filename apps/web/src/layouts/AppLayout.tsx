@@ -71,6 +71,15 @@ export function AppLayout() {
   const { data: orgs } = useMyOrgs();
   const can = useCan(orgId ?? "");
   const [open, setOpen] = useState(false);
+  // Desktop only: the person can hide the menu to get a wider page. Remembered in this browser.
+  const [hidden, setHidden] = useState(() => {
+    try { return localStorage.getItem("antimora.sidebar") === "hidden"; } catch { return false; }
+  });
+  const toggleSidebar = () => setHidden((h) => {
+    const next = !h;
+    try { localStorage.setItem("antimora.sidebar", next ? "hidden" : "shown"); } catch { /* private mode */ }
+    return next;
+  });
   const { data: tenant } = useTenant();
   const current = orgs?.find((o) => o.id === orgId);
 
@@ -105,6 +114,9 @@ export function AppLayout() {
         </NavLink>
         <button type="button" className="rounded-md p-1.5 text-white/70 hover:bg-white/10 hover:text-white md:hidden" aria-label="Close menu" onClick={() => setOpen(false)}>
           <Icon name="close" />
+        </button>
+        <button type="button" className="hidden rounded-md p-1.5 text-white/60 hover:bg-white/10 hover:text-white md:block" aria-label="Hide menu" title="Hide menu" onClick={toggleSidebar}>
+          <Icon name="menu" />
         </button>
       </div>
 
@@ -215,13 +227,25 @@ export function AppLayout() {
         className={clsx(
           "fixed inset-y-0 left-0 z-50 w-[17rem] shrink-0 bg-navy transition-transform md:sticky md:top-0 md:z-auto md:h-screen md:translate-x-0",
           open ? "translate-x-0" : "-translate-x-full",
+          hidden && "md:hidden",
         )}
       >
         {sidebar}
       </aside>
 
       <main id="main" className="min-w-0 flex-1">
-        <div className="mx-auto w-full max-w-6xl px-[var(--gutter)] py-6 md:py-8">
+        {hidden && (
+          <div className="sticky top-0 z-30 hidden items-center gap-3 border-b border-rule bg-surface/90 px-[var(--gutter)] py-2 backdrop-blur md:flex">
+            <button type="button" className="rounded-md border border-rule p-1.5 text-muted hover:bg-paper hover:text-ink" aria-label="Show menu" title="Show menu" onClick={toggleSidebar}>
+              <Icon name="menu" />
+            </button>
+            <span className="text-sm font-bold text-ink">ANTI<span className="text-notary">MORA</span></span>
+            {current && <span className="truncate text-sm text-muted">{current.name}</span>}
+            <button type="button" onClick={() => window.dispatchEvent(new Event(OPEN_SEARCH))} aria-label="Search pages"
+              className="ml-auto rounded-md border border-rule px-3 py-1 text-sm text-muted hover:bg-paper hover:text-ink">Search <kbd className="ml-1 text-xs">Ctrl K</kbd></button>
+          </div>
+        )}
+        <div className={clsx("mx-auto w-full px-[var(--gutter)] py-6 md:py-8", hidden ? "max-w-7xl" : "max-w-6xl")}>
           {orgId && <SectionBar orgId={orgId} can={can} />}
           <Outlet />
         </div>
