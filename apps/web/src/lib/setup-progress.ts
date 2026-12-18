@@ -31,7 +31,7 @@ export function useSetupProgress(orgId: string) {
   const phases: { title: string; intro: string; steps: Step[] }[] = [
     {
       title: "Set up (once)",
-      intro: "Do these in order. After step 2, ANTIMORA is already protecting your website.",
+      intro: "Do these in order. After step 2, ANTIMORA is already protecting your website. Cookie scans then switch on by themselves.",
       steps: [
         { title: "Add your website", what: "Tell ANTIMORA the address of your website.", why: "Everything else works per website.",
           to: `${o}/websites`, button: "Open Websites", state: sites.isLoading ? "unknown" : hasSite ? "done" : "todo" },
@@ -41,15 +41,15 @@ export function useSetupProgress(orgId: string) {
           to: `${o}/cookies`, button: "Scan cookies", state: fromCheck(p("COOKIE_MONITORING")), note: p("COOKIE_MONITORING")?.summary },
         { title: "Sort cookies into groups", what: "Necessary, features, analytics or advertising. Most are sorted for you.", why: "Visitors choose by group, so every cookie needs one.",
           to: `${o}/cookies`, button: "Review cookies", state: fromCheck(p("COOKIE_CLASSIFIED")), note: p("COOKIE_CLASSIFIED")?.summary },
-        { title: "Choose how the banner looks", what: "Colours, position, languages, and what visitors in each country see.", why: "A clear banner gets honest choices; the defaults already follow Indian law.",
-          to: `${o}/banner`, button: "Open Banner", state: banner.isLoading ? "unknown" : (banner.data?.version ?? 0) > 0 ? "done" : hasSite ? "check" : "unknown",
-          note: (banner.data?.version ?? 0) > 0 ? undefined : "Optional: the built-in banner works until you publish your own." },
         { title: "Fill in your company's privacy details", what: "Who answers privacy questions, and a few yes/no questions about your business.", why: "They appear on your notice and decide which checks apply to you.",
           to: `${o}/dpdp#profile`, button: "Open profile", state: fromCheck(r("CONTACT")), note: r("CONTACT")?.summary },
         { title: "Publish your privacy notice", what: "A page that says what data you collect and why. Mostly filled in for you.", why: "Indian law (DPDP) requires it before you ask for consent; the banner links to it.",
           to: `${o}/dpdp/notice`, button: "Open notice", state: fromCheck(r("NOTICE")), note: r("NOTICE")?.summary },
         { title: "Decide how long you keep data", what: "For each purpose, how long you keep people's data after they stop using you.", why: "Data you no longer need must be deleted.",
           to: `${o}/dpdp/retention`, button: "Set rules", state: fromCheck(r("RETENTION_RULES")), note: r("RETENTION_RULES")?.summary },
+        { title: "Choose how the banner looks", what: "Colours, position, languages, and what visitors in each country see.", why: "A clear banner gets honest choices, and it links to the notice you just published.",
+          to: `${o}/banner`, button: "Open Banner", state: banner.isLoading ? "unknown" : (banner.data?.version ?? 0) > 0 ? "done" : hasSite ? "check" : "unknown",
+          note: (banner.data?.version ?? 0) > 0 ? undefined : "Optional: the built-in banner works until you publish your own." },
       ],
     },
     {

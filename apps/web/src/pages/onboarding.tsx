@@ -142,8 +142,8 @@ function Wizard({ orgId }: { orgId: string }) {
     { key: "site", title: "Add the website", state: sites.isLoading ? "unknown" : hasSite ? "done" : "todo" },
     { key: "install", title: "Put the code on the site", state: install.isLoading ? "unknown" : installed ? "done" : hasSite ? "todo" : "unknown" },
     { key: "cookies", title: "Check the cookies", state: !can("compliance:read") ? "unknown" : posture.isLoading ? "unknown" : fromChecks(p("COOKIE_MONITORING"), p("COOKIE_CLASSIFIED")) },
-    { key: "banner", title: "Banner look", optional: true, state: (banner.data?.version ?? 0) > 0 ? "done" : "optional" },
     { key: "privacy", title: "Privacy details", state: !can("compliance:read") ? "unknown" : ready.isLoading ? "unknown" : fromChecks(r("CONTACT"), r("NOTICE")) },
+    { key: "banner", title: "Banner look", optional: true, state: (banner.data?.version ?? 0) > 0 ? "done" : "optional" },
     { key: "team", title: "Invite the team", optional: true, state: (members.data?.length ?? 0) > 1 || (invitations.data?.length ?? 0) > 0 ? "done" : "optional" },
   ];
   const progress = useSetupProgress(orgId);

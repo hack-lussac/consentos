@@ -17,6 +17,16 @@ const SYSTEM: Actor = { userId: null };
 const MIN = 60_000;
 export const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] as const;
 
+/** The first website address a server can reach: not localhost, a private address or a test name. */
+export function firstPublicOrigin(origins: string[]): string | null {
+  return origins.find((o) => {
+    try {
+      const h = new URL(o).hostname;
+      return !/^(localhost|127\.|10\.|192\.168\.|0\.0\.0\.0|\[::1\])/.test(h) && !h.endsWith(".local") && !h.endsWith(".test") && !h.endsWith(".localhost");
+    } catch { return false; }
+  }) ?? null;
+}
+
 export interface Settings {
   weeklySummary: boolean; summaryDay: number; autopilot: boolean; lastSummaryAt: string | null; lastSummaryScore: number | null; lastAutopilotAt: string | null;
   autoRequests: boolean; autoVendors: boolean; autoTasks: boolean; monthlyReport: boolean; lastReportAt: string | null;
@@ -128,7 +138,7 @@ export class AutomationService {
     return this.tx(orgId, a, (tx) => tx.$queryRaw<{ id: string; kind: string; detail: string; at: Date }[]>`
       SELECT id, kind, detail, created_at AS at FROM automation_log WHERE organization_id = ${orgId}::uuid ORDER BY created_at DESC LIMIT ${limit}`);
   }
-  private note(tx: TenantTx, orgId: string, kind: "COOKIES_SORTED" | "NOTICE_DRAFTED" | "SUMMARY_SENT" | "REQUEST_HANDLED" | "VENDORS_ADDED" | "TASKS_OPENED" | "TASKS_CLOSED" | "REPORT_SENT", detail: string) {
+  private note(tx: TenantTx, orgId: string, kind: "COOKIES_SORTED" | "NOTICE_DRAFTED" | "SUMMARY_SENT" | "REQUEST_HANDLED" | "VENDORS_ADDED" | "TASKS_OPENED" | "TASKS_CLOSED" | "REPORT_SENT" | "SCANS_ON", detail: string) {
     return tx.$executeRaw`INSERT INTO automation_log (id, organization_id, kind, detail) VALUES (${uuidv7()}::uuid, ${orgId}::uuid, ${kind}, ${cap(detail, 480)})`;
   }
 
@@ -159,6 +169,7 @@ export class AutomationService {
         });
         sorted += n;
       } catch (e) { this.o.warn?.("autopilot: cookie sorting failed", e); }
+      try { await this.autoScan(orgId, site); } catch (e) { this.o.warn?.("autopilot: scan schedule failed", e); }
       try {
         if (this.o.dpdp) {
           const notice = await this.o.dpdp.getNotice(orgId, SYSTEM, site.id);
@@ -178,6 +189,26 @@ export class AutomationService {
       await tx.$executeRaw`INSERT INTO automation_settings (organization_id, last_autopilot_at) VALUES (${orgId}::uuid, ${now}) ON CONFLICT (organization_id) DO UPDATE SET last_autopilot_at = ${now}`;
     });
     return { sorted, drafts };
+  }
+
+  /**
+   * Turns on weekly cookie scans for a website that has never had a schedule, so the first scan runs by itself soon after the
+   * website is added. A schedule that already exists (even one a person switched off) is never touched. Addresses that only work
+   * on the owner's own computer are skipped, because the server cannot reach them.
+   */
+  async autoScan(orgId: string, site: { id: string; name: string }): Promise<boolean> {
+    return this.tx(orgId, SYSTEM, async (tx) => {
+      const origins = await tx.$queryRaw<{ origin: string }[]>`
+        SELECT origin FROM website_origins WHERE organization_id = ${orgId}::uuid AND website_id = ${site.id}::uuid ORDER BY created_at, id`;
+      const origin = firstPublicOrigin(origins.map((o) => o.origin));
+      if (!origin) return false;
+      const made = await tx.$executeRaw`
+        INSERT INTO cookie_scan_schedules (organization_id, website_id, origin, frequency, enabled, notify_emails, next_run_at)
+        VALUES (${orgId}::uuid, ${site.id}::uuid, ${origin}, 'WEEKLY', true, true, now() + interval '1 minute')
+        ON CONFLICT (organization_id, website_id) DO NOTHING`;
+      if (made) await this.note(tx, orgId, "SCANS_ON", `Switched on weekly cookie scans for ${site.name}. The first scan starts within minutes; change it under Cookies.`);
+      return made > 0;
+    });
   }
 
   /** Members who can run privacy requests (or manage compliance), with how many requests each already has open. */

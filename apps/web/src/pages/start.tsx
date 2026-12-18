@@ -2,8 +2,8 @@ import { Link, useParams } from "react-router-dom";
 import { Badge, PageHeader } from "../components/ui";
 import { useSetupProgress, type State } from "../lib/setup-progress";
 
-const BADGE: Record<State, [string, "notary" | "caution" | "danger" | "neutral"]> = {
-  done: ["Done", "notary"], check: ["Needs a look", "caution"], todo: ["To do", "danger"], skip: ["Not needed", "neutral"], unknown: ["–", "neutral"],
+const BADGE: Record<State, [string, "good" | "caution" | "danger" | "neutral"]> = {
+  done: ["Done", "good"], check: ["Needs a look", "caution"], todo: ["To do", "danger"], skip: ["Not needed", "neutral"], unknown: ["–", "neutral"],
 };
 
 /**

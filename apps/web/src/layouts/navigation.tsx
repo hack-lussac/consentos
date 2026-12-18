@@ -30,13 +30,13 @@ export const NAV: NavSection[] = [
       { label: "Cookie policy page", path: "/cookie-policy", hint: "The public list of cookies, with versions" },
       { label: "Vendor directory", path: "/cookie-vendors", hint: "Who sets each cookie" },
     ] },
+    { label: "Privacy notice", path: "/dpdp/notice", icon: "doc", permission: "compliance:read", hint: "What you collect and why (DPDP)" },
+    { label: "Keep and delete data", path: "/dpdp/retention", icon: "hourglass", permission: "compliance:read", hint: "How long data is kept, and erasure" },
     { label: "Banner", path: "/banner", icon: "palette", children: [
       { label: "Design and rules", path: "/banner", hint: "Look, languages and rules per country" },
       { label: "Banner analytics", path: "/banner-analytics", hint: "Choices and A/B tests" },
       { label: "Advanced: ad networks", path: "/iab", hint: "IAB TCF and GPP. Only for websites selling ads through ad exchanges" },
     ] },
-    { label: "Privacy notice", path: "/dpdp/notice", icon: "doc", permission: "compliance:read", hint: "What you collect and why (DPDP)" },
-    { label: "Keep and delete data", path: "/dpdp/retention", icon: "hourglass", permission: "compliance:read", hint: "How long data is kept, and erasure" },
   ] },
   { title: "2 · Every day", pages: [
     { label: "Consent records", path: "/consent", icon: "consent", permission: "consent:read", hint: "Proof of every visitor's choice", children: [
