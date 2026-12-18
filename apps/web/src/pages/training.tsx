@@ -5,6 +5,7 @@ import { Badge, Button, Empty, Notice, PageHeader, Section, SelectField, Table, 
 import { api, ApiError } from "../lib/api";
 import { useCan } from "../lib/hooks";
 import { fmtDate, fmtDateTime } from "../lib/format";
+import { Loading } from "../components/Loading";
 
 type Kind = "POLICY" | "TRAINING";
 type Question = { q: string; options: string[]; correct: number; why?: string };
@@ -212,7 +213,7 @@ function ManageTab({ orgId, manage }: { orgId: string; manage: boolean }) {
 
 function People({ orgId, id }: { orgId: string; id: string }) {
   const q = useQuery({ queryKey: ["training-people", orgId, id], queryFn: () => api.get<{ title: string; version: number; data: Person[] }>(`/organizations/${orgId}/training/items/${id}/people`) });
-  if (!q.data) return q.isError ? <Notice tone="error">{errorText(q.error)}</Notice> : <p className="text-sm text-muted">Loading…</p>;
+  if (!q.data) return q.isError ? <Notice tone="error">{errorText(q.error)}</Notice> : <Loading />;
   const label = { DONE: "Signed", OVERDUE: "Overdue", WAITING: "Waiting" } as const;
   return (
     <Section title={`Who has signed: ${q.data.title}`} description={`Version ${q.data.version}`}>

@@ -8,3 +8,4 @@ Flow order and automatic scans (flowplus).
 dpdpplus
 ui-sidebar-toggle
 ui-dashboard-tiles
+ui-tables-loading

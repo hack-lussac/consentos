@@ -7,6 +7,7 @@ import { api, ApiError } from "../lib/api";
 import { REGION_LABEL, useCan, useMyOrgs, useOrg } from "../lib/hooks";
 import { fmtDate } from "../lib/format";
 import { useSetupProgress } from "../lib/setup-progress";
+import { Loading } from "../components/Loading";
 
 // ------------------------------------------------------------------------------------------------- types
 type Org = { id: string; name: string; slug: string; dataRegion: string };
@@ -251,7 +252,7 @@ function OrgStep({ orgId }: { orgId: string }) {
     onSuccess: async () => { setMsg({ ok: true, text: "Name saved." }); setName(""); await qc.invalidateQueries({ queryKey: ["org", orgId] }); await qc.invalidateQueries({ queryKey: ["orgs"] }); },
     onError: (e) => setMsg({ ok: false, text: errorText(e) }),
   });
-  if (!org) return <p className="text-sm text-muted">Loading…</p>;
+  if (!org) return <Loading />;
   return (
     <div className="flex max-w-xl flex-col gap-4 text-sm">
       <p>Your organization is set up and you are its administrator.</p>

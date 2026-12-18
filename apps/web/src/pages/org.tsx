@@ -8,6 +8,7 @@ import { useAuth } from "../lib/auth";
 import { REGION_LABEL, useCan, useOrg } from "../lib/hooks";
 import { fmtDate, fmtDateTime } from "../lib/format";
 import { PERMISSION_GROUPS, permissionSummary } from "../lib/permissions";
+import { Loading } from "../components/Loading";
 
 const msg = (e: unknown) => (e instanceof ApiError ? e.message : "The service could not be reached.");
 const useOrgId = () => useParams().orgId!;
@@ -71,7 +72,7 @@ export function OrgOverviewPage() {
           : msg(error)}
       </Notice>
     );
-  if (!org) return <p className="text-muted">Loading…</p>;
+  if (!org) return <Loading />;
   return (
     <>
       <PageHeader title={org.name}>

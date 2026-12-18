@@ -72,6 +72,11 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus, sele
 thead th { background: rgb(var(--paper) / 0.7); }
 tbody tr:hover { background-color: rgb(var(--notary) / 0.045); }
 
+/* Tables: rows light up under the pointer; headers in framed tables stay on one line. */
+table tbody tr { transition: background-color 120ms ease; }
+table tbody tr:hover { background-color: rgb(var(--notary) / 0.04); }
+.overflow-x-auto table thead th { white-space: nowrap; }
+
 /* Motion: pages ease in; skeletons shimmer. Both are switched off for people who ask for less motion (see finetune.css). */
 @keyframes am-enter { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 #main > div { animation: am-enter 180ms ease-out both; }
@@ -86,3 +91,4 @@ tbody tr:hover { background-color: rgb(var(--notary) / 0.045); }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) button.bg-notary, :root:not([data-theme="light"]) a.bg-notary { background-color: rgb(79 70 229); }
 }
+

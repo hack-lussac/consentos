@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Button, Notice, SelectField, TextField } from "../components/ui";
+import { Loading } from "../components/Loading";
 
 type Purpose = { key: string; name: string; description: string };
 type NoticeView = {
@@ -75,7 +76,7 @@ export function GuardianPage() {
   const who = view?.kind === "CHILD" ? "parent" : "lawful guardian";
   return (
     <main className="mx-auto flex max-w-2xl flex-col gap-5 px-5 py-10">
-      {!view && !error && <p className="text-muted">Loading…</p>}
+      {!view && !error && <Loading />}
       {error && <Notice tone="error">{error}</Notice>}
       {done && <Notice tone="success">{done}</Notice>}
       {view && (

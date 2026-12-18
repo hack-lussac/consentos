@@ -6,6 +6,7 @@ import { api, ApiError } from "../lib/api";
 import { useCan } from "../lib/hooks";
 import { BreachAlertsBanner } from "./breach-alerts";
 import { fmtDateTime } from "../lib/format";
+import { Loading } from "../components/Loading";
 
 // ------------------------------------------------------------------------------------ shared
 export type Stage = "REPORTED" | "ASSESSING" | "CONTAINING" | "NOTIFYING" | "REMEDIATING" | "CLOSED" | "NOT_REPORTABLE";
@@ -210,7 +211,7 @@ export function BreachesPage() {
           </div>
         </div>
         {list.isLoading ? (
-          <p className="text-sm text-muted">Loading…</p>
+          <Loading />
         ) : list.isError ? (
           <Notice tone="error">{errorText(list.error)}</Notice>
         ) : !list.data?.length ? (

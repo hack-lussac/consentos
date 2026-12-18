@@ -7,6 +7,7 @@ import { useCan } from "../lib/hooks";
 import { errorText, Panel } from "./dpdp-readiness";
 import { fmtDateTime } from "../lib/format";
 import { ForDevelopers } from "../components/help";
+import { Loading } from "../components/Loading";
 
 type Manager = {
   id: string; name: string; registrationNo: string; websiteId: string; websiteName: string; callbackUrl: string | null;
@@ -92,7 +93,7 @@ export function DpdpConsentManagersPage() {
       )}
 
       <Panel title="Connected Consent Managers" actions={manage && editing === null ? <Button onClick={() => { setForm(empty(sites.data?.[0]?.id ?? "")); setEditing("new"); setErr(null); }}>Connect a Consent Manager</Button> : undefined}>
-        {list.isLoading && <p className="text-sm text-muted">Loading…</p>}
+        {list.isLoading && <Loading />}
         {list.isError && <Notice tone="error">{errorText(list.error)}</Notice>}
         {list.data && !list.data.length && editing === null && (
           <p className="text-sm text-muted">None connected. You only need this once a person tells you they use a registered Consent Manager, or one asks to connect.</p>

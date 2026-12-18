@@ -5,6 +5,7 @@ import { Badge, Button, Empty, Notice, PageHeader, Section, SelectField, Table, 
 import { api, ApiError } from "../lib/api";
 import { useCan } from "../lib/hooks";
 import { fmtDateTime } from "../lib/format";
+import { Loading } from "../components/Loading";
 
 type Website = { id: string; name: string; status: string };
 type Purpose = {
@@ -98,7 +99,7 @@ export function ConsentCenterPage() {
       <FindPerson base={base} sites={sites.data ?? []} write={write} onChange={refresh} />
 
       <Section title="Latest choices" description="The 50 most recent decisions. People are shown only by a short pseudonymous id; search above with their ID to see everything for one person.">
-        {recent.isLoading ? <p className="text-sm text-muted">Loading…</p> : recent.isError ? <Notice tone="error">{errText(recent.error)}</Notice> : !recent.data?.length ? (
+        {recent.isLoading ? <Loading /> : recent.isError ? <Notice tone="error">{errText(recent.error)}</Notice> : !recent.data?.length ? (
           <Empty title="No choices recorded yet">Once the banner is on your website, or your systems send consent by API, every choice appears here.</Empty>
         ) : (
           <Table caption="Latest consent choices" head={["When", "Person", "Purpose", "Choice", "How", "Website"]}>
@@ -290,7 +291,7 @@ function Purposes({ base, orgId, purposes, manage }: { base: string; orgId: stri
     <Section title="Purposes" description="What you ask consent for. Each purpose has versioned wording, so every record shows exactly what the person saw."
       actions={manage && !adding ? <Button variant="secondary" onClick={() => { setAdding(true); setMsg(null); }}>Add purpose</Button> : undefined}>
       {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
-      {purposes.isLoading ? <p className="text-sm text-muted">Loading…</p> : purposes.isError ? <Notice tone="error">{errText(purposes.error)}</Notice> : (
+      {purposes.isLoading ? <Loading /> : purposes.isError ? <Notice tone="error">{errText(purposes.error)}</Notice> : (
         <ul className="divide-y divide-rule">
           {purposes.data?.map((p) => (
             <li key={p.key} className="flex flex-col gap-2 py-3">

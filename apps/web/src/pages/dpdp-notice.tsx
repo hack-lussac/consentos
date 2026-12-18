@@ -6,6 +6,7 @@ import { api } from "../lib/api";
 import { useCan } from "../lib/hooks";
 import { errorText, Panel, TextArea } from "./dpdp-readiness";
 import { fmtDateTime } from "../lib/format";
+import { Loading } from "../components/Loading";
 
 type Item = { id: string; label: string; detail?: string };
 type Purpose = { id: string; name: string; description: string; dataItemIds: string[]; basis: "CONSENT" | "LEGITIMATE_USE"; optional: boolean; retention: string };
@@ -123,7 +124,7 @@ export function DpdpNoticePage() {
         The notice people read before they consent (section 5, Rule 3): each item of personal data, why it's used, and how to withdraw consent, use their
         rights and complain to the Data Protection Board. Each website gets its own public page, linked from the consent banner.
       </PageHeader>
-      {sites.isLoading ? <p className="text-sm text-muted">Loading…</p> : !sites.data?.length ? <Empty title="No websites yet">Add a website first.</Empty> : (
+      {sites.isLoading ? <Loading /> : !sites.data?.length ? <Empty title="No websites yet">Add a website first.</Empty> : (
         <SelectField label="Website" value={siteId} onChange={(e) => setSiteId(e.target.value)}>
           {sites.data.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
         </SelectField>

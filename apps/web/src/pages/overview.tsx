@@ -5,6 +5,7 @@ import { Button, Notice, PageHeader, TextField } from "../components/ui";
 import { api, ApiError } from "../lib/api";
 import { REGION_LABEL, useCan, useOrg } from "../lib/hooks";
 import { useSetupProgress, type Check } from "../lib/setup-progress";
+import { Loading } from "../components/Loading";
 
 type Todo = { area: string; severity: "urgent" | "soon" | "info"; title: string; detail: string; path: string; count?: number; dueAt?: string | null };
 type Site = { id: string; name: string; active: boolean; installed: boolean; lastConsentAt: string | null; consents7d: number; bannerPublished: boolean;
@@ -89,7 +90,7 @@ export function OverviewPage() {
   const v = q.data && { ...q.data, todos: [...q.data.todos, ...checkTodos(progress.posture?.checks, progress.readiness?.checks)].sort((a, b) => (a.severity === "urgent" ? 0 : 1) - (b.severity === "urgent" ? 0 : 1)) };
 
   if (error) return <Notice tone="error">{error instanceof ApiError && error.status === 404 ? "This organization doesn't exist or you're not a member." : "The organization could not be loaded."}</Notice>;
-  if (!org) return <p className="text-muted">Loading…</p>;
+  if (!org) return <Loading />;
 
   const urgent = v?.todos.filter((t) => t.severity === "urgent") ?? [];
   const soon = v?.todos.filter((t) => t.severity !== "urgent") ?? [];

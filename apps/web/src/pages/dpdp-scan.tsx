@@ -9,6 +9,7 @@ import { errorText, Panel } from "./dpdp-readiness";
 import "./dpdp-report.css";
 import { fmtDateTime } from "../lib/format";
 import { ScoreNote } from "../components/help";
+import { Loading } from "../components/Loading";
 
 type Status = "PASS" | "WARN" | "FAIL" | "NOT_APPLICABLE";
 type Check = { code: string; area: string; title: string; ref: string; status: Status; summary: string; details: string[] };
@@ -126,7 +127,7 @@ export function DpdpScanPage() {
 
       <div className="no-print">
         <Panel title="Earlier scans">
-          {list.isLoading ? <p className="text-sm text-muted">Loading…</p> : list.isError ? <Notice tone="error">{errorText(list.error)}</Notice> : !list.data?.length ? (
+          {list.isLoading ? <Loading /> : list.isError ? <Notice tone="error">{errorText(list.error)}</Notice> : !list.data?.length ? (
             <Empty title="No scans yet">Enter a website address above. Your own websites and prospects’ sites both work.</Empty>
           ) : (
             <ul className="flex flex-col divide-y divide-rule">

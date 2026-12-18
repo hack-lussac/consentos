@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { Button, Notice } from "../components/ui";
 import { api, ApiError } from "../lib/api";
 import { fmtDate } from "../lib/format";
+import { Loading } from "../components/Loading";
 
 type Invoice = { id: string; number: string; planName: string; period: string; periodStart: string; periodEnd: string; basePaise: number; gstPaise: number; totalPaise: number; buyerName: string; buyerGstin: string; buyerAddress: string; issuedAt: string; paymentId: string | null };
 const inr = (p: number) => `₹${(p / 100).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -13,7 +14,7 @@ export function InvoicePage() {
   const q = useQuery({ queryKey: ["invoice", orgId, id], queryFn: () => api.get<Invoice>(`/organizations/${orgId}/billing/invoices/${id}`) });
   if (q.isError) return <Notice tone="error">{q.error instanceof ApiError ? q.error.message : "The invoice couldn’t be loaded."}</Notice>;
   const i = q.data;
-  if (!i) return <p className="text-sm text-muted">Loading…</p>;
+  if (!i) return <Loading />;
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between gap-3 print:hidden">

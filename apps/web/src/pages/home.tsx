@@ -8,6 +8,7 @@ import type { z } from "zod";
 import { Button, Empty, Notice, PageHeader, Section, SelectField, TextField } from "../components/ui";
 import { api, ApiError } from "../lib/api";
 import { REGION_LABEL, useMyOrgs } from "../lib/hooks";
+import { Loading } from "../components/Loading";
 
 type OrgForm = z.input<typeof createOrganizationSchema>;
 const slugify = (s: string) =>
@@ -28,7 +29,7 @@ export function HomePage() {
       <div className="flex flex-col gap-10">
         <Section title="Organizations">
           {isLoading ? (
-            <p className="text-muted">Loading…</p>
+            <Loading />
           ) : orgs && orgs.length > 0 ? (
             <ul className="divide-y divide-rule rounded-md border border-rule bg-surface">
               {orgs.map((o) => (

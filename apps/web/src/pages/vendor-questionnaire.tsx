@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Button, Notice } from "../components/ui";
 import { api, ApiError } from "../lib/api";
 import { fmtDate } from "../lib/format";
+import { Loading } from "../components/Loading";
 
 interface Open { vendor: string; organization: string; status: "SENT" | "ANSWERED" | "REVOKED" | "EXPIRED"; expiresAt: string; questions: { key: string; text: string }[] }
 type A = "yes" | "no" | "partly" | "na";
@@ -30,7 +31,7 @@ export function VendorQuestionnairePage() {
   const d = q.data;
   return (
     <main className="mx-auto flex min-h-screen w-full max-w-2xl flex-col gap-5 px-4 py-8">
-      {q.isLoading && <p className="text-sm text-muted">Loading…</p>}
+      {q.isLoading && <Loading />}
       {q.isError && <Notice tone="error">This link is not valid. Ask the person who sent it for a new one.</Notice>}
       {d && d.status !== "SENT" && <Notice tone={d.status === "ANSWERED" ? "success" : "warning"}>{d.status === "ANSWERED" ? "Thank you. These answers have already been received." : d.status === "EXPIRED" ? "This link has expired. Ask for a new one." : "This link was cancelled. Ask for a new one."}</Notice>}
       {done && <Notice tone="success">Thank you. Your answers have been sent to {d?.organization}. You can close this page.</Notice>}

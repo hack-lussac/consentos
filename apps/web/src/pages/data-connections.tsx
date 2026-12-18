@@ -4,6 +4,7 @@ import { useParams } from "react-router-dom";
 import { Badge, Button, Notice, PageHeader, Section, TextField } from "../components/ui";
 import { api, ApiError } from "../lib/api";
 import { useCan } from "../lib/hooks";
+import { Loading } from "../components/Loading";
 
 export type Provider = "shopify" | "hubspot" | "salesforce" | "mailchimp";
 export interface Connection {
@@ -82,7 +83,7 @@ export function DataConnectionsPage() {
       <div className="flex flex-col gap-8">
         {flash && <Notice tone={flash.tone}>{flash.text}</Notice>}
         <Section title="Connected systems" description="Credentials are encrypted and never shown again after you save them.">
-          {list.isLoading && <p className="text-sm text-muted">Loading…</p>}
+          {list.isLoading && <Loading />}
           {list.isError && <Notice tone="error">{msg(list.error)}</Notice>}
           {list.data && !list.data.length && <p className="text-sm text-muted">Nothing connected yet.</p>}
           {list.data && list.data.length > 0 && (

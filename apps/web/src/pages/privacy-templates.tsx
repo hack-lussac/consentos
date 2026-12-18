@@ -4,6 +4,7 @@ import { useParams } from "react-router-dom";
 import { Badge, Button, Notice, PageHeader } from "../components/ui";
 import { api, ApiError } from "../lib/api";
 import { useCan } from "../lib/hooks";
+import { Loading } from "../components/Loading";
 
 interface Tpl { key: string; label: string; when: string; kind: string; body: string; custom: boolean; original: string }
 
@@ -25,7 +26,7 @@ export function PrivacyTemplatesPage() {
       <PageHeader title="Reply templates">Ready-made messages for people who ask to see, correct or delete their data. Pick one on a request and it fills in their name, reference and deadline.</PageHeader>
       <Notice tone="info">These are plain-language drafts, not legal advice. Ask your lawyer to read the ones you rely on, especially the refusals. Parts in [[double brackets]] must be written by you for each request, and a message cannot be sent until they are filled in.</Notice>
       {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
-      {q.isLoading ? <p className="text-sm text-muted">Loading…</p> : q.isError ? <Notice tone="error">Could not load the templates.</Notice> : (
+      {q.isLoading ? <Loading /> : q.isError ? <Notice tone="error">Could not load the templates.</Notice> : (
         <ul className="flex flex-col gap-3">
           {q.data!.data.map((t) => (
             <li key={t.key} className="rounded-md border border-rule bg-surface p-4">

@@ -8,6 +8,7 @@ import { api, ApiError } from "../lib/api";
 import { useCan, useOrg } from "../lib/hooks";
 import { fmtDate } from "../lib/format";
 import { Checkout, type Billing } from "../components/Checkout";
+import { Loading } from "../components/Loading";
 
 type OrgPlan = {
   plan: Plan | null;
@@ -43,7 +44,7 @@ export function PlanPage() {
   return (
     <div className="flex flex-col gap-6">
       <PageHeader title="Plan">Your plan, what you use of it, and the other plans. Limits apply to adding things: nothing you already have stops working.</PageHeader>
-      {mine.isLoading && <p className="text-sm text-muted">Loading…</p>}
+      {mine.isLoading && <Loading />}
       {mine.isError && <Notice tone="error">{mine.error instanceof ApiError ? mine.error.message : "The plan couldn’t be loaded."}</Notice>}
 
       {m?.plan && (

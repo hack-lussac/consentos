@@ -8,6 +8,7 @@ import {
   DATA_CATEGORIES, STAGE_LABEL, STAGE_ORDER, dueText, errorText, fmt, fromLocalInput, severityTone, stageTone, toLocalInput,
   type Severity, type Stage,
 } from "./breaches";
+import { Loading } from "../components/Loading";
 
 type Kind = "BOARD_INITIAL" | "BOARD_REPORT" | "PEOPLE" | "CERT_IN" | "GDPR_SA";
 const REGULATOR: Kind[] = ["BOARD_INITIAL", "BOARD_REPORT", "CERT_IN", "GDPR_SA"];
@@ -102,7 +103,7 @@ export function BreachDetailPage() {
     onError: fail,
   });
 
-  if (q.isLoading) return <p className="text-sm text-muted">Loading…</p>;
+  if (q.isLoading) return <Loading />;
   if (q.isError || !q.data) return <Notice tone="error">{errorText(q.error)}</Notice>;
   const b = q.data;
   const closed = b.stage === "CLOSED";
@@ -460,7 +461,7 @@ function People({ b, base, orgId, manage, refresh, ok, fail }: TabProps & { orgI
       )}
 
       <Panel title="Affected people" description={`${b.people.total} listed, ${b.people.sent} told, ${b.people.pending} waiting, ${b.people.failed} failed. Contact details are encrypted and deleted 90 days after the breach is closed.`}>
-        {people.isLoading ? <p className="text-sm text-muted">Loading…</p> : !people.data?.length ? (
+        {people.isLoading ? <Loading /> : !people.data?.length ? (
           <Empty title="No one listed yet">Add the people whose data was affected so they can be told.</Empty>
         ) : (
           <div className="overflow-x-auto">

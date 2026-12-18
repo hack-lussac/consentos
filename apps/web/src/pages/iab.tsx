@@ -5,6 +5,7 @@ import { Badge, Button, Empty, Notice, PageHeader, SelectField, TextField } from
 import { api, ApiError } from "../lib/api";
 import { useCan } from "../lib/hooks";
 import { Term } from "../components/help";
+import { Loading } from "../components/Loading";
 
 type Website = { id: string; name: string };
 type Settings = { tcfEnabled: boolean; gppEnabled: boolean; cmpId: number; cmpVersion: number; publisherCc: string; tcfRegions: string[]; vendorIds: number[]; gppStateSections: boolean };
@@ -44,7 +45,7 @@ export function IabPage() {
         Industry consent signals for websites that sell advertising through ad exchanges: TCF v2.2 for Europe and GPP for US state privacy laws.
         Most websites don't need these; Google Consent Mode and blocking already cover ordinary analytics and ad tags.
       </PageHeader>
-      {sites.isLoading ? <p className="text-sm text-muted">Loading…</p> : !sites.data?.length ? <Empty title="No websites yet">Add a website on the Websites page first.</Empty> : (
+      {sites.isLoading ? <Loading /> : !sites.data?.length ? <Empty title="No websites yet">Add a website on the Websites page first.</Empty> : (
         <SelectField label="Website" value={siteId} onChange={(e) => setSiteId(e.target.value)}>
           {sites.data.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
         </SelectField>

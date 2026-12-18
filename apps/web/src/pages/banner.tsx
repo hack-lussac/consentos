@@ -11,6 +11,7 @@ import {
   type AbTest, type BannerDesign, type BannerSettings, type Mode, type Region, type TextKey,
 } from "../../../sdk/src/banner";
 import { fmtDate } from "../lib/format";
+import { Loading } from "../components/Loading";
 
 type Website = { id: string; name: string };
 type Loaded = { websiteName: string; publicKey: string | null; draft: BannerSettings; published: BannerSettings | null; version: number; publishedAt: string | null; publishedBy: string | null; unpublishedChanges: boolean };
@@ -80,7 +81,7 @@ export function BannerPage() {
         Choose how the consent banner looks, what it says in each language, and how it behaves in each region. Changes go live when you publish.
       </PageHeader>
 
-      {sites.isLoading ? <p className="text-sm text-muted">Loading…</p> : !sites.data?.length ? <Empty title="No websites yet">Add a website on the Websites page first.</Empty> : (
+      {sites.isLoading ? <Loading /> : !sites.data?.length ? <Empty title="No websites yet">Add a website on the Websites page first.</Empty> : (
         <>
           <div className="flex flex-wrap items-end justify-between gap-4">
             <SelectField label="Website" value={siteId} onChange={(e) => setSiteId(e.target.value)}>

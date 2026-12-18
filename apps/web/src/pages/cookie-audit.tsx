@@ -5,6 +5,7 @@ import { Badge, Button, Empty, Notice, PageHeader, SelectField, TextField } from
 import { api, ApiError } from "../lib/api";
 import { useCan } from "../lib/hooks";
 import { fmtDateTime } from "../lib/format";
+import { Loading } from "../components/Loading";
 
 type Phase = "NO_ACTION" | "REJECT" | "GPC" | "ACCEPT";
 type Verdict = "PASS" | "FAIL" | "REVIEW" | "NO_BUTTON" | "NOT_RUN" | "PENDING" | "INFO";
@@ -92,7 +93,7 @@ export function CookieAuditPage() {
       </PageHeader>
 
       <section className="rounded-xl border border-rule bg-surface p-5 md:p-6">
-        {sites.isLoading ? <p className="text-sm text-muted">Loading…</p> : !sites.data?.length ? (
+        {sites.isLoading ? <Loading /> : !sites.data?.length ? (
           <Empty title="No websites yet">Add a website on the Websites page first.</Empty>
         ) : (
           <form className="grid gap-4 md:grid-cols-[1fr_1fr_8rem]" onSubmit={(e) => { e.preventDefault(); setError(""); start.mutate(); }}>
@@ -160,7 +161,7 @@ function AuditReport({ orgId, auditId, onDone }: { orgId: string; auditId: strin
     (!filter.severity || f.severity === filter.severity) && (!filter.phase || (f.phase ?? "NONE") === filter.phase) && (!filter.kind || f.kind === filter.kind)), [findings.data, filter]);
   const [csvError, setCsvError] = useState("");
 
-  if (q.isLoading) return <p className="text-sm text-muted">Loading…</p>;
+  if (q.isLoading) return <Loading />;
   if (q.isError || !q.data) return <Notice tone="error">{errorText(q.error)}</Notice>;
   const a = q.data;
 

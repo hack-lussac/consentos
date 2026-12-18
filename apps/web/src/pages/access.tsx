@@ -4,6 +4,7 @@ import { useParams } from "react-router-dom";
 import { Badge, Button, Notice, PageHeader, Section, TextField } from "../components/ui";
 import { api, ApiError } from "../lib/api";
 import { useCan } from "../lib/hooks";
+import { Loading } from "../components/Loading";
 
 interface CustomDomain {
   id: string;
@@ -54,7 +55,7 @@ export function AccessPage() {
       </PageHeader>
       {error && <Notice tone="error">{message(error)}</Notice>}
       {error ? null : isLoading || !data ? (
-        <p className="text-muted">Loading…</p>
+        <Loading />
       ) : (
         <div className="flex flex-col gap-8">
           <RequireMfa orgId={orgId} data={data} editable={editable} onSaved={store} />

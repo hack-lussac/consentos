@@ -6,6 +6,7 @@ import { Badge, Button, Empty, Notice, PageHeader, SelectField } from "../compon
 import { api, ApiError } from "../lib/api";
 import { useCan } from "../lib/hooks";
 import { fmtDateTime } from "../lib/format";
+import { Loading } from "../components/Loading";
 
 type Website = { id: string; name: string };
 type Cookie = { name: string; domain: string; path: string; category: string; provider: string | null; purpose: string; previousCategory?: string };
@@ -73,7 +74,7 @@ function Versions({ orgId }: { orgId: string }) {
     } catch (e) { setFlash({ tone: "error", text: errorText(e) }); }
   };
 
-  if (sites.isLoading) return <p className="text-sm text-muted">Loading…</p>;
+  if (sites.isLoading) return <Loading />;
   if (!sites.data?.length) return <Empty title="No websites yet">Add a website on the Websites page first.</Empty>;
   const p = q.data;
   return (
@@ -216,7 +217,7 @@ function Reviews({ orgId }: { orgId: string }) {
           <option value="PENDING">Waiting for review</option><option value="APPROVED">Approved</option><option value="REJECTED">Rejected</option><option value="ALL">All</option>
         </SelectField>
       </div>
-      {list.isLoading ? <p className="text-sm text-muted">Loading…</p> : !list.data?.length ? (
+      {list.isLoading ? <Loading /> : !list.data?.length ? (
         <Empty title={status === "PENDING" ? "Nothing waiting for review" : "No requests"}>{setting.data?.requireReview ? "Classification changes made in Cookie Management appear here." : "Turn reviews on to require a second person for classification changes."}</Empty>
       ) : (
         <div className="overflow-x-auto rounded-xl border border-rule bg-surface">

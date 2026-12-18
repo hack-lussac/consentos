@@ -6,6 +6,7 @@ import { api, ApiError } from "../lib/api";
 import { useCan } from "../lib/hooks";
 import { fmtDate, fmtDateTime } from "../lib/format";
 import { readUpload } from "../lib/read-upload";
+import { Loading } from "../components/Loading";
 
 type Sensitivity = "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
 type SourceType = "POSTGRES" | "FILE" | "SCHEMA" | "WEBSITE" | "CONNECTION";
@@ -124,7 +125,7 @@ function OverviewTab({ orgId, go, manage }: { orgId: string; go: (t: "sources" |
   const o = useQuery({ queryKey: ["discovery-overview", orgId], queryFn: () => api.get<Overview>(`/organizations/${orgId}/discovery/overview`), refetchInterval: 30_000 });
   const d = o.data;
   if (o.isError) return <Notice tone="error">{errorText(o.error)}</Notice>;
-  if (!d) return <p className="text-sm text-muted">Loading…</p>;
+  if (!d) return <Loading />;
   if (!d.sources.total) {
     return (
       <Empty title="No sources yet">
@@ -639,7 +640,7 @@ function MapTab({ orgId, manage }: { orgId: string; manage: boolean }) {
     } catch (e) { setFlash({ tone: "error", text: errorText(e) }); }
   };
   if (inv.isError) return <Notice tone="error">{errorText(inv.error)}</Notice>;
-  if (!inv.data) return <p className="text-sm text-muted">Loading…</p>;
+  if (!inv.data) return <Loading />;
   if (!inv.data.data.length) return <Empty title="No personal data mapped yet">Add a source on the Sources tab. The map shows each kind of data and every place it lives.</Empty>;
   return (
     <div className="flex flex-col gap-6">

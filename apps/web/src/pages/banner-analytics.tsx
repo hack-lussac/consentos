@@ -4,6 +4,7 @@ import { Link, useParams } from "react-router-dom";
 import { Badge, Empty, Notice, PageHeader, SelectField } from "../components/ui";
 import { api, ApiError } from "../lib/api";
 import { MIN_SAMPLE } from "../lib/format";
+import { Loading } from "../components/Loading";
 
 type Website = { id: string; name: string };
 type Stat = { key: string; views: number; accept: number; reject: number; custom: number; optout: number; ok: number; prefs: number;
@@ -39,7 +40,7 @@ export function BannerAnalyticsPage() {
         How visitors respond to your consent banner: how many see it and what they choose, by day, region, language and page. Counts are anonymous day
         totals; no visitor is identified or tracked.
       </PageHeader>
-      {sites.isLoading ? <p className="text-sm text-muted">Loading…</p> : !sites.data?.length ? <Empty title="No websites yet">Add a website on the Websites page first.</Empty> : (
+      {sites.isLoading ? <Loading /> : !sites.data?.length ? <Empty title="No websites yet">Add a website on the Websites page first.</Empty> : (
         <div className="flex flex-wrap items-end gap-3">
           <SelectField label="Website" value={siteId} onChange={(e) => setSiteId(e.target.value)}>
             {sites.data.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}

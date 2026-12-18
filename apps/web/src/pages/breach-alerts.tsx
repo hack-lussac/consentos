@@ -5,6 +5,7 @@ import { Badge, Button, Empty, Notice, PageHeader, Section, SelectField, TextFie
 import { api, ApiError } from "../lib/api";
 import { useCan } from "../lib/hooks";
 import { fmtDateTime } from "../lib/format";
+import { Loading } from "../components/Loading";
 
 type Severity = "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
 type Source = "WEBSITE" | "ACCOUNT" | "SECURITY_TOOL" | "LEAK";
@@ -279,7 +280,7 @@ function WatchSettings({ orgId, manage }: { orgId: string; manage: boolean }) {
 
   if (q.isError) return <Notice tone="error">{errorText(q.error)}</Notice>;
   const s = q.data;
-  if (!s) return <p className="text-sm text-muted">Loading…</p>;
+  if (!s) return <Loading />;
   const busy = run.isPending;
   const curl = token ? `curl -X POST ${fullAlertUrl(token.url)} \\\n  -H "Authorization: Bearer ${token.token}" \\\n  -H "Content-Type: application/json" \\\n  -d '{"title":"Test alert","severity":"low","description":"Checking the connection"}'` : "";
 
