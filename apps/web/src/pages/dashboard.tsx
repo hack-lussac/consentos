@@ -176,7 +176,7 @@ export function DashboardPage() {
 // ------------------------------------------------------------------------------------------------- headline
 function Tile({ label, value, sub, foot, tone }: { label: string; value: ReactNode; sub?: ReactNode; foot: string; tone?: "danger" | "caution" | "notary" }) {
   return (
-    <div className="flex flex-col gap-1 bg-surface p-4">
+    <div className={`flex flex-col gap-1 rounded-xl border border-rule border-t-2 bg-surface p-4 shadow-sm transition-shadow hover:shadow-md ${tone === "danger" ? "border-t-danger" : tone === "caution" ? "border-t-caution" : tone === "notary" ? "border-t-notary" : "border-t-rule"}`}>
       <p className="text-xs font-medium text-muted">{label}</p>
       <p className={`text-[1.65rem] font-bold leading-tight tabular-nums tracking-tight ${tone === "danger" ? "text-danger" : tone === "caution" ? "text-caution" : tone === "notary" ? "text-notary" : ""}`}>
         {value}{sub && <span className="ml-1 text-sm font-medium text-muted">{sub}</span>}
@@ -208,7 +208,7 @@ function Headline({ r }: { r: Report }) {
     foot={k.scope === "website" ? "Cookies and consent on this website" : change(k.score, k.previousScore, r.days, "points")} />);
   if (!tiles.length) return null;
   return (
-    <section aria-label="Headline numbers" className={`print-break grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-rule bg-rule md:grid-cols-3 ${XL_COLS[tiles.length] ?? "xl:grid-cols-6"}`}>
+    <section aria-label="Headline numbers" className={`print-break grid grid-cols-2 gap-3 md:grid-cols-3 ${XL_COLS[tiles.length] ?? "xl:grid-cols-6"}`}>
       {tiles}
     </section>
   );

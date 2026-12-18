@@ -7,3 +7,4 @@ Notification panel drawn on top (bellfix).
 Flow order and automatic scans (flowplus).
 dpdpplus
 ui-sidebar-toggle
+ui-dashboard-tiles
