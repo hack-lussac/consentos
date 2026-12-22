@@ -35,6 +35,7 @@ import { DsrPage } from "./pages/dsr";
 import { PrivacyTemplatesPage } from "./pages/privacy-templates";
 import { PrivacyRecordPage } from "./pages/privacy-record";
 import { VendorQuestionnairePage } from "./pages/vendor-questionnaire";
+import { VendorPortalPage } from "./pages/vendor-portal";
 import { VendorRiskReportPage } from "./pages/vendor-risk-report";
 import { BreachReportPage } from "./pages/breach-report";
 import { DataMapReportPage } from "./pages/data-map-report";
@@ -55,6 +56,8 @@ import { BreachDetailPage } from "./pages/breach-detail";
 import { BreachAlertsPage } from "./pages/breach-alerts";
 import { DataDiscoveryPage } from "./pages/data-discovery";
 import { VendorsPage } from "./pages/vendors";
+import { VendorProfilePage } from "./pages/vendor-profile";
+import { VendorRiskDashboardPage } from "./pages/vendor-dashboard";
 import { TrainingPage } from "./pages/training";
 import { AuditPackPage } from "./pages/audit-pack";
 import { AutomationPage } from "./pages/automation";
@@ -95,6 +98,7 @@ const router = createBrowserRouter([
   { path: "/pricing", element: <PricingPage /> },
   { path: "/terms", element: <TermsPage /> },
   { path: "/vendor-questionnaire/:token", element: <VendorQuestionnairePage /> },
+  { path: "/vendor-portal/:token", element: <VendorPortalPage /> },
   { path: "/privacy-request/:key", element: <PrivacyRequestPage /> },
   { path: "/privacy-policy", element: <PrivacyPolicyPage /> },
   { path: "/dpa", element: <DpaPage /> },
@@ -157,6 +161,8 @@ const router = createBrowserRouter([
       { path: "/o/:orgId/breach-alerts", element: <BreachAlertsPage /> },
       { path: "/o/:orgId/data-discovery", element: <DataDiscoveryPage /> },
       { path: "/o/:orgId/vendors", element: <VendorsPage /> },
+      { path: "/o/:orgId/vendors/:id", element: <VendorProfilePage /> },
+      { path: "/o/:orgId/vendor-risk", element: <VendorRiskDashboardPage /> },
       { path: "/o/:orgId/training", element: <TrainingPage /> },
       { path: "/o/:orgId/audit-pack", element: <AuditPackPage /> },
       { path: "/o/:orgId/automation", element: <AutomationPage /> },

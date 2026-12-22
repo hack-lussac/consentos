@@ -445,8 +445,21 @@ export class DpdpService extends DpdpBase {
 
       // Things a person confirms
       const flags = { isSdf: s.isSdf, children: s.children, thirdSchedule: s.thirdSchedule, disability: s.disabilityGuardians };
+      // The processor-contract item is confirmed by a person, but the vendor register can show whether it holds up.
+      const vend = await tx.$queryRaw<{ name: string; signed: boolean }[]>`
+        SELECT v.name, (v.agreement_status = 'SIGNED') AS signed FROM vendors v
+         WHERE v.organization_id = ${orgId}::uuid AND v.status <> 'OFFBOARDED' AND jsonb_array_length(vendor_all_data_types(v.id, v.data_types)) > 0
+         ORDER BY v.name`.catch(() => [] as { name: string; signed: boolean }[]);
+      const unsigned = vend.filter((x) => !x.signed);
       for (const a of ATTESTATIONS.filter((x) => !x.when || x.when(flags))) {
         const at = s.attestations[a.code];
+        if (a.code === "PROCESSOR_CONTRACTS" && vend.length) {
+          const live = unsigned.length ? `${plural(unsigned.length, "vendor")} handling personal data ${unsigned.length === 1 ? "has" : "have"} no signed agreement in the vendor register: ${unsigned.slice(0, 5).map((x) => x.name).join(", ")}${unsigned.length > 5 ? " and more" : ""}.` : `All ${plural(vend.length, "vendor")} handling personal data have a signed agreement in the vendor register.`;
+          checks.push({ code: a.code, area: a.area, ref: a.ref, fix: "vendor-risk", title: a.title, manual: true, note: at?.note ?? "", confirmedAt: at?.done ? at.at : null,
+            status: at?.done && !unsigned.length ? "PASS" : "WARN",
+            summary: `${at?.done ? `Confirmed ${at.at.slice(0, 10)}${at.note ? `: ${at.note}` : ""}. ` : ""}${live}${!at?.done && !unsigned.length ? " Confirm this item once you have checked the contracts include security safeguards and erasure." : ""}`, details: [] });
+          continue;
+        }
         checks.push({ code: a.code, area: a.area, ref: a.ref, fix: "", title: a.title, manual: true, note: at?.note ?? "", confirmedAt: at?.done ? at.at : null,
           status: at?.done ? "PASS" : "WARN", summary: at?.done ? `Confirmed ${at.at.slice(0, 10)}${at.note ? `: ${at.note}` : ""}` : a.help, details: [] });
       }

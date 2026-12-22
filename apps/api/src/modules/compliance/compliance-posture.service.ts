@@ -11,7 +11,7 @@ import { humanDate } from "../../common/dates.js";
 export type CheckStatus = "PASS" | "WARN" | "FAIL" | "NOT_APPLICABLE";
 export interface PostureCheck {
   code: string;
-  area: "Cookies" | "Consent" | "Data subject requests" | "Records of processing" | "Risk management" | "Breaches";
+  area: "Cookies" | "Consent" | "Data subject requests" | "Records of processing" | "Risk management" | "Third parties" | "Breaches";
   title: string;
   status: CheckStatus;
   summary: string;
@@ -289,6 +289,40 @@ export class CompliancePostureService {
             : unassessed.length ? `${plural(unassessed.length, "breach", "breaches")} not assessed within 24 hours.`
             : open.length ? `${plural(open.length, "open breach", "open breaches")}, all within their deadlines.` : "Every recorded breach was handled.",
           details: [...overdue.map((b) => `${b.reference} ${b.title}: deadline missed`), ...unassessed.map((b) => `${b.reference} ${b.title}: not assessed`)],
+        });
+      }
+      // ------------------------------------------------------------------ third parties (the vendor register and the records of processing)
+      {
+        const vs = await tx.$queryRaw<{ name: string; handles: boolean; agreement: string; critical_open: number; contracts_expired: number; review_over: boolean }[]>`
+          SELECT v.name, (jsonb_array_length(vendor_all_data_types(v.id, v.data_types)) > 0) AS handles, v.agreement_status AS agreement,
+                 (SELECT count(*)::int FROM vendor_findings f WHERE f.vendor_id = v.id AND f.status IN ('OPEN', 'IN_PROGRESS') AND f.severity = 'CRITICAL') AS critical_open,
+                 (SELECT count(*)::int FROM vendor_contracts c WHERE c.vendor_id = v.id AND c.status = 'ACTIVE' AND c.expires_at < current_date) AS contracts_expired,
+                 (v.last_reviewed_at IS NOT NULL AND v.last_reviewed_at + (v.review_every_months || ' months')::interval < now()) AS review_over
+            FROM vendors v WHERE v.organization_id = ${orgId}::uuid AND v.status <> 'OFFBOARDED' ORDER BY v.name`;
+        const names = vs.map((v) => v.name.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()).filter(Boolean);
+        const recipients = new Set<string>();
+        for (const r of await tx.$queryRaw<{ r: string }[]>`SELECT DISTINCT r FROM (
+            SELECT jsonb_array_elements_text(CASE WHEN jsonb_typeof(recipients) = 'array' THEN recipients ELSE '[]'::jsonb END) AS r FROM processing_activities WHERE organization_id = ${orgId}::uuid AND status <> 'ARCHIVED'
+            UNION ALL
+            SELECT e->>'name' FROM processing_activities pa CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(pa.vendors) = 'array' THEN pa.vendors ELSE '[]'::jsonb END) e WHERE pa.organization_id = ${orgId}::uuid AND pa.status <> 'ARCHIVED') t WHERE r IS NOT NULL AND r <> ''`) {
+          const n = r.r.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(); if (n && !names.some((v) => v === n || n.includes(v) || v.includes(n))) recipients.add(r.r.trim());
+        }
+        const noContract = vs.filter((v) => v.handles && v.agreement !== "SIGNED"), critical = vs.filter((v) => v.critical_open > 0), expired = vs.filter((v) => v.contracts_expired > 0), late = vs.filter((v) => v.review_over);
+        const missing = [...recipients];
+        const bad = noContract.length + critical.length + expired.length;
+        out.push({
+          code: "VENDORS", area: "Third parties", title: "Vendors that handle personal data are under contract and reviewed",
+          controls: [], fix: "vendor-risk",
+          status: !vs.length && !missing.length ? "NOT_APPLICABLE" : !vs.length ? "WARN" : bad ? "FAIL" : late.length || missing.length ? "WARN" : "PASS",
+          summary: !vs.length && !missing.length ? "No vendors recorded."
+            : !vs.length ? `${plural(missing.length, "recipient")} named in your records of processing, but no vendors in the register.`
+            : noContract.length ? `${plural(noContract.length, "vendor")} handling personal data without a signed agreement: ${list(noContract.map((v) => v.name))}.`
+            : critical.length ? `${plural(critical.length, "vendor")} with an open critical finding: ${list(critical.map((v) => v.name))}.`
+            : expired.length ? `${plural(expired.length, "vendor")} with an expired contract: ${list(expired.map((v) => v.name))}.`
+            : late.length ? `${plural(late.length, "vendor")} overdue for review: ${list(late.map((v) => v.name))}.`
+            : missing.length ? `${plural(missing.length, "recipient")} in your records of processing ${missing.length === 1 ? "is" : "are"} not in the vendor register.`
+            : `${plural(vs.length, "vendor")}, all under contract and reviewed.`,
+          details: [...noContract.map((v) => `${v.name}: no signed agreement`), ...critical.map((v) => `${v.name}: open critical finding`), ...expired.map((v) => `${v.name}: contract expired`), ...late.map((v) => `${v.name}: review overdue`), ...missing.map((m) => `${m}: named in your records of processing, not in the vendor register`)].slice(0, 30),
         });
       }
       const perWebsite = new Set(["COOKIE_PRECONSENT", "COOKIE_MONITORING", "COOKIE_CLASSIFIED", "CONSENT_RECORDS"]);

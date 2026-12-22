@@ -8,6 +8,7 @@ import { MAX_EVIDENCE_BYTES } from '../domain/evidencePolicy.js';
 import { Actor, DomainError } from '../domain/types.js';
 import { getIntegration } from '../infra/integration.js';
 import * as approvals from '../services/approval.service.js';
+import { refuseIfUnsafe } from '../../../../common/scan.js';
 import * as audit from '../services/audit.service.js';
 import * as comms from '../services/communication.service.js';
 import * as evidence from '../services/evidence.service.js';
@@ -187,6 +188,7 @@ export function buildDsrWorkflowRouter(): Router {
   r.post('/dsrs/:requestId/evidence', requireEvidenceUpload, upload.single('file'), h(async (req, res) => {
     const { requestId } = parse(S.params.requestId, req.params);
     if (!req.file) throw new DomainError('VALIDATION_ERROR', 'file is required', 422);
+    const unsafe = await refuseIfUnsafe(req.file); if (unsafe) throw new DomainError('VALIDATION_ERROR', unsafe, 422);
     const meta = parse(S.evidenceMetaSchema, req.body);
     res.status(201).json(await evidence.uploadEvidence(actorOf(req), requestId, {
       ...meta, fileName: req.file.originalname, mimeType: req.file.mimetype, data: req.file.buffer,

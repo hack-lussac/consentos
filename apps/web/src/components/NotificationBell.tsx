@@ -21,6 +21,8 @@ export function NotificationBell({ orgId }: { orgId: string }) {
   const auto = useQuery({ queryKey: ["bell-auto", orgId], queryFn: () => api.get<Auto>(`/organizations/${orgId}/automation`), staleTime: 120_000, refetchInterval: 300_000, retry: false });
   const gaps = useQuery({ queryKey: ["bell-gaps", orgId], queryFn: () => api.get<Gaps>(`/organizations/${orgId}/audit-pack?period=3m`), enabled: open, staleTime: 300_000, retry: false });
 
+  const vend = useQuery({ queryKey: ["vendor-alerts", orgId], queryFn: () => api.get<{ total: number; data: { kind: string; ref: string; severity: string; vendor: string; title: string }[] }>(`/organizations/${orgId}/vendor-risk/alerts`), enabled: open, staleTime: 120_000, retry: false });
+
   useEffect(() => {
     if (!open) return;
     const away = (e: MouseEvent) => { const t = e.target as Node; if (box.current && !box.current.contains(t) && !panel.current?.contains(t)) setOpen(false); };
@@ -59,6 +61,13 @@ export function NotificationBell({ orgId }: { orgId: string }) {
           {gaps.data && (gaps.data.gaps.length === 0 ? <p className="py-2 text-sm text-muted">Nothing urgent.</p> : (
             <ul className="mt-1 space-y-1.5">{gaps.data.gaps.slice(0, 3).map((g) => <li key={g.text} className="text-sm"><span className={clsx("mr-1.5 inline-block h-1.5 w-1.5 rounded-full align-middle", g.level === "HIGH" ? "bg-danger" : "bg-caution")} />{g.text}</li>)}</ul>
           ))}
+          {!!vend.data?.total && (
+            <div className="mt-2 border-t border-rule pt-2">
+              <p className="text-sm font-semibold">Vendors ({vend.data.total})</p>
+              <ul className="mt-1 space-y-1.5">{vend.data.data.slice(0, 3).map((v) => <li key={`${v.kind}-${v.ref}`} className="text-sm"><span className={clsx("mr-1.5 inline-block h-1.5 w-1.5 rounded-full align-middle", v.severity === "HIGH" ? "bg-danger" : "bg-caution")} /><b>{v.vendor}</b>: {v.title}</li>)}</ul>
+              <Link to={`/o/${orgId}/vendor-risk`} onClick={() => setOpen(false)} className="mt-1 block text-sm font-semibold text-notary hover:underline">Open vendor risk</Link>
+            </div>
+          )}
           <h3 className="mt-3 text-sm font-semibold">Done automatically</h3>
           {log.length === 0 ? <p className="py-2 text-sm text-muted">Nothing yet.</p> : (
             <ul className="mt-1 space-y-1.5">{log.map((l) => <li key={l.id} className="text-sm">{l.detail}<span className="block text-xs text-muted">{fmtDateTime(l.at)}</span></li>)}</ul>

@@ -60,6 +60,7 @@ export const NAV: NavSection[] = [
       { label: "DPDP website scan", path: "/dpdp/scan", permission: "compliance:read", hint: "Score any website against DPDP basics" },
       { label: "Data discovery", path: "/data-discovery", permission: "compliance:read", hint: "Find where personal data lives in databases, files and forms" },
       { label: "Vendors", path: "/vendors", permission: "compliance:read", hint: "Who handles personal data for you: agreements, security checks, renewals" },
+      { label: "Vendor risk", path: "/vendor-risk", permission: "compliance:read", hint: "Risk, findings, contracts and approvals across all vendors" },
       { label: "Records and risks", path: "/compliance", permission: "compliance:read", hint: "Data list, risks, deep reviews, law checklist" },
       { label: "Audit report", path: "/audit-pack", permission: "compliance:read", hint: "One printable report with the evidence from every part, for an auditor" },
       { label: "Compliance score", path: "/compliance/posture", permission: "compliance:read", hint: "Automatic checks of live data" },

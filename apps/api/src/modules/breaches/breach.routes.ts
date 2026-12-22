@@ -7,6 +7,7 @@ import { truncateIp } from "../auth/index.js";
 import { orgContext, requirePermission, type PermissionResolver } from "../permissions/index.js";
 import type { Actor, BreachService } from "./breach.service.js";
 import { DEADLINE_KINDS, STAGES } from "./breach.rules.js";
+import { refuseIfUnsafe } from "../../common/scan.js";
 
 const orgParams = z.object({ orgId: z.string().uuid() });
 const idParams = orgParams.extend({ breachId: z.string().uuid() });
@@ -105,6 +106,7 @@ export function breachRouter(d: { service: BreachService; authenticate: RequestH
       next(err ? new BadRequestError(err instanceof multer.MulterError && err.code === "LIMIT_FILE_SIZE" ? "Evidence files can be at most 10 MB." : "Upload one file in the field named \"file\".") : undefined));
   r.post(`${base}/:breachId/evidence`, ...manage, validate({ params: idParams }), oneFile, h(async (req) => {
     if (!req.file) throw new BadRequestError("Attach a file.");
+    const unsafe = await refuseIfUnsafe(req.file); if (unsafe) throw new BadRequestError(unsafe);
     const description = typeof req.body?.description === "string" ? req.body.description : "";
     return d.service.addEvidence(p(req).orgId, actor(req), p(req).breachId, req.file, description);
   }, 201));

@@ -87,7 +87,7 @@ export function VendorsPage() {
           {rows.map((v) => (
             <tr key={v.id}>
               <td>
-                <div className="font-semibold">{v.name}</div>
+                <div className="font-semibold"><Link to={`/o/${orgId}/vendors/${v.id}`} className="underline decoration-rule underline-offset-2 hover:decoration-notary">{v.name}</Link></div>
                 <div className="text-xs text-muted">{ROLE[v.role]}{v.country ? ` · ${v.country}` : ""}{v.ownerName ? ` · owner ${v.ownerName}` : ""}</div>
                 {v.status !== "ACTIVE" && <Badge>{STATUS[v.status]}</Badge>}
               </td>

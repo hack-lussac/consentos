@@ -6,6 +6,7 @@ import { validate } from "../../middleware/validate.js";
 import { orgContext, requirePermission, type PermissionResolver } from "../permissions/index.js";
 import { DPIA_SECTIONS, INDUSTRIES, RISK_CATEGORIES, SCREENING, screen } from "./records.catalog.js";
 import type { Actor, RecordsService } from "./records.service.js";
+import { refuseIfUnsafe } from "../../common/scan.js";
 
 const orgParams = z.object({ orgId: z.string().uuid() });
 const idParams = orgParams.extend({ id: z.string().uuid() });
@@ -112,6 +113,7 @@ export function recordsRouter(d: { service: RecordsService; authenticate: Reques
   const fileFields = z.object({ entityType: z.enum(["CONTROL", "DPIA", "RISK", "ACTIVITY"]), entityId: z.string().uuid(), controlCode: z.string().max(80).optional(), description: z.string().max(1000).optional() });
   r.post(`${b}/files`, ...manage, validate({ params: orgParams }), oneFile, h(async (req) => {
     if (!req.file) throw new BadRequestError("Attach a file.");
+    const unsafe = await refuseIfUnsafe(req.file); if (unsafe) throw new BadRequestError(unsafe);
     const f = fileFields.safeParse(req.body ?? {});
     if (!f.success) throw new BadRequestError("Say what the file belongs to.");
     if (f.data.entityType === "CONTROL" && !f.data.controlCode) throw new BadRequestError("Say which checklist item the file belongs to.");

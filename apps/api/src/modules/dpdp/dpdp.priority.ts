@@ -20,6 +20,9 @@ const WEIGHTS: Record<string, number> = {
   // website scan
   SITE_HTTPS: 2, SITE_BANNER: 3, SITE_TRACKERS: 3, SITE_COOKIES: 3, SITE_CONSENT_MODE: 1, SITE_NOTICE_LINK: 3,
   SITE_NOTICE_DPDP: 2, SITE_WITHDRAW: 2, SITE_RIGHTS: 2, SITE_BOARD: 1, SITE_CONTACT: 2, SITE_LANGUAGES: 1, SITE_REQUESTS: 2, SITE_CHILDREN: 1,
+  SITE_HSTS: 2, SITE_HTTP_REDIRECT: 2, SITE_HEADERS: 1, SITE_COOKIE_FLAGS: 2, SITE_MIXED: 1, SITE_SECURITY_TXT: 1,
+  SITE_FORMS: 3, SITE_PRECHECKED: 2, SITE_FORM_SECURITY: 2, SITE_MINIMISATION: 2, SITE_AGE_GATE: 2, SITE_REJECT: 2,
+  SITE_PURPOSE: 2, SITE_CATEGORIES: 2, SITE_RETENTION: 2, SITE_SHARING: 2, SITE_TRANSFER: 1, SITE_UPDATED: 1,
 };
 
 /** What to do about a failed or open check, in one imperative line. */
@@ -50,6 +53,24 @@ const ACTIONS: Record<string, string> = {
   SITE_LANGUAGES: "Offer the notice in Hindi or another Indian language",
   SITE_REQUESTS: "Give people a form or address to make privacy requests",
   SITE_CHILDREN: "Say how children’s data is handled and how parents give consent",
+  SITE_HSTS: "Send a Strict-Transport-Security header of at least 180 days",
+  SITE_HTTP_REDIRECT: "Redirect every http:// address to https://",
+  SITE_HEADERS: "Add the standard protective headers (CSP, nosniff, clickjacking, Referrer-Policy)",
+  SITE_COOKIE_FLAGS: "Add Secure, HttpOnly and SameSite to the cookies your server sets",
+  SITE_MIXED: "Load every script, frame and image over https://",
+  SITE_SECURITY_TXT: "Publish /.well-known/security.txt with a contact for security reports",
+  SITE_FORMS: "Add a consent line and a privacy notice link to every form that collects personal data",
+  SITE_PRECHECKED: "Untick pre-ticked consent and marketing boxes",
+  SITE_FORM_SECURITY: "Send form data only to https:// addresses",
+  SITE_MINIMISATION: "Remove ID and date-of-birth fields you don’t truly need, and explain the rest in the notice",
+  SITE_AGE_GATE: "Explain parental consent in the notice wherever you ask about age",
+  SITE_REJECT: "Show a reject or necessary-only button as prominent as accept",
+  SITE_PURPOSE: "State in the notice what each kind of data is used for",
+  SITE_CATEGORIES: "List the personal data you collect in the notice",
+  SITE_RETENTION: "Say in the notice how long data is kept",
+  SITE_SHARING: "Say in the notice who your data is shared with",
+  SITE_TRANSFER: "Disclose transfers of data outside India in the notice",
+  SITE_UPDATED: "Show a last-updated date on the notice",
 };
 
 export const weightOf = (code: string) => WEIGHTS[code] ?? 2;

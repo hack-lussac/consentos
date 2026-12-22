@@ -1,3 +1,11 @@
 export { VendorService, riskOf, VENDOR_ROLES, VENDOR_STATUS, AGREEMENT, SECURITY } from "./vendor.service.js";
 export { vendorRouter } from "./vendor.routes.js";
 export { vendorPlusRouter } from "./vendor-plus.routes.js";
+export { VendorTprmService } from "./tprm.service.js";
+export { vendorTprmRouter } from "./tprm.routes.js";
+export { tprmScore } from "./tprm.score.js";
+export { VendorPortalService } from "./portal.service.js";
+export { VendorPortalPublic } from "./portal.public.js";
+export { vendorPortalRouter } from "./portal.routes.js";
+export { VendorControlsService } from "./controls.service.js";
+export { vendorControlsRouter } from "./controls.routes.js";

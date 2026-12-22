@@ -9,3 +9,6 @@ dpdpplus
 ui-sidebar-toggle
 ui-dashboard-tiles
 ui-tables-loading
+dpdp-deep-scan
+vendor-risk
+vendor portal build 1797911991

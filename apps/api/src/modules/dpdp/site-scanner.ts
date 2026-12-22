@@ -6,6 +6,7 @@ import type { Readable } from "node:stream";
 import { AppError } from "../../common/errors.js";
 import { classifyCookie, matchTracker, resolvePublicTarget } from "../cookies/index.js";
 import { band, nextActions, weightedScore, type CheckStatus } from "./dpdp.priority.js";
+import { deepChecks, type Extras } from "./site-checks.js";
 
 /**
  * DPDP website scan: reads a site's home page and its privacy notice the way a first-time visitor's browser receives
@@ -21,7 +22,7 @@ const MAX_BYTES = 2_000_000;
 const MAX_REDIRECTS = 5;
 const UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36 ANTIMORA-DPDP-Scan/1.0";
 
-export interface Fetched { url: string; status: number; html: string; setCookies: string[] }
+export interface Fetched { url: string; status: number; html: string; setCookies: string[]; headers?: Record<string, string | string[] | undefined> }
 
 async function once(url: URL): Promise<IncomingMessage> {
   const [selected] = await resolvePublicTarget(url);
@@ -79,7 +80,7 @@ export async function fetchPage(raw: string): Promise<Fetched> {
       continue;
     }
     if (status < 200 || status >= 400) { res.destroy(); throw new AppError(502, "scan_fetch_failed", `The website answered HTTP ${status}.`); }
-    return { url: url.toString(), status, html: await readBody(res), setCookies };
+    return { url: url.toString(), status, html: await readBody(res), setCookies, headers: res.headers };
   }
   throw new AppError(502, "scan_redirects", "The website redirected too many times.");
 }
@@ -135,7 +136,7 @@ export function findPrivacyLink(html: string, base: string): string | null {
 }
 
 /** Pure: the checks for a home page (and its privacy notice, when found). */
-export function analyzeSite(home: Fetched, notice: Fetched | null, noticeError: string | null = null) {
+export function analyzeSite(home: Fetched, notice: Fetched | null, noticeError: string | null = null, extras: Extras = {}) {
   const html = home.html;
   const host = new URL(home.url).hostname;
   const checks: SiteCheck[] = [];
@@ -248,9 +249,32 @@ export function analyzeSite(home: Fetched, notice: Fetched | null, noticeError: 
     status: !notice ? "WARN" : has(/child|minor|under (the age of )?18|parent|guardian/) ? "PASS" : "WARN",
     summary: !notice ? "Couldn’t check: no privacy notice read." : has(/child|minor|under (the age of )?18|parent|guardian/) ? "The notice addresses children or parental consent." : "The notice doesn’t mention children. Needed if anyone under 18 can use the service.", details: [] });
 
+  for (const c of deepChecks(home, notice, extras, found, cmp)) add(c);
+
   const findings: SiteFindings = { cmp, trackers: found, cookies, privacyUrl, consentMode, languages: langs };
   const score = weightedScore(checks);
   return { score, verdict: band(score), checks, actions: nextActions(checks), findings };
+}
+
+/** Two small extra requests: does plain http:// redirect to https://, and is a security.txt published? Failures mean "couldn't test". */
+async function probeExtras(finalUrl: string): Promise<Extras> {
+  const u = new URL(finalUrl);
+  const out: Extras = {};
+  if (u.protocol === "https:") {
+    try {
+      const res = await once(new URL(`http://${u.hostname}/`));
+      const loc = typeof res.headers.location === "string" ? res.headers.location : "";
+      res.destroy();
+      out.httpRedirect = [301, 302, 307, 308].includes(res.statusCode ?? 0) && /^https:\/\//i.test(new URL(loc, `http://${u.hostname}/`).toString()) ? "https" : (res.statusCode ?? 0) >= 200 && (res.statusCode ?? 0) < 300 ? "none" : "unknown";
+    } catch { out.httpRedirect = "unknown"; }
+  }
+  try {
+    const r = await fetchPage(new URL("/.well-known/security.txt", u).toString());
+    out.securityTxt = /^\s*contact:/im.test(r.html);
+  } catch (e) {
+    out.securityTxt = e instanceof AppError && /HTTP 40[34]/.test(e.publicMessage) ? false : null;
+  }
+  return out;
 }
 
 /** Fetch the home page and the privacy notice it links to, then analyze both. */
@@ -261,8 +285,9 @@ export async function scanSite(rawUrl: string) {
   if (link) {
     try { notice = await fetchPage(link); } catch (e) { noticeError = e instanceof AppError ? e.publicMessage : "it couldn’t be fetched"; }
   }
+  const extras = await probeExtras(home.url);
   return {
-    url: rawUrl, finalUrl: home.url, fetchedAt: new Date().toISOString(), ...analyzeSite(home, notice, noticeError),
+    url: rawUrl, finalUrl: home.url, fetchedAt: new Date().toISOString(), ...analyzeSite(home, notice, noticeError, extras),
     limits: "Reads the home page and the privacy notice as a first-time visitor receives them, without running scripts. Run the browser Site audit to see everything scripts load and set.",
   };
 }

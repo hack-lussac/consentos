@@ -23,7 +23,7 @@ const WORD: Record<Status, string> = { PASS: "Done", WARN: "To do", FAIL: "Missi
 const FIX: Record<string, [string, string]> = {
   "dpdp-notice": ["dpdp/notice", "Open notices"], "dpdp-retention": ["dpdp/retention", "Open retention"], "dpdp-guardians": ["dpdp/guardians", "Open parental consent"],
   "dpdp-consent-managers": ["dpdp/consent-managers", "Open Consent Managers"],
-  "dpdp-settings": ["dpdp#profile", "Edit profile"], dsr: ["dsr", "Open requests"], breaches: ["breaches", "Open breaches"],
+  "dpdp-settings": ["dpdp#profile", "Edit profile"], dsr: ["dsr", "Open requests"], breaches: ["breaches", "Open breaches"], "vendor-risk": ["vendor-risk", "Open vendor risk"],
 };
 
 export function Panel({ title, description, actions, children, id }: { title: string; description?: ReactNode; actions?: ReactNode; children: ReactNode; id?: string }) {

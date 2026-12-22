@@ -55,7 +55,7 @@ import { AnalyticsService, analyticsRouter } from "../modules/analytics/index.js
 import { DataConnectService, dataConnectRouter } from "../modules/dataconnect/index.js";
 import { DiscoveryService, discoveryRouter } from "../modules/discovery/index.js";
 import { VendorService, vendorRouter } from "../modules/vendors/index.js";
-import { vendorPlusRouter } from "../modules/vendors/index.js";
+import { vendorPlusRouter, vendorTprmRouter, VendorTprmService, vendorPortalRouter, VendorPortalService, VendorPortalPublic, vendorControlsRouter, VendorControlsService } from "../modules/vendors/index.js";
 import { PersonReportService } from "../modules/discovery/index.js";
 import { personReportRouter } from "../modules/discovery/index.js";
 import { publicRequestRouter } from "../modules/privacy/index.js";
@@ -67,6 +67,7 @@ import { AccessService, accessRouter, tenantGate } from "../modules/access/index
 import { setDynamicOriginCheck } from "../middleware/origins.js";
 import { integrationsRouter, integrationsOperations } from "../modules/integrations/index.js";
 import { buildOpenApi } from "../openapi/build.js";
+import { configureScanner } from "../common/scan.js";
 import type { ApiOperation } from "../openapi/types.js";
 
 export interface ApiDeps {
@@ -237,6 +238,14 @@ export function buildApi(deps: ApiDeps): Api {
     resolver: permissions,
   }));
   router.use(vendorPlusRouter({ db: deps.db, vendors: vendorService, email, publicWebUrl: config.publicWebUrl, limiter, authenticate: auth.authenticate, resolver: permissions }));
+  const vendorTprm = new VendorTprmService(deps.db, audit);
+  router.use(vendorTprmRouter({ service: vendorTprm, authenticate: auth.authenticate, resolver: permissions }));
+  // Optional antivirus: set CLAMAV_HOST (and CLAMAV_PORT, default 3310) to scan vendor files with a ClamAV server. CLAMAV_REQUIRED=1 refuses files when it is down.
+  const clam = process.env.CLAMAV_HOST ? { host: process.env.CLAMAV_HOST, port: Number(process.env.CLAMAV_PORT ?? 3310) || 3310, required: process.env.CLAMAV_REQUIRED === "1" } : undefined;
+  configureScanner(clam);
+  const vendorPortal = new VendorPortalService(deps.db, audit, { email, publicWebUrl: config.publicWebUrl, ...(clam ? { clam } : {}), warn: (msg, err) => deps.logger.warn({ err }, msg) });
+  router.use(vendorControlsRouter({ service: new VendorControlsService(deps.db, audit, vendorTprm, vendorPortal), authenticate: auth.authenticate, resolver: permissions }));
+  router.use(vendorPortalRouter({ staff: vendorPortal, vendor: new VendorPortalPublic(deps.db, clam), limiter, authenticate: auth.authenticate, resolver: permissions }));
   router.use(publicRequestRouter({ db: deps.db, limiter, email, publicWebUrl: config.publicWebUrl, resolveKey: async (k) => { const x = await consent.service.resolvePublicKey(k); return x ? { organizationId: x.organizationId, websiteId: x.websiteId, name: x.name } : null; } }));
   const discoveryService = new DiscoveryService(deps.db, audit, { records: recordsService, email, publicWebUrl: config.publicWebUrl, warn: (msg, err) => deps.logger.warn({ err }, msg) });
   router.use(personReportRouter({ service: new PersonReportService(discoveryService, dataConnectService), authenticate: auth.authenticate, resolver: permissions }));

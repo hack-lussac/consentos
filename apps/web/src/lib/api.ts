@@ -132,6 +132,7 @@ export class ApiClient {
   }
   post = <T>(p: string, b?: unknown) => this.request<T>("POST", p, b ?? {});
   patch = <T>(p: string, b: unknown) => this.request<T>("PATCH", p, b);
+  put = <T>(p: string, b: unknown) => this.request<T>("PUT", p, b);
   del = <T>(p: string) => this.request<T>("DELETE", p);
 
   async logout(): Promise<void> {

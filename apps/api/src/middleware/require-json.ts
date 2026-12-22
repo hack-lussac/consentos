@@ -12,6 +12,9 @@ const MULTIPART_ROUTES = [
   /^\/api\/v1\/organizations\/[0-9a-f-]{36}\/records\/files$/i,
   /^\/api\/v1\/organizations\/[0-9a-f-]{36}\/breaches\/[0-9a-f-]{36}\/evidence$/i,
   /^\/api\/v1\/organizations\/[0-9a-f-]{36}\/privacy-workflow\/dsrs\/[0-9a-f-]{36}\/evidence$/i,
+  /^\/api\/v1\/organizations\/[0-9a-f-]{36}\/vendors\/[0-9a-f-]{36}\/evidence$/i,
+  // Vendor portal: the private link in the path is the credential, so a cross-site form cannot reach it without already holding the link.
+  /^\/api\/v1\/public\/vendor-portal\/[A-Za-z0-9_-]{40,50}\/evidence$/,
 ];
 export const isMultipartAllowed = (method: string, path: string) =>
   method === "POST" && MULTIPART_ROUTES.some((re) => re.test(path));

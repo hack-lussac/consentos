@@ -9,6 +9,7 @@ import { BreachWatchService } from "./watch.service.js";
 import { DiscoveryService } from "../discovery/discovery.service.js";
 // eslint-disable-next-line consentos/module-boundaries
 import { VendorService } from "../vendors/vendor.service.js";
+import { VendorPortalService } from "../vendors/index.js";
 // eslint-disable-next-line consentos/module-boundaries
 import { TrainingService } from "../training/training.service.js";
 // eslint-disable-next-line consentos/module-boundaries
@@ -38,6 +39,7 @@ const watch = new BreachWatchService(db, new AuditService(db), email,
 // Data discovery: scheduled scans of each organization's databases and websites.
 const discovery = new DiscoveryService(db, new AuditService(db), { email, publicWebUrl: config.publicWebUrl, warn: (m) => process.stdout.write(`${new Date().toISOString()} breach-worker ${m}\n`) });
 const vendors = new VendorService(db, new AuditService(db), { email, publicWebUrl: config.publicWebUrl, warn: (m) => process.stdout.write(`${new Date().toISOString()} breach-worker ${m}\n`) });
+const vendorAlerts = new VendorPortalService(db, new AuditService(db), { email, publicWebUrl: config.publicWebUrl, warn: (m) => process.stdout.write(`${new Date().toISOString()} breach-worker ${m}\n`) });
 const training = new TrainingService(db, new AuditService(db), { email, publicWebUrl: config.publicWebUrl, warn: (m) => process.stdout.write(`${new Date().toISOString()} breach-worker ${m}\n`) });
 const automation = new AutomationService(db, new AuditService(db), {
   email, publicWebUrl: config.publicWebUrl, emailTransport: config.email.transport, publicApiUrl: process.env.PUBLIC_API_URL ?? `http://localhost:${process.env.PORT ?? 4000}`,
@@ -89,6 +91,12 @@ async function run() {
       log(`vendor register: ${v.emails} reminder emails`);
     } catch (error) {
       log(`vendor register failed: ${error instanceof Error ? error.message : "unknown error"}`);
+    }
+    try {
+      const a = await vendorAlerts.digest(now);
+      log(`vendor risk alerts: ${a.emails} emails`);
+    } catch (error) {
+      log(`vendor risk alerts failed: ${error instanceof Error ? error.message : "unknown error"}`);
     }
     try {
       const t = await training.remind(now);
