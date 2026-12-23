@@ -8,7 +8,7 @@ export default defineConfig({
         test: {
           name: "integration",
           globalSetup: ["tests/integration/global-setup.ts"],
-          include: ["tests/integration/**/*.test.ts"],
+          include: ["tests/integration/**/*.test.ts", "tests/security/**/*.test.ts"],
           environment: "node",
           // Integration tests share one database; run files serially.
           fileParallelism: false,
