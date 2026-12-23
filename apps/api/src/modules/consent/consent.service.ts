@@ -1,5 +1,6 @@
 import { AppError, BadRequestError, ConflictError, NotFoundError } from "../../common/errors.js";
 import { Prisma, withTenant, type Db, type TenantTx } from "../../database/index.js";
+import { TtlCache } from "../../common/ttl-cache.js";
 import { uuidv7 } from "../../utils/uuid.js";
 import type { AuditService } from "../audit/index.js";
 import {
@@ -371,7 +372,18 @@ export class ConsentService {
   // ================================================================== public configuration (SDK)
 
   /** Resolves a public key to its website + allowed origins. The org id inside the key selects the tenant. */
+  /**
+   * What every website visitor asks for (which website a key belongs to, its banner settings and its cookie list) is kept for a few seconds,
+   * so a busy site does not hit the database on every page view. A change to a website, its allowed addresses or its settings reaches
+   * visitors within that time. A key that is unknown is never kept.
+   */
+  private readonly publicCache = new TtlCache<unknown>(10_000, 2000);
+
   async resolvePublicKey(publicKey: string) {
+    return (await this.publicCache.get(`k:${publicKey}`, () => this.loadPublicKey(publicKey), (v) => v === null)) as Awaited<ReturnType<ConsentService["loadPublicKey"]>>;
+  }
+
+  private async loadPublicKey(publicKey: string) {
     const ids = parsePublicKey(publicKey);
     if (!ids) return null;
     return withTenant(this.db, { organizationId: ids.organizationId, userId: null }, async (tx) => {
@@ -391,6 +403,10 @@ export class ConsentService {
   }
 
   async publicConfig(orgId: string, websiteId: string) {
+    return (await this.publicCache.get(`c:${orgId}:${websiteId}`, () => this.loadPublicConfig(orgId, websiteId))) as Awaited<ReturnType<ConsentService["loadPublicConfig"]>>;
+  }
+
+  private async loadPublicConfig(orgId: string, websiteId: string) {
     const [site, purposes] = await withTenant(
       this.db,
       { organizationId: orgId, userId: null },
@@ -429,6 +445,10 @@ export class ConsentService {
    * Contains no visitor or organization data; the same information a cookie policy publishes.
    */
   async publicCookies(orgId: string, websiteId: string) {
+    return (await this.publicCache.get(`p:${orgId}:${websiteId}`, () => this.loadPublicCookies(orgId, websiteId))) as Awaited<ReturnType<ConsentService["loadPublicCookies"]>>;
+  }
+
+  private async loadPublicCookies(orgId: string, websiteId: string) {
     return withTenant(this.db, { organizationId: orgId, userId: null }, (tx) =>
       tx.$queryRaw<
         { name: string; domain: string; path: string; category: string; provider: string | null; purpose: string; duration: string | null }[]
