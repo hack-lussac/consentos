@@ -30,6 +30,12 @@ export async function breachReport(db: Db, orgId: string, userId: string, id: st
     const events = await tx.$queryRaw<{ action: string; created_at: Date; by: string | null }[]>`
       SELECT e.action, e.created_at, u.display_name AS by FROM breach_events e LEFT JOIN users u ON u.id = e.actor_user_id
       WHERE e.organization_id = ${orgId}::uuid AND e.incident_id = ${id}::uuid ORDER BY e.created_at`;
+    const acts = await tx.$queryRaw<{ title: string; kind: string; status: string; due_at: Date | null; owner: string | null }[]>`
+      SELECT a.title, a.kind, a.status, a.due_at, u.display_name AS owner FROM breach_actions a LEFT JOIN users u ON u.id = a.owner_user_id
+      WHERE a.organization_id = ${orgId}::uuid AND a.incident_id = ${id}::uuid ORDER BY a.created_at`;
+    const vend = await tx.$queryRaw<{ name: string; role: string; note: string }[]>`
+      SELECT v.name, bv.role, bv.note FROM breach_vendors bv JOIN vendors v ON v.id = bv.vendor_id
+      WHERE bv.organization_id = ${orgId}::uuid AND bv.incident_id = ${id}::uuid ORDER BY v.name`;
     const label = (k: string) => DEADLINE_LABEL[k as DeadlineKind] ?? k;
     const deadlines = dl.map((x) => {
       const due = x.extended_to ?? x.due_at;
@@ -47,7 +53,12 @@ export async function breachReport(db: Db, orgId: string, userId: string, id: st
       evidence: evidence.map((e) => ({ file: e.file_name, bytes: e.size_bytes, sha256: e.sha256, note: e.description, at: iso(e.created_at) })),
       after: { rootCause: b.root_cause, mitigation: b.mitigation, lessons: b.lessons_learned },
       timeline: events.map((e) => ({ at: iso(e.created_at), what: e.action.replace(/[._]/g, " ").toLowerCase(), by: e.by })),
+      response: {
+        actions: acts.map((x) => ({ title: x.title, kind: x.kind, owner: x.owner, dueAt: iso(x.due_at), status: x.status, overdue: x.status === "OPEN" && x.due_at !== null && x.due_at < now })),
+        vendors: vend.map((x) => ({ name: x.name, role: x.role, note: x.note })),
+      },
       gaps: [
+        ...(acts.filter((x) => x.status === "OPEN").length ? [`${acts.filter((x) => x.status === "OPEN").length} response ${acts.filter((x) => x.status === "OPEN").length === 1 ? "action is" : "actions are"} still open.`] : []),
         ...(b.stage === "CLOSED" && !b.root_cause.trim() ? ["No root cause is recorded."] : []),
         ...(b.stage === "CLOSED" && !b.lessons_learned.trim() ? ["No lessons learned are recorded."] : []),
         ...deadlines.filter((d) => d.outcome === "overdue").map((d) => `${d.kind} is overdue.`),

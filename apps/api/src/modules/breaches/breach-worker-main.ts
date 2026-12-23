@@ -5,6 +5,7 @@ import { ConsoleEmailSender, ResendEmailSender } from "../notifications/index.js
 import { ContactProtector } from "./breach.crypto.js";
 import { BreachService } from "./breach.service.js";
 import { BreachWatchService } from "./watch.service.js";
+import { BreachActionReminders } from "./response-reminders.js";
 // eslint-disable-next-line consentos/module-boundaries
 import { DiscoveryService } from "../discovery/discovery.service.js";
 // eslint-disable-next-line consentos/module-boundaries
@@ -33,6 +34,7 @@ const email = config.email.transport === "resend"
   : new ConsoleEmailSender({ info: () => undefined } as never);
 const service = new BreachService(db, new AuditService(db), email,
   new ContactProtector(config.consent.subjectRefKey, config.dsrEvidence.encryptionKeyBase64), { publicWebUrl: config.publicWebUrl });
+const response = new BreachActionReminders(db, { email, publicWebUrl: config.publicWebUrl });
 // Breach alerts: each organization's website, account and leak checks run when they are due.
 const watch = new BreachWatchService(db, new AuditService(db), email,
   new ContactProtector(config.consent.subjectRefKey, config.dsrEvidence.encryptionKeyBase64), service, { publicWebUrl: config.publicWebUrl });
@@ -56,18 +58,19 @@ async function run() {
   try {
     const now = new Date();
     const orgs = (await db.$queryRaw<{ organization_id: string }[]>`SELECT organization_id FROM breach_worker_organization_ids(${now})`).map((r) => r.organization_id);
-    let reminded = 0, emails = 0, notified = 0, purged = 0;
+    let reminded = 0, emails = 0, notified = 0, purged = 0, actionEmails = 0;
     for (const orgId of new Set(orgs)) {
       try {
         const r = await service.sendDeadlineReminders(orgId, now);
         reminded += r.reminded; emails += r.emails;
         notified += (await service.continueSending(orgId)).sent;
         purged += (await service.purgeContacts(orgId, now)).people;
+        actionEmails += (await response.remind(orgId, now)).emails;
       } catch (error) {
         log(`organization ${orgId} failed: ${error instanceof Error ? error.message : "unknown error"}`);
       }
     }
-    log(`run: ${orgs.length} organizations, ${reminded} deadline reminders (${emails} emails), ${notified} people notified, ${purged} contacts removed`);
+    log(`run: ${orgs.length} organizations, ${reminded} deadline reminders (${emails} emails), ${notified} people notified, ${purged} contacts removed, ${actionEmails} action reminders`);
     const watched = (await db.$queryRaw<{ organization_id: string }[]>`SELECT organization_id FROM breach_watch_organization_ids()`).map((r) => r.organization_id);
     let pages = 0, alerts = 0;
     for (const orgId of watched) {

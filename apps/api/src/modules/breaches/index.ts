@@ -6,3 +6,5 @@ export * from "./breach.rules.js";
 export { BreachWatchService } from "./watch.service.js";
 export { breachWatchRouter, breachWatchPublicRouter } from "./watch.routes.js";
 export { breachReportRouter } from "./breach-report.routes.js";
+export { BreachResponseService } from "./response.service.js";
+export { breachResponseRouter } from "./response.routes.js";

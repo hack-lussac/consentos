@@ -11,9 +11,11 @@ const quarter = (d: Date) => `Q${Math.floor(d.getUTCMonth() / 3) + 1} ${d.getUTC
 export interface AutoResult { score: number | null; raised: number; fixSeen: number; assessmentId: string | null; reminded: number; ranAt: string }
 export interface Manager { id: string; email: string; name: string }
 export interface Task {
-  kind: "FINDING" | "ASSESSMENT" | "CONTROL" | "EVIDENCE" | "RISK" | "DPIA";
+  kind: "FINDING" | "ASSESSMENT" | "CONTROL" | "EVIDENCE" | "RISK" | "DPIA" | "VENDOR_FINDING" | "VENDOR_APPROVAL" | "BREACH_ACTION" | "PRIVACY_REQUEST";
   id: string; title: string; detail: string; dueAt: string | null; overdue: boolean; severity: string | null;
   ownerName: string | null; auto: boolean; fixSeen: boolean; assessmentId: string | null;
+  /** Where to open it in the app, relative to the organization (set for items that live in other modules). */
+  path?: string;
 }
 
 /**
@@ -235,7 +237,24 @@ export class ComplianceAutoService {
         SELECT id::text, title, risk_score FROM privacy_risks WHERE organization_id = ${orgId}::uuid AND status = 'OPEN' AND risk_score >= 15 ORDER BY risk_score DESC LIMIT 20`;
       const dpias = await tx.$queryRaw<{ id: string; title: string; created_at: Date }[]>`
         SELECT id::text, title, created_at FROM dpia_assessments WHERE organization_id = ${orgId}::uuid AND status IN ('DRAFT', 'IN_REVIEW', 'REQUIRES_ACTION') AND created_at < ${new Date(now.getTime() - 30 * DAY)} LIMIT 20`;
-      return { findings, assessments, controls, evidence, risks, dpias };
+      // Work that lives in other modules, so this list is the one place to see everything that needs a person.
+      const vendorFindings = await tx.$queryRaw<{ id: string; vendor_id: string; vendor: string; title: string; severity: string; target_date: Date | null; owner: string | null; vendor_response_at: Date | null }[]>`
+        SELECT f.id::text, f.vendor_id::text, v.name AS vendor, f.title, f.severity, f.target_date, u.display_name AS owner, f.vendor_response_at
+        FROM vendor_findings f JOIN vendors v ON v.organization_id = f.organization_id AND v.id = f.vendor_id LEFT JOIN users u ON u.id = f.owner_user_id
+        WHERE f.organization_id = ${orgId}::uuid AND f.status IN ('OPEN', 'IN_PROGRESS') AND v.status <> 'OFFBOARDED' ORDER BY f.target_date NULLS LAST LIMIT 100`;
+      const vendorApprovals = await tx.$queryRaw<{ vendor_id: string; vendor: string; step: string; created_at: Date }[]>`
+        SELECT a.vendor_id::text, v.name AS vendor, a.step, a.created_at FROM vendor_approvals a JOIN vendors v ON v.organization_id = a.organization_id AND v.id = a.vendor_id
+        WHERE a.organization_id = ${orgId}::uuid AND a.status = 'PENDING' AND v.status <> 'OFFBOARDED'
+          AND a.round = (SELECT max(b.round) FROM vendor_approvals b WHERE b.organization_id = a.organization_id AND b.vendor_id = a.vendor_id) LIMIT 100`;
+      const breachActions = await tx.$queryRaw<{ id: string; incident_id: string; reference: string; title: string; due_at: Date | null; owner: string | null }[]>`
+        SELECT a.id::text, a.incident_id::text, i.reference, a.title, a.due_at, u.display_name AS owner
+        FROM breach_actions a JOIN breach_incidents i ON i.organization_id = a.organization_id AND i.id = a.incident_id LEFT JOIN users u ON u.id = a.owner_user_id
+        WHERE a.organization_id = ${orgId}::uuid AND a.status = 'OPEN' AND i.stage NOT IN ('CLOSED', 'NOT_REPORTABLE') ORDER BY a.due_at NULLS LAST LIMIT 100`;
+      const requests = await tx.$queryRaw<{ id: string; request_type: string; subject_name: string; due_at: Date; owner: string | null }[]>`
+        SELECT r.id::text, r.request_type::text, r.subject_name, r.due_at, u.display_name AS owner FROM privacy_requests r LEFT JOIN users u ON u.id = r.assigned_to
+        WHERE r.organization_id = ${orgId}::uuid AND r.completed_at IS NULL AND r.status NOT IN ('COMPLETED', 'REJECTED', 'CANCELLED') AND r.due_at IS NOT NULL
+          AND r.due_at < ${new Date(now.getTime() + 7 * DAY)} ORDER BY r.due_at LIMIT 100`;
+      return { findings, assessments, controls, evidence, risks, dpias, vendorFindings, vendorApprovals, breachActions, requests };
     });
     const t = (x: Omit<Task, "overdue">): Task => ({ ...x, overdue: !!x.dueAt && new Date(x.dueAt) < now });
     const out: Task[] = [
@@ -245,6 +264,10 @@ export class ComplianceAutoService {
       ...rows.evidence.map((e) => t({ kind: "EVIDENCE", id: e.id, title: e.title, detail: new Date(e.expires_at) < now ? "This evidence has expired. Replace it." : "This evidence is about to expire.", dueAt: iso(e.expires_at), severity: null, ownerName: null, auto: false, fixSeen: false, assessmentId: null })),
       ...rows.risks.map((r) => t({ kind: "RISK", id: r.id, title: r.title, detail: `High privacy risk (score ${r.risk_score}). Add or confirm how you are treating it.`, dueAt: null, severity: "HIGH", ownerName: null, auto: false, fixSeen: false, assessmentId: null })),
       ...rows.dpias.map((d) => t({ kind: "DPIA", id: d.id, title: d.title, detail: "Impact assessment still unfinished after 30 days.", dueAt: null, severity: null, ownerName: null, auto: false, fixSeen: false, assessmentId: null })),
+      ...rows.vendorFindings.map((f) => t({ kind: "VENDOR_FINDING", id: f.id, title: `${f.vendor}: ${f.title}`, detail: f.vendor_response_at ? "The vendor has answered. Review the response and close it." : "Vendor finding still open.", dueAt: iso(f.target_date), severity: f.severity, ownerName: f.owner, auto: false, fixSeen: !!f.vendor_response_at, assessmentId: null, path: `vendors/${f.vendor_id}` })),
+      ...rows.vendorApprovals.map((a) => t({ kind: "VENDOR_APPROVAL", id: `${a.vendor_id}:${a.step}`, title: `${a.vendor}: ${a.step.toLowerCase()} approval`, detail: `Waiting for the ${a.step.toLowerCase()} approver since ${iso(a.created_at)!.slice(0, 10)}.`, dueAt: null, severity: null, ownerName: null, auto: false, fixSeen: false, assessmentId: null, path: `vendors/${a.vendor_id}` })),
+      ...rows.breachActions.map((a) => t({ kind: "BREACH_ACTION", id: a.id, title: a.title, detail: `Breach ${a.reference} response action.`, dueAt: iso(a.due_at), severity: null, ownerName: a.owner, auto: false, fixSeen: false, assessmentId: null, path: `breaches/${a.incident_id}` })),
+      ...rows.requests.map((r) => t({ kind: "PRIVACY_REQUEST", id: r.id, title: `${r.request_type.toLowerCase().replace(/_/g, " ")} request from ${r.subject_name}`, detail: new Date(r.due_at) < now ? "This request is past its deadline." : "This request is due within a week.", dueAt: iso(r.due_at), severity: null, ownerName: r.owner, auto: false, fixSeen: false, assessmentId: null, path: `privacy-record/${r.id}` })),
     ];
     const rank = (x: Task) => (x.overdue ? 0 : x.dueAt ? 1 : 2);
     out.sort((a, b) => rank(a) - rank(b) || (a.dueAt && b.dueAt ? a.dueAt.localeCompare(b.dueAt) : 0));

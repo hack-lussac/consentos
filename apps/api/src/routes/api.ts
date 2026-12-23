@@ -59,7 +59,7 @@ import { vendorPlusRouter, vendorTprmRouter, VendorTprmService, vendorPortalRout
 import { PersonReportService } from "../modules/discovery/index.js";
 import { personReportRouter } from "../modules/discovery/index.js";
 import { publicRequestRouter } from "../modules/privacy/index.js";
-import { breachReportRouter } from "../modules/breaches/index.js";
+import { breachReportRouter, BreachResponseService, breachResponseRouter } from "../modules/breaches/index.js";
 import { TrainingService, trainingRouter } from "../modules/training/index.js";
 import { AuditPackService, auditPackRouter } from "../modules/auditpack/index.js";
 import { AutomationService, automationRouter } from "../modules/automation/index.js";
@@ -178,6 +178,7 @@ export function buildApi(deps: ApiDeps): Api {
   const breachService = new BreachService(deps.db, audit, email, breachProtect, { publicWebUrl: config.publicWebUrl });
   router.use(breachRouter({ service: breachService, authenticate: auth.authenticate, resolver: permissions }));
   router.use(breachReportRouter({ db: deps.db, authenticate: auth.authenticate, resolver: permissions }));
+  router.use(breachResponseRouter({ service: new BreachResponseService(deps.db, audit), db: deps.db, authenticate: auth.authenticate, resolver: permissions }));
   // Breach alerts: website watch, account activity, security-tool alerts and leak checks, reviewed before becoming a breach.
   const breachWatch = new BreachWatchService(deps.db, audit, email, breachProtect, breachService, { publicWebUrl: config.publicWebUrl });
   router.use(breachWatchRouter({ service: breachWatch, authenticate: auth.authenticate, resolver: permissions }));

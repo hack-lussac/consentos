@@ -9,6 +9,8 @@ import {
   type Severity, type Stage,
 } from "./breaches";
 import { Loading } from "../components/Loading";
+import { BreachResponseTab } from "../components/BreachResponseTab";
+import { downloadBlob } from "../lib/assessment";
 
 type Kind = "BOARD_INITIAL" | "BOARD_REPORT" | "PEOPLE" | "CERT_IN" | "GDPR_SA";
 const REGULATOR: Kind[] = ["BOARD_INITIAL", "BOARD_REPORT", "CERT_IN", "GDPR_SA"];
@@ -34,7 +36,7 @@ type Breach = {
 };
 type Person = { id: string; name: string | null; email: string; source: string; status: string; sentAt: string | null; attempts: number; lastError: string | null; contactRemoved: boolean };
 
-const TABS = ["Overview", "Assessment", "People", "Notices", "Evidence", "Timeline"] as const;
+const TABS = ["Overview", "Assessment", "Response", "People", "Notices", "Evidence", "Timeline"] as const;
 type Tab = (typeof TABS)[number];
 const STAGE_ACTION: Partial<Record<Stage, string>> = {
   ASSESSING: "Start assessment", CONTAINING: "Move to containment", NOTIFYING: "Move to notification",
@@ -118,6 +120,7 @@ export function BreachDetailPage() {
             <p className="text-sm font-semibold tabular-nums text-muted">{b.reference}</p>
             <h1 className="text-display">{b.title}</h1>
             <Link to={`/o/${orgId}/breaches/${b.id}/report`} className="text-sm underline">Open the printable breach report</Link>
+            <button type="button" className="ml-3 text-sm underline" onClick={() => void api.getBlob(`${base}/report.pdf`).then((x) => downloadBlob(x, `breach-${b.reference}.pdf`)).catch(fail)}>Download as PDF</button>
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <Badge tone={stageTone(b.stage)}>{STAGE_LABEL[b.stage]}</Badge>
               <Badge tone={severityTone(b.severity)}>{b.severity.charAt(0) + b.severity.slice(1).toLowerCase()} severity</Badge>
@@ -184,6 +187,7 @@ export function BreachDetailPage() {
 
       {tab === "Overview" && <Overview b={b} base={base} manage={manage && !closed} refresh={refresh} ok={ok} fail={fail} />}
       {tab === "Assessment" && <Assessment b={b} base={base} manage={manage && !closed} refresh={refresh} ok={ok} fail={fail} />}
+      {tab === "Response" && <BreachResponseTab base={base} manage={manage && !closed} />}
       {tab === "People" && <People b={b} base={base} orgId={orgId} manage={manage && !closed} refresh={refresh} ok={ok} fail={fail} />}
       {tab === "Notices" && <Notices b={b} base={base} manage={manage && !closed} refresh={refresh} ok={ok} fail={fail} />}
       {tab === "Evidence" && <Evidence b={b} base={base} manage={manage} refresh={refresh} ok={ok} fail={fail} />}

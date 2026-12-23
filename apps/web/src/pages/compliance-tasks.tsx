@@ -7,13 +7,13 @@ import { fmtDate } from "../lib/format";
 import { useCan } from "../lib/hooks";
 
 interface Task {
-  kind: "FINDING" | "ASSESSMENT" | "CONTROL" | "EVIDENCE" | "RISK" | "DPIA";
+  kind: "FINDING" | "ASSESSMENT" | "CONTROL" | "EVIDENCE" | "RISK" | "DPIA" | "VENDOR_FINDING" | "VENDOR_APPROVAL" | "BREACH_ACTION" | "PRIVACY_REQUEST";
   id: string; title: string; detail: string; dueAt: string | null; overdue: boolean; severity: string | null;
-  ownerName: string | null; auto: boolean; fixSeen: boolean; assessmentId: string | null;
+  ownerName: string | null; auto: boolean; fixSeen: boolean; assessmentId: string | null; path?: string;
 }
 interface Data { data: Task[]; counts: { overdue: number; thisWeek: number; total: number } }
-const KIND: Record<Task["kind"], string> = { FINDING: "Finding", ASSESSMENT: "Assessment", CONTROL: "Control", EVIDENCE: "Evidence", RISK: "Risk", DPIA: "Impact assessment" };
-const WHERE: Record<Task["kind"], string> = { FINDING: "compliance/manage", ASSESSMENT: "compliance/manage", CONTROL: "compliance/manage", EVIDENCE: "compliance/manage", RISK: "compliance", DPIA: "compliance" };
+const KIND: Record<Task["kind"], string> = { FINDING: "Finding", ASSESSMENT: "Assessment", CONTROL: "Control", EVIDENCE: "Evidence", RISK: "Risk", DPIA: "Impact assessment", VENDOR_FINDING: "Vendor finding", VENDOR_APPROVAL: "Vendor approval", BREACH_ACTION: "Breach action", PRIVACY_REQUEST: "Privacy request" };
+const WHERE: Record<Task["kind"], string> = { FINDING: "compliance/manage", ASSESSMENT: "compliance/manage", CONTROL: "compliance/manage", EVIDENCE: "compliance/manage", RISK: "compliance", DPIA: "compliance", VENDOR_FINDING: "vendor-risk", VENDOR_APPROVAL: "vendor-risk", BREACH_ACTION: "breaches", PRIVACY_REQUEST: "privacy" };
 
 /** Everything that needs doing in Compliance, in one list: overdue first, then by date. */
 export function ComplianceTasksPage() {
@@ -79,7 +79,7 @@ export function ComplianceTasksPage() {
                       <Button variant="secondary" disabled={set.isPending} onClick={() => { setErr(null); set.mutate({ id: t.id, status: "ACCEPTED" }); }}>Accept the risk</Button>
                     </>
                   )}
-                  <Link className="inline-flex min-h-9 items-center rounded-lg border border-rule px-3 py-2 text-sm font-semibold hover:bg-paper" to={`/o/${orgId}/${t.kind === "FINDING" && t.auto ? "compliance/posture" : WHERE[t.kind]}`}>Open</Link>
+                  <Link className="inline-flex min-h-9 items-center rounded-lg border border-rule px-3 py-2 text-sm font-semibold hover:bg-paper" to={`/o/${orgId}/${t.path ?? (t.kind === "FINDING" && t.auto ? "compliance/posture" : WHERE[t.kind])}`}>Open</Link>
                 </div>
               </li>
             ))}

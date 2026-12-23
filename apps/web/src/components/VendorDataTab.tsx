@@ -11,7 +11,7 @@ const Flash = ({ f }: { f: ReturnType<typeof useFlash>["f"] }) => (f ? <Notice t
 
 // ---------------------------------------------------------------- data inventory
 type Act = { id: string; name: string; purpose: string; status: string; personalData: string[]; transfers: string; retention: string };
-export function DataTab({ base, manage, onChanged }: Props) {
+export function DataTab({ base, orgId, manage, onChanged }: Props) {
   const qc = useQueryClient(); const { f, ok, bad } = useFlash();
   const q = useQuery({ queryKey: ["vendor-data", base], queryFn: () => api.get<{ linked: Act[]; suggested: Act[]; others: { id: string; name: string }[] }>(`${base}/data-links`) });
   const [pick, setPick] = useState("");
@@ -31,6 +31,7 @@ export function DataTab({ base, manage, onChanged }: Props) {
   return (
     <div className="flex flex-col gap-5">
       <Flash f={f} />
+      <VendorBreaches orgId={orgId} base={base} />
       <Section title="Data this vendor receives" description="Processing activities from your records of processing that send data to this vendor. Their risk rating and your compliance score count this data.">
         {!d.linked.length ? <Empty title="Not linked to any processing activity">Link the activities below so the vendor's data is counted.</Empty> : <ul className="flex flex-col divide-y divide-rule">{d.linked.map((x) => row(x, manage && <Button variant="quiet" onClick={() => unlink.mutate(x.id)}>Unlink</Button>))}</ul>}
       </Section>
@@ -48,5 +49,25 @@ export function DataTab({ base, manage, onChanged }: Props) {
         </Section>
       )}
     </div>
+  );
+}
+
+type VB = { id: string; reference: string; title: string; stage: string; severity: string; role: "CAUSE" | "AFFECTED" | "INVOLVED"; awareAt: string };
+function VendorBreaches({ orgId, base }: { orgId: string; base: string }) {
+  const id = base.split("/").pop();
+  const q = useQuery({ queryKey: ["vendor-breaches", base], queryFn: () => api.get<{ data: VB[] }>(`/organizations/${orgId}/vendors/${id}/breaches`) });
+  if (!q.data?.data.length) return null;
+  const label = { CAUSE: "Caused it", AFFECTED: "Affected", INVOLVED: "Involved" } as const;
+  return (
+    <Section title="Breaches this vendor was part of" description="Linked from the breach's Response tab.">
+      <ul className="flex flex-col divide-y divide-rule">
+        {q.data.data.map((b) => (
+          <li key={b.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm">
+            <span><b>{b.reference}</b> {b.title} <Badge tone={b.role === "CAUSE" ? "danger" : "neutral"}>{label[b.role]}</Badge></span>
+            <a className="underline" href={`/o/${orgId}/breaches/${b.id}`}>{b.stage.replace(/_/g, " ").toLowerCase()}</a>
+          </li>
+        ))}
+      </ul>
+    </Section>
   );
 }

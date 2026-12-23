@@ -305,6 +305,10 @@ export class BreachService {
       const required = requiredNotices({ certInApplies: i.cert_in_applies, gdprApplies: i.gdpr_applies, gdprNotifyAuthority: r?.gdprNotifyAuthority ?? i.gdpr_applies, hasPeople: (p?.n ?? 0) > 0 });
       const problem = transitionProblem(i.stage, to, { reportable: i.reportable, requiredNotices: required, sentNotices: sent.map((s) => s.kind), hasPeople: (p?.n ?? 0) > 0, rootCause: i.root_cause });
       if (problem) throw new ConflictError(problem);
+      if (to === "CLOSED") {
+        const [open] = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM breach_actions WHERE organization_id = ${orgId}::uuid AND incident_id = ${id}::uuid AND status = 'OPEN'`;
+        if (open?.n) throw new ConflictError(`${open.n} response ${open.n === 1 ? "action is" : "actions are"} still open. Finish ${open.n === 1 ? "it" : "them"} or mark ${open.n === 1 ? "it" : "them"} not needed before closing.`);
+      }
       await tx.$executeRaw`
         UPDATE breach_incidents SET stage = ${to},
           contained_at = CASE WHEN ${to} = 'NOTIFYING' AND contained_at IS NULL THEN now() ELSE contained_at END,

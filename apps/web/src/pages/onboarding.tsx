@@ -126,6 +126,14 @@ function Wizard({ orgId }: { orgId: string }) {
   const posture = useQuery({ queryKey: ["posture", orgId], enabled: can("compliance:read"), queryFn: () => api.get<{ checks: Check[] }>(`/organizations/${orgId}/compliance/posture`) });
   const ready = useQuery({ queryKey: ["dpdp-readiness", orgId], enabled: can("compliance:read"), queryFn: () => api.get<{ checks: Check[] }>(`/organizations/${orgId}/dpdp/readiness`) });
   const activeSite = siteId || sites.data?.[0]?.id || "";
+  const qcw = useQueryClient();
+  const scanOrigin = sites.data?.find((x) => x.id === activeSite)?.origins?.[0];
+  const [scanMsg, setScanMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const scanNow = useMutation({
+    mutationFn: () => api.post(`/organizations/${orgId}/websites/${activeSite}/cookie-scans`, { origin: scanOrigin }),
+    onSuccess: async () => { setScanMsg({ ok: true, text: "Scan finished. The result is below." }); await qcw.invalidateQueries({ queryKey: ["posture", orgId] }); await qcw.invalidateQueries({ queryKey: ["dpdp-readiness", orgId] }); },
+    onError: (e) => setScanMsg({ ok: false, text: e instanceof Error ? e.message : "The scan could not run. Check that the website address opens in a browser, then try again." }),
+  });
   const banner = useQuery({
     queryKey: ["onboarding-banner", orgId, activeSite], enabled: Boolean(activeSite),
     queryFn: () => api.get<{ version: number | null }>(`/organizations/${orgId}/websites/${activeSite}/banner`).catch(() => ({ version: null })),
@@ -141,8 +149,8 @@ function Wizard({ orgId }: { orgId: string }) {
   const required0: { key: string; title: string; state: State; optional?: boolean }[] = [
     { key: "org", title: "Organization", state: org.data ? "done" : "unknown" },
     { key: "site", title: "Add the website", state: sites.isLoading ? "unknown" : hasSite ? "done" : "todo" },
-    { key: "install", title: "Put the code on the site", state: install.isLoading ? "unknown" : installed ? "done" : hasSite ? "todo" : "unknown" },
-    { key: "cookies", title: "Check the cookies", state: !can("compliance:read") ? "unknown" : posture.isLoading ? "unknown" : fromChecks(p("COOKIE_MONITORING"), p("COOKIE_CLASSIFIED")) },
+    { key: "install", title: "Put the code on the site", state: install.isLoading ? "unknown" : installed ? "done" : "todo" },
+    { key: "cookies", title: "Check the cookies", state: !hasSite ? "todo" : !can("compliance:read") ? "unknown" : posture.isLoading ? "unknown" : fromChecks(p("COOKIE_MONITORING"), p("COOKIE_CLASSIFIED")) },
     { key: "privacy", title: "Privacy details", state: !can("compliance:read") ? "unknown" : ready.isLoading ? "unknown" : fromChecks(r("CONTACT"), r("NOTICE")) },
     { key: "banner", title: "Banner look", optional: true, state: (banner.data?.version ?? 0) > 0 ? "done" : "optional" },
     { key: "team", title: "Invite the team", optional: true, state: (members.data?.length ?? 0) > 1 || (invitations.data?.length ?? 0) > 0 ? "done" : "optional" },
@@ -173,7 +181,7 @@ function Wizard({ orgId }: { orgId: string }) {
       <section className="rounded-xl border border-rule bg-surface p-4" aria-label="Progress">
         <div className="flex items-baseline justify-between gap-3">
           <p className="text-sm font-semibold">{progress.loading ? "Checking…" : `Setup: ${progress.done} of ${progress.total} steps done`}</p>
-          <p className="text-sm text-muted">The same steps and count as <Link className="underline" to={`${o}/start`}>Start here</Link>. Banner look and team are optional.</p>
+          <p className="text-sm text-muted">This count covers every step on <Link className="underline" to={`${o}/start`}>Start here</Link>. The steps below are the essentials. Banner look and team are optional.</p>
         </div>
         <div className="mt-2 h-2 overflow-hidden rounded-full bg-rule" role="progressbar" aria-valuemin={0} aria-valuemax={progress.total} aria-valuenow={progress.done}>
           <div className="h-full rounded-full bg-notary transition-[width]" style={{ width: `${progress.total ? (progress.done / progress.total) * 100 : 0}%` }} />
@@ -213,6 +221,7 @@ function Wizard({ orgId }: { orgId: string }) {
           {steps[current]!.key === "cookies" && (
             <InfoStep checks={[p("COOKIE_MONITORING"), p("COOKIE_CLASSIFIED")]} canRead={can("compliance:read")}
               text="ANTIMORA visits your website on a schedule and lists every cookie and tracker it sets. Most are sorted into groups automatically; anything it doesn't recognise waits for you to choose a group."
+              action={can("website:manage") && scanOrigin ? { label: scanNow.isPending ? "Scanning…" : "Scan my website now", run: () => { setScanMsg(null); scanNow.mutate(); }, disabled: scanNow.isPending, message: scanMsg } : undefined}
               links={[{ to: `${o}/cookies`, label: "Open the cookie list" }, { to: `${o}/cookie-audit`, label: "Run a site audit" }]} />
           )}
           {steps[current]!.key === "banner" && (
@@ -282,7 +291,7 @@ function SiteStep({ orgId, sites, canAdd, onAdded }: { orgId: string; sites: Web
     onSuccess: async (res) => {
       setMsg({ ok: true, text: `${res.website.name} ${res.created ? "added" : "was already added"}. ${res.scans.note}` });
       setUrl(""); setName("");
-      await Promise.all([qc.invalidateQueries({ queryKey: ["websites", orgId] }), qc.invalidateQueries({ queryKey: ["install-status", orgId] })]);
+      await Promise.all([qc.invalidateQueries({ queryKey: ["websites", orgId] }), qc.invalidateQueries({ queryKey: ["install-status", orgId] }), qc.invalidateQueries({ queryKey: ["posture", orgId] }), qc.invalidateQueries({ queryKey: ["dpdp-readiness", orgId] })]);
       onAdded(res.website.id);
     },
     onError: (e) => setMsg({ ok: false, text: errorText(e) }),
@@ -377,7 +386,7 @@ function InstallStep({ orgId, sites, status, siteId, onSite, canManage, refresh,
   );
 }
 
-function InfoStep({ checks, canRead, text, links }: { checks: (Check | undefined)[]; canRead: boolean; text: string; links: { to: string; label: string }[] }) {
+function InfoStep({ checks, canRead, text, links, action }: { checks: (Check | undefined)[]; canRead: boolean; text: string; links: { to: string; label: string }[]; action?: { label: string; run: () => void; disabled: boolean; message: { ok: boolean; text: string } | null } }) {
   return (
     <div className="flex max-w-2xl flex-col gap-4 text-sm">
       <p>{text}</p>
@@ -385,14 +394,20 @@ function InfoStep({ checks, canRead, text, links }: { checks: (Check | undefined
         <ul className="flex flex-col gap-2">
           {checks.map((c, i) => c ? (
             <li key={c.code} className="flex items-start gap-2.5 rounded-lg border border-rule p-3">
-              <span aria-hidden="true" className={c.status === "PASS" || c.status === "NOT_APPLICABLE" ? "text-notary" : c.status === "FAIL" ? "text-danger" : "text-caution"}>
-                {c.status === "PASS" || c.status === "NOT_APPLICABLE" ? "✓" : c.status === "FAIL" ? "✕" : "!"}
+              <span aria-hidden="true" className={c.status === "PASS" ? "text-notary" : c.status === "NOT_APPLICABLE" ? "text-muted" : c.status === "FAIL" ? "text-danger" : "text-caution"}>
+                {c.status === "PASS" ? "✓" : c.status === "NOT_APPLICABLE" ? "–" : c.status === "FAIL" ? "✕" : "!"}
               </span>
               <span>{c.summary}</span>
             </li>
           ) : <li key={i} className="text-muted">Checking…</li>)}
         </ul>
       ) : <Notice tone="info">Your role can't see the automatic checks for this step; the pages below still work.</Notice>}
+      {action && (
+        <div className="flex flex-col gap-2">
+          <div><Button onClick={action.run} disabled={action.disabled}>{action.label}</Button></div>
+          {action.message && <Notice tone={action.message.ok ? "success" : "error"}>{action.message.text}</Notice>}
+        </div>
+      )}
       <div className="flex flex-wrap gap-2">
         {links.map((l, i) => <Link key={l.to} to={l.to} className={i === 0 ? "inline-flex rounded-lg bg-notary px-4 py-2 font-semibold text-white" : "inline-flex rounded-lg border border-rule px-4 py-2 font-semibold"}>{l.label}</Link>)}
       </div>
