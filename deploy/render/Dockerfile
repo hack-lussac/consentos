@@ -9,6 +9,19 @@ ENV PNPM_HOME=/pnpm \
     NEXT_TELEMETRY_DISABLED=1
 RUN corepack enable
 
+# PostgreSQL client tools for the nightly backup (pg_dump and pg_restore). A recent version is used because pg_dump must be
+# at least as new as the database server. Set INSTALL_PG_CLIENT=0 to leave it out; the Backups check then says it is missing.
+ARG INSTALL_PG_CLIENT=1
+ARG PG_CLIENT_VERSION=17
+RUN if [ "$INSTALL_PG_CLIENT" = "1" ]; then \
+      apt-get update && apt-get install -y --no-install-recommends ca-certificates curl gnupg \
+      && install -d /usr/share/keyrings \
+      && curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc | gpg --dearmor -o /usr/share/keyrings/pgdg.gpg \
+      && echo "deb [signed-by=/usr/share/keyrings/pgdg.gpg] https://apt.postgresql.org/pub/repos/apt bookworm-pgdg main" > /etc/apt/sources.list.d/pgdg.list \
+      && apt-get update && apt-get install -y --no-install-recommends postgresql-client-${PG_CLIENT_VERSION} \
+      && rm -rf /var/lib/apt/lists/*; \
+    fi
+
 WORKDIR /app
 COPY . .
 
