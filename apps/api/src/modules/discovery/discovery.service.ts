@@ -15,13 +15,14 @@ import type { RecordsService } from "../records/records.service.js";
 import {
   CATEGORY_LABEL, GAP_WORDS, SENSITIVITY_RANK, TYPES, classifyAll, typeOf, type FoundColumn, type Sensitivity,
 } from "./classifier.js";
+import { normalizeEndpoint, scanStorage, testStorage, type StorageConfig, type StorageSecret } from "./storage-scanner.js";
 import { countPersonMysql, countPersonPhoneMysql, scanMysql, testMysql } from "./mysql-scanner.js";
 import { countPerson, countPersonPhone, scanPostgres, testPostgres, type PgConfig, type PgScanResult, type PgSecret } from "./pg-scanner.js";
 import { MAX_CONTENT, PLATFORM_FIELDS, parseSchemaText, readForms, scanFile, scanPlatform, type ScanColumns } from "./scanners.js";
 
 export interface Actor { userId: string | null; requestId?: string | null; ip?: string | null }
 const SYSTEM: Actor = { userId: null };
-export const SOURCE_TYPES = ["POSTGRES", "MYSQL", "FILE", "SCHEMA", "WEBSITE", "CONNECTION"] as const;
+export const SOURCE_TYPES = ["POSTGRES", "MYSQL", "STORAGE", "FILE", "SCHEMA", "WEBSITE", "CONNECTION"] as const;
 export type SourceType = (typeof SOURCE_TYPES)[number];
 export const SCHEDULES = ["MANUAL", "DAILY", "WEEKLY", "MONTHLY"] as const;
 type Schedule = (typeof SCHEDULES)[number];
@@ -35,6 +36,7 @@ const MAX_FINDINGS = 5000;
 export interface SourceInput {
   type: SourceType; name?: string; owner?: string | null; schedule?: Schedule;
   connectionString?: string; host?: string; port?: number; database?: string; user?: string; password?: string; ssl?: PgConfig["ssl"]; schemas?: string[]; sample?: number;
+  endpoint?: string; region?: string; bucket?: string; prefix?: string; accessKeyId?: string; secretKey?: string; maxObjects?: number;
   fileName?: string; content?: string; urls?: string[]; follow?: boolean; connectionId?: string;
 }
 type SourceRow = {
@@ -55,6 +57,8 @@ export interface DiscoveryOptions {
   testPostgres?: typeof testPostgres;
   scanMysql?: typeof scanMysql;
   testMysql?: typeof testMysql;
+  scanStorage?: typeof scanStorage;
+  testStorage?: typeof testStorage;
   countPerson?: typeof countPerson;
   warn?: (msg: string, err?: unknown) => void;
   /** Sends the alert and reminder emails. Without it nothing is emailed. */
@@ -85,8 +89,24 @@ export function parseConnectionString(raw: string, kind: "POSTGRES" | "MYSQL" = 
 }
 
 /** Checks a source's details and splits them into settings (shown), credentials (encrypted, never shown) and content. */
-export function normalizeSource(i: SourceInput, existing?: { config: Record<string, unknown> }): { config: Record<string, unknown>; secret: PgSecret | null; defaultName: string } {
+export function normalizeSource(i: SourceInput, existing?: { config: Record<string, unknown> }): { config: Record<string, unknown>; secret: (PgSecret & { accessKeyId?: string }) | null; defaultName: string } {
   const prev = existing?.config ?? {};
+  if (i.type === "STORAGE") {
+    const endpoint = i.endpoint !== undefined ? normalizeEndpoint(i.endpoint) : (prev.endpoint as string | undefined) ?? "";
+    const region = clean(i.region ?? (prev.region as string | undefined) ?? "") || (endpoint ? "auto" : "us-east-1");
+    const bucket = clean(i.bucket ?? (prev.bucket as string | undefined) ?? "");
+    const prefix = clean(i.prefix ?? (prev.prefix as string | undefined) ?? "").replace(/^\/+/, "");
+    if (!/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/i.test(bucket)) throw new BadRequestError("Enter the bucket name, like my-company-exports.");
+    if (!/^[a-z0-9-]{2,40}$/i.test(region)) throw new BadRequestError("Enter the region, like ap-south-1 (use auto for Cloudflare R2).");
+    if (prefix.length > 300) throw new BadRequestError("The folder is too long.");
+    const keyId = clean(i.accessKeyId), secretKey = clean(i.secretKey);
+    if (!!keyId !== !!secretKey) throw new BadRequestError("Enter both the access key ID and the secret key, or neither to keep the saved ones.");
+    if (!existing && !keyId) throw new BadRequestError("Enter the access key ID and the secret key.");
+    if (keyId && !/^[A-Za-z0-9/+=_.-]{3,128}$/.test(keyId)) throw new BadRequestError("The access key ID looks wrong.");
+    const sample = Math.min(Math.max(Math.round(Number(i.sample ?? prev.sample ?? 100)), 0), 500);
+    const maxObjects = Math.min(Math.max(Math.round(Number(i.maxObjects ?? prev.maxObjects ?? 500)), 50), 2000);
+    return { config: { endpoint, region, bucket, prefix, sample, maxObjects }, secret: keyId ? { password: secretKey.slice(0, 500), accessKeyId: keyId } : null, defaultName: `${bucket}${prefix ? `/${prefix}` : ""}`.slice(0, 80) };
+  }
   if (i.type === "POSTGRES" || i.type === "MYSQL") {
     const mysql = i.type === "MYSQL";
     const cs = i.connectionString ? parseConnectionString(i.connectionString, i.type) : {};
@@ -156,7 +176,7 @@ export class DiscoveryService {
   }
   private view(r: SourceRow) {
     const c = r.config;
-    const where = r.type === "POSTGRES" || r.type === "MYSQL" ? `${c.database as string} on ${c.host as string}` : r.type === "FILE" ? (c.fileName as string) : r.type === "WEBSITE" ? (c.urls as string[]).join(", ")
+    const where = r.type === "POSTGRES" || r.type === "MYSQL" ? `${c.database as string} on ${c.host as string}` : r.type === "STORAGE" ? `${c.bucket as string}${c.prefix ? `/${c.prefix as string}` : ""}` : r.type === "FILE" ? (c.fileName as string) : r.type === "WEBSITE" ? (c.urls as string[]).join(", ")
       : r.type === "CONNECTION" ? PLATFORM_FIELDS[c.provider as string]?.label ?? "Connected system" : "Pasted list";
     const { text: _t, ...config } = c;
     return {
@@ -206,6 +226,10 @@ export class DiscoveryService {
                 ${input.owner ?? null}::uuid, ${schedule}, ${next}, ${a.userId}::uuid)`;
       await this.log(tx, orgId, a, "discovery.source_created", "discovery_source", id, { type: input.type, name, ...(provider ? { provider } : {}) });
     });
+    if (input.type === "STORAGE") {
+      try { await (this.o.testStorage ?? testStorage)(n.config as unknown as StorageConfig, n.secret as StorageSecret); }
+      catch (e) { await this.tx(orgId, a, (tx) => tx.$executeRaw`DELETE FROM discovery_sources WHERE id = ${id}::uuid AND organization_id = ${orgId}::uuid`); throw e; }
+    }
     if (input.type === "POSTGRES" || input.type === "MYSQL") {
       // Fail early on a wrong password: nothing is kept that cannot connect.
       try { await (input.type === "MYSQL" ? this.o.testMysql ?? testMysql : this.o.testPostgres ?? testPostgres)(n.config as unknown as PgConfig, n.secret!); }
@@ -244,6 +268,10 @@ export class DiscoveryService {
 
   async testSource(ctx: OrgContext, a: Actor, id: string) {
     const row = await this.tx(ctx.orgId, a, (tx) => this.source(tx, ctx.orgId, id));
+    if (row.type === "STORAGE") {
+      try { return { ok: true, message: await (this.o.testStorage ?? testStorage)(row.config as unknown as StorageConfig, JSON.parse(decryptSecret(row.secret_encrypted!)) as StorageSecret) }; }
+      catch (e) { return { ok: false, message: messageOf(e) }; }
+    }
     if (row.type !== "POSTGRES" && row.type !== "MYSQL") return { ok: true, message: "Nothing to connect to for this kind of source." };
     try {
       const message = await (row.type === "MYSQL" ? this.o.testMysql ?? testMysql : this.o.testPostgres ?? testPostgres)(row.config as unknown as PgConfig, JSON.parse(decryptSecret(row.secret_encrypted!)) as PgSecret);
@@ -286,6 +314,10 @@ export class DiscoveryService {
   private async gather(orgId: string, row: SourceRow, words: Map<string, string>, content?: string, fileName?: string): Promise<{ found: FoundColumn[]; stats: Record<string, unknown>; complete: boolean }> {
     const now = new Date();
     const fromColumns = (s: ScanColumns) => ({ found: classifyAll(s.columns, words, now), stats: { ...s.stats, problems: [] as string[] }, complete: true });
+    if (row.type === "STORAGE") {
+      const r: PgScanResult = await (this.o.scanStorage ?? scanStorage)(row.config as unknown as StorageConfig, JSON.parse(decryptSecret(row.secret_encrypted!)) as StorageSecret, words, now);
+      return { found: r.found, stats: r.stats, complete: true };
+    }
     if (row.type === "POSTGRES" || row.type === "MYSQL") {
       const r: PgScanResult = await (row.type === "MYSQL" ? this.o.scanMysql ?? scanMysql : this.o.scanPostgres ?? scanPostgres)(row.config as unknown as PgConfig, JSON.parse(decryptSecret(row.secret_encrypted!)) as PgSecret, words, now);
       return { found: r.found, stats: r.stats, complete: true };
@@ -505,7 +537,7 @@ export class DiscoveryService {
         SELECT count(*) FILTER (WHERE fix_status = 'OPEN')::int AS open, count(*) FILTER (WHERE fix_status = 'OPEN' AND fix_due_at < now())::int AS overdue, count(*) FILTER (WHERE fix_status = 'DONE')::int AS done
         FROM discovery_findings WHERE organization_id = ${orgId}::uuid`;
       const [st] = await tx.$queryRaw<{ n: number }[]>`
-        SELECT count(*)::int AS n FROM discovery_sources WHERE organization_id = ${orgId}::uuid AND type IN ('POSTGRES', 'MYSQL', 'WEBSITE', 'CONNECTION') AND (last_scan_at IS NULL OR last_scan_at < now() - interval '30 days') AND created_at < now() - interval '2 days'`;
+        SELECT count(*)::int AS n FROM discovery_sources WHERE organization_id = ${orgId}::uuid AND type IN ('POSTGRES', 'MYSQL', 'STORAGE', 'WEBSITE', 'CONNECTION') AND (last_scan_at IS NULL OR last_scan_at < now() - interval '30 days') AND created_at < now() - interval '2 days'`;
       return {
         staleSources: st?.n ?? 0,
         tasks: { open: tk?.open ?? 0, overdue: tk?.overdue ?? 0, done: tk?.done ?? 0 },

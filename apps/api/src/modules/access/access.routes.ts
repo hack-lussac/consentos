@@ -99,9 +99,6 @@ export function accessRouter(d: { svc: AccessService; authenticate: RequestHandl
       res.status(201).json(await svc.addCustomDomain(req.org!, actor(req), req.body.hostname));
     },
   );
-  r.put(`${b}/require-mfa`, ...guard("organization:update"), validate({ params, body: z.strictObject({ required: z.boolean() }) }), async (req, res) => {
-    res.json(await svc.setRequireMfa(req.org!, actor(req), req.body.required));
-  });
   r.post(`${b}/custom-domains/:domainId/verify`, ...guard("organization:update"), validate({ params: domainParams }), async (req, res) => {
     res.json(await svc.verifyCustomDomain(req.org!, actor(req), req.params.domainId as string));
   });

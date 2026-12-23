@@ -9,7 +9,7 @@ import { readUpload } from "../lib/read-upload";
 import { Loading } from "../components/Loading";
 
 type Sensitivity = "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
-type SourceType = "POSTGRES" | "MYSQL" | "FILE" | "SCHEMA" | "WEBSITE" | "CONNECTION";
+type SourceType = "POSTGRES" | "MYSQL" | "STORAGE" | "FILE" | "SCHEMA" | "WEBSITE" | "CONNECTION";
 type Schedule = "MANUAL" | "DAILY" | "WEEKLY" | "MONTHLY";
 type Source = {
   id: string; type: SourceType; name: string; where: string; schedule: Schedule; nextScanAt: string | null; status: "NEW" | "SCANNING" | "OK" | "ERROR";
@@ -36,10 +36,11 @@ type Inventory = {
 };
 type Scan = { id: string; sourceId: string; sourceName: string; status: "RUNNING" | "DONE" | "FAILED"; trigger: "USER" | "SCHEDULE"; startedAt: string; finishedAt: string | null; stats: Source["stats"]; error: string | null; actorName: string | null };
 
-const TYPE_LABEL: Record<SourceType, string> = { POSTGRES: "PostgreSQL database", MYSQL: "MySQL or MariaDB database", FILE: "File (CSV, JSON, Excel, Word)", SCHEMA: "Pasted column list", WEBSITE: "Website forms", CONNECTION: "Connected system" };
+const TYPE_LABEL: Record<SourceType, string> = { POSTGRES: "PostgreSQL database", MYSQL: "MySQL or MariaDB database", STORAGE: "Cloud storage bucket (S3)", FILE: "File (CSV, JSON, Excel, Word)", SCHEMA: "Pasted column list", WEBSITE: "Website forms", CONNECTION: "Connected system" };
 const TYPE_HELP: Record<SourceType, string> = {
   POSTGRES: "ANTIMORA connects read-only, looks at column names and the first rows, and keeps only counts and masked examples.",
   MYSQL: "Same as PostgreSQL: connects read-only to one database, looks at column names and the first rows, and keeps only counts and masked examples.",
+  STORAGE: "Lists the files in a bucket (AWS S3, Cloudflare R2, Backblaze B2, MinIO) and reads the start of CSV and JSON files. PDFs and images are judged by file name only. Nothing is downloaded in full or kept; only counts and masked examples are stored.",
   FILE: "Export a table or a customer list and choose the file. It is read in the browser; the file itself is never stored.",
   SCHEMA: "For SQL Server, Oracle and others: paste the table definitions. Only names are read, no data.",
   WEBSITE: "Finds forms that collect names, phone numbers, ID numbers and more, and whether they ask for consent.",
@@ -267,8 +268,8 @@ function SourceCard({ orgId, s, manage, refresh, say }: { orgId: string; s: Sour
             <label className="inline-flex min-h-9 cursor-pointer items-center rounded-lg border border-rule bg-surface px-4 text-sm font-semibold hover:bg-paper">
               Scan a new file<input type="file" accept=".csv,.tsv,.txt,.json,.ndjson,.jsonl,.xlsx,.docx" className="sr-only" disabled={busy} onChange={(e) => void rescanFile(e.target.files?.[0])} />
             </label>
-          ) : <Button variant="secondary" disabled={busy || s.status === "SCANNING"} onClick={() => void run(() => api.post(`${base}/scan`, {}), (s.type === "POSTGRES" || s.type === "MYSQL") || s.type === "WEBSITE" ? "Scan started. It can take a minute." : "Scanned again.")}>Scan now</Button>}
-          {(s.type === "POSTGRES" || s.type === "MYSQL") && <Button variant="quiet" disabled={busy} onClick={() => void run(async () => { const r = await api.post<{ ok: boolean; message: string }>(`${base}/test`); say({ tone: r.ok ? "success" : "error", text: r.message }); })}>Test connection</Button>}
+          ) : <Button variant="secondary" disabled={busy || s.status === "SCANNING"} onClick={() => void run(() => api.post(`${base}/scan`, {}), (s.type === "POSTGRES" || s.type === "MYSQL" || s.type === "STORAGE") || s.type === "WEBSITE" ? "Scan started. It can take a minute." : "Scanned again.")}>Scan now</Button>}
+          {(s.type === "POSTGRES" || s.type === "MYSQL" || s.type === "STORAGE") && <Button variant="quiet" disabled={busy} onClick={() => void run(async () => { const r = await api.post<{ ok: boolean; message: string }>(`${base}/test`); say({ tone: r.ok ? "success" : "error", text: r.message }); })}>Test connection</Button>}
           {s.type !== "FILE" && (
             <SelectField label="Scan" value={s.schedule} onChange={(e) => void run(() => api.patch(base, { schedule: e.target.value }))}>
               <option value="MANUAL">Only when I press the button</option><option value="DAILY">Every day</option><option value="WEEKLY">Every week</option><option value="MONTHLY">Every month</option>
@@ -294,6 +295,10 @@ GRANT USAGE ON SCHEMA public TO antimora_reader;
 GRANT SELECT ON ALL TABLES IN SCHEMA public TO antimora_reader;`;
 const MYSQL_HELP = `CREATE USER 'antimora_reader'@'%' IDENTIFIED BY 'choose-a-long-password';
 GRANT SELECT ON your_database.* TO 'antimora_reader'@'%';`;
+const STORAGE_HELP = `AWS S3: create an IAM user with this policy, then make an access key for it.
+  { "Version": "2012-10-17", "Statement": [{ "Effect": "Allow", "Action": ["s3:ListBucket", "s3:GetObject", "s3:GetBucketPolicyStatus"],
+    "Resource": ["arn:aws:s3:::your-bucket", "arn:aws:s3:::your-bucket/*"] }] }
+Cloudflare R2 or Backblaze B2: make an API token with read-only access to the one bucket, and paste the endpoint they show.`;
 const SCHEMA_HELP = `SQL Server:        SELECT table_name, column_name, data_type FROM information_schema.columns;
 Oracle:            SELECT table_name, column_name, data_type FROM user_tab_columns;
 Any database:      paste the CREATE TABLE statements from a schema dump (mysqldump --no-data).
@@ -311,6 +316,12 @@ function AddSource({ orgId, onDone, onCancel }: { orgId: string; onDone: (text: 
   const [urlsText, setUrls] = useState<string | null>(null);
   const [follow, setFollow] = useState(true);
   const [conn, setConn] = useState("");
+  const [endpoint, setEndpoint] = useState("");
+  const [region, setRegion] = useState("");
+  const [bucket, setBucket] = useState("");
+  const [prefix, setPrefix] = useState("");
+  const [keyId, setKeyId] = useState("");
+  const [secretKey, setSecretKey] = useState("");
   const [owner, setOwner] = useState("");
   const [schedule, setSchedule] = useState<Schedule>("WEEKLY");
   const [err, setErr] = useState("");
@@ -324,12 +335,13 @@ function AddSource({ orgId, onDone, onCancel }: { orgId: string; onDone: (text: 
     mutationFn: () => {
       const common = { name: name.trim() || undefined, owner: owner || null, schedule };
       if (type === "POSTGRES" || type === "MYSQL") return api.post(`/organizations/${orgId}/discovery/sources`, { ...common, type, connectionString: cs.trim(), ssl, sample: Number(sample), ...(type === "POSTGRES" ? { schemas: schemas.split(/[,\s]+/).filter(Boolean) } : {}) });
+      if (type === "STORAGE") return api.post(`/organizations/${orgId}/discovery/sources`, { ...common, type, endpoint: endpoint.trim(), region: region.trim() || undefined, bucket: bucket.trim(), prefix: prefix.trim(), accessKeyId: keyId.trim(), secretKey, sample: Number(sample) });
       if (type === "FILE") return api.post(`/organizations/${orgId}/discovery/sources`, { name: name.trim() || undefined, owner: owner || null, type, fileName: file?.name, content: file?.content });
       if (type === "SCHEMA") return api.post(`/organizations/${orgId}/discovery/sources`, { ...common, type, content: text });
       if (type === "WEBSITE") return api.post(`/organizations/${orgId}/discovery/sources`, { ...common, type, urls: urls.split(/\s+/).filter(Boolean), follow });
       return api.post(`/organizations/${orgId}/discovery/sources`, { ...common, type, connectionId: conn });
     },
-    onSuccess: () => onDone(type === "POSTGRES" || type === "MYSQL" || type === "WEBSITE" ? "Source added. The first scan is running; it can take a minute." : "Source added and scanned."),
+    onSuccess: () => onDone(type === "POSTGRES" || type === "MYSQL" || type === "STORAGE" || type === "WEBSITE" ? "Source added. The first scan is running; it can take a minute." : "Source added and scanned."),
     onError: (e) => setErr(errorText(e)),
   });
   const pickFile = async (f: File | undefined, into: "file" | "text") => {
@@ -340,7 +352,7 @@ function AddSource({ orgId, onDone, onCancel }: { orgId: string; onDone: (text: 
       setErr(up.note ?? "");
     } catch (e) { setErr(errorText(e)); }
   };
-  const ready = type === "POSTGRES" || type === "MYSQL" ? cs.trim().length > 10 : type === "FILE" ? !!file : type === "SCHEMA" ? text.trim().length > 3 : type === "WEBSITE" ? urls.trim().length > 3 : !!conn;
+  const ready = type === "POSTGRES" || type === "MYSQL" ? cs.trim().length > 10 : type === "STORAGE" ? bucket.trim().length > 2 && keyId.trim().length > 2 && secretKey.length > 5 : type === "FILE" ? !!file : type === "SCHEMA" ? text.trim().length > 3 : type === "WEBSITE" ? urls.trim().length > 3 : !!conn;
 
   return (
     <Section title="Add a source" description="Choose where personal data might be stored.">
@@ -371,6 +383,24 @@ function AddSource({ orgId, onDone, onCancel }: { orgId: string; onDone: (text: 
             <details className="text-sm"><summary className="cursor-pointer font-semibold">How to make a read-only user</summary>
               <pre className="mt-2 overflow-x-auto rounded-lg bg-paper p-3 text-xs">{type === "MYSQL" ? MYSQL_HELP : SQL_HELP}</pre>
               <p className="mt-1 text-muted">The database must accept connections from the internet. ANTIMORA refuses private and local addresses.</p></details>
+          </>
+        )}
+        {type === "STORAGE" && (
+          <>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <TextField label="Bucket name" value={bucket} onChange={(e) => setBucket(e.target.value)} placeholder="my-company-exports" maxLength={63} />
+              <TextField label="Folder (optional)" value={prefix} onChange={(e) => setPrefix(e.target.value)} placeholder="exports/2026/" maxLength={300} hint="Leave empty to check the whole bucket." />
+              <TextField label="Endpoint (not needed for AWS)" value={endpoint} onChange={(e) => setEndpoint(e.target.value)} placeholder="https://<account>.r2.cloudflarestorage.com" maxLength={300} />
+              <TextField label="Region" value={region} onChange={(e) => setRegion(e.target.value)} placeholder="ap-south-1 (auto for R2)" maxLength={40} />
+              <TextField label="Access key ID" autoComplete="off" value={keyId} onChange={(e) => setKeyId(e.target.value)} maxLength={128} />
+              <TextField label="Secret key" type="password" autoComplete="off" value={secretKey} onChange={(e) => setSecretKey(e.target.value)} maxLength={500} hint="Stored encrypted and never shown again. Use a key that can only read." />
+            </div>
+            <SelectField label="Rows to look at in each file" value={sample} onChange={(e) => setSample(e.target.value)}>
+              <option value="0">None: file names only</option><option value="50">50 per file</option><option value="100">100 per file</option><option value="300">300 per file</option>
+            </SelectField>
+            <details className="text-sm"><summary className="cursor-pointer font-semibold">How to make a read-only key</summary>
+              <pre className="mt-2 overflow-x-auto rounded-lg bg-paper p-3 text-xs">{STORAGE_HELP}</pre>
+              <p className="mt-1 text-muted">Up to 500 files are listed and 60 CSV or JSON files are opened, the first 256 KB of each. ANTIMORA refuses private and local addresses.</p></details>
           </>
         )}
         {type === "FILE" && (

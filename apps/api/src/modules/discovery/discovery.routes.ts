@@ -12,6 +12,7 @@ const sourceBody = z.strictObject({
   type: z.enum(SOURCE_TYPES), name: s(80), owner: z.string().uuid().nullable().optional(), schedule: z.enum(SCHEDULES).optional(),
   connectionString: z.string().max(2000).optional(), host: s(253), port: z.number().int().min(1).max(65535).optional(), database: s(128), user: s(128), password: z.string().max(500).optional(),
   ssl: z.enum(["require", "verify", "off"]).optional(), schemas: z.array(z.string().trim().max(63)).max(20).optional(), sample: z.number().int().min(0).max(1000).optional(),
+  endpoint: s(300), region: s(40), bucket: s(63), prefix: s(300), accessKeyId: s(128), secretKey: z.string().max(500).optional(), maxObjects: z.number().int().min(50).max(2000).optional(),
   fileName: s(160), content: z.string().max(62_000).optional(), urls: z.array(z.string().trim().max(300)).max(10).optional(), follow: z.boolean().optional(), connectionId: z.string().uuid().optional(),
 });
 const patchBody = sourceBody.omit({ type: true }).partial();
