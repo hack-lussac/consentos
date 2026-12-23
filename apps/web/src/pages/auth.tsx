@@ -84,12 +84,50 @@ const recoveryForm = z.object({
   recoveryCode: z.string().regex(/^[A-HJ-NP-Z2-9]{5}-[A-HJ-NP-Z2-9]{5}$/i, "Use the format ABCDE-FGHJK"),
 });
 
+const SSO_MESSAGE: Record<string, string> = {
+  cancelled: "Sign-in was cancelled.",
+  no_account: "There is no ANTIMORA account for that email. Ask an administrator to invite you, or sign in with your password.",
+  unavailable: "That sign-in is not available right now. Try again later, or use your password.",
+  unsafe_email: "The provider did not confirm that email address, so we could not sign you in.",
+  failed: "Sign-in did not complete. Try again.",
+};
+/** What the provider sign-in left in the address: a second-factor challenge (in the fragment) or an error code (in the query). */
+function readSsoReturn(): { challenge: string | null; error: string | null } {
+  const m = /^#sso_mfa=([A-Za-z0-9_.-]+)$/.exec(window.location.hash);
+  const e = new URLSearchParams(window.location.search).get("sso_error");
+  return { challenge: m ? m[1]! : null, error: e ? (SSO_MESSAGE[e] ?? SSO_MESSAGE.failed!) : null };
+}
+
+/** Buttons for the providers the server has switched on (Google, Microsoft). Nothing is shown when none are. */
+function SsoButtons() {
+  const [providers, setProviders] = useState<{ id: string; name: string }[]>([]);
+  useEffect(() => {
+    let live = true;
+    api.get<{ providers: { id: string; name: string }[] }>("/auth/oidc/providers").then((r) => { if (live) setProviders(r.providers); }).catch(() => undefined);
+    return () => { live = false; };
+  }, []);
+  if (!providers.length) return null;
+  return (
+    <div className="flex flex-col gap-2">
+      <p className="text-center text-sm text-muted">or</p>
+      {providers.map((p) => (
+        <a key={p.id} href={`/api/v1/auth/oidc/${p.id}/start`} className="rounded-md border border-rule px-4 py-2 text-center text-sm font-semibold hover:bg-paper">Sign in with {p.name}</a>
+      ))}
+    </div>
+  );
+}
+
 export function LoginPage() {
   const navigate = useNavigate();
   const from = (useLocation().state as { from?: string } | null)?.from ?? "/";
-  const [challenge, setChallenge] = useState<string | null>(null);
-  const [formError, setFormError] = useState<string | null>(null);
+  const [sso] = useState(readSsoReturn);
+  const [challenge, setChallenge] = useState<string | null>(sso.challenge);
+  const [formError, setFormError] = useState<string | null>(sso.error);
   const { data: tenant } = useTenant();
+  useEffect(() => {
+    // The challenge token and error code are single-use; take them out of the address bar.
+    if (sso.challenge || sso.error) window.history.replaceState(null, "", window.location.pathname);
+  }, [sso]);
   const done = (s: Session) => {
     api.setSession(s);
     navigate(from, { replace: true });
@@ -141,6 +179,7 @@ export function LoginPage() {
         <Button type="submit" disabled={form.formState.isSubmitting}>
           Sign in
         </Button>
+        <SsoButtons />
         <Link to="/forgot-password" className="text-sm text-muted underline">
           Forgot your password?
         </Link>

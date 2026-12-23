@@ -11,6 +11,9 @@ import { PasswordHasher } from "./crypto.js";
 import { MfaService } from "./mfa.service.js";
 import type { RateLimiter } from "./rate-limiter.js";
 import { SecretBox } from "./secret-box.js";
+import { providerProblem, providersFrom } from "./oidc.js";
+import { OidcService } from "./oidc.service.js";
+import { oidcRouter } from "./oidc.routes.js";
 
 export { AccessTokenService, InvalidAccessTokenError } from "./access-tokens.js";
 export { AuthService } from "./auth.service.js";
@@ -63,8 +66,16 @@ export function createAuthModule(d: AuthModuleDeps): AuthModule {
   );
   const service = new AuthService(d.db, passwords, accessTokens, d.limiter, d.email, d.logger, d.settings, mfa, d.now);
   const auth = authenticate(accessTokens, service);
+  // Sign in with Google or Microsoft: on only when the provider keys are set in the environment.
+  const problem = providerProblem(process.env);
+  if (problem) d.logger.warn(problem);
+  const router = authRouter({ auth: service, mfa, authenticate: auth, corsOrigins: d.corsOrigins });
+  router.use("/oidc", oidcRouter({
+    service: new OidcService(providersFrom(process.env), d.settings.publicWebUrl, d.logger, process.env.NODE_ENV !== "production"),
+    auth: service, box: new SecretBox(d.mfaEncryptionKey), webUrl: d.settings.publicWebUrl,
+  }));
   return {
-    router: authRouter({ auth: service, mfa, authenticate: auth, corsOrigins: d.corsOrigins }),
+    router,
     authenticate: auth,
     service,
     mfa,

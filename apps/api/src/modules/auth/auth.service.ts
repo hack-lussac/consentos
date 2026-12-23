@@ -188,6 +188,24 @@ export class AuthService {
     return this.startSession(user, client);
   }
 
+  /**
+   * Signs in a person whose email the sign-in provider (Google or Microsoft) has verified. Only people who already have an active,
+   * email-verified account can come in this way: an account that was never verified is refused, so nobody can pre-register someone
+   * else's address and take it over. A second factor, if the person turned one on, is still required.
+   */
+  async signInVerified(email: string, client: ClientInfo): Promise<IssuedSession | MfaChallengeIssued | "no_account" | "unavailable"> {
+    await this.enforce(rateKey("sso-ip", client.ip ?? "unknown"), this.s.loginMaxPerIp);
+    const user = await this.db.user.findUnique({ where: { email } });
+    if (!user || !user.emailVerifiedAt) { await this.recordLogin(user?.id ?? null, "bad_credentials", client); return "no_account"; }
+    if (user.status !== "active") { await this.recordLogin(user.id, "suspended", client); return "unavailable"; }
+    if (user.mfaEnabledAt) {
+      await this.recordLogin(user.id, "mfa_required", client);
+      return { mfaRequired: true, ...(await this.mfa.createChallenge(user.id)) };
+    }
+    await this.recordLogin(user.id, "success", client);
+    return this.startSession(user, client);
+  }
+
   /** Second half of an MFA sign-in, after MfaService.completeChallenge succeeded. Module-internal. */
   async completeMfaLogin(
     user: { id: string; email: string; displayName: string },

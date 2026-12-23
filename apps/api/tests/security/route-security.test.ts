@@ -60,6 +60,8 @@ const OPEN: string[] = [
   "GET /tenant", // shows a customer's sign-in page its organization name; returns only id, name and host
   "GET /health/background", // for an uptime monitor; returns only ok and the worker's last run time
   "GET /openapi.json", "GET /openapi-public.json", // the API description
+  // Sign in with Google or Microsoft starts and ends in the browser, before there is any session. Each answer is checked against a sealed cookie and a one-time state.
+  "GET /auth/oidc/providers", "GET /auth/oidc/:provider/start", "GET /auth/oidc/:provider/callback",
   // Pages opened from an emailed or shared link. The link's secret is the credential; a made-up one is refused (see below).
   ...["GET /public/vendor-questionnaire/:token", "POST /public/vendor-questionnaire/:token", "GET /public/vendor-portal/:token", "GET /public/vendor-portal/:token/assessments/:aid",
     "PUT /public/vendor-portal/:token/assessments/:aid", "POST /public/vendor-portal/:token/assessments/:aid/submit", "POST /public/vendor-portal/:token/findings/:fid/response",
