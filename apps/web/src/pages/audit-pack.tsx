@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useParams } from "react-router-dom";
 import { Badge, Button, Notice, PageHeader, SelectField } from "../components/ui";
 import { api, ApiError } from "../lib/api";
+import { downloadBlob } from "../lib/assessment";
 import { fmtDate, fmtDateTime } from "../lib/format";
 import "./dpdp-report.css";
 
@@ -47,6 +48,8 @@ const Missing = () => <p className="text-sm text-muted">This part of ANTIMORA is
 export function AuditPackPage() {
   const { orgId = "" } = useParams();
   const [period, setPeriod] = useState("12m");
+  const [board, setBoard] = useState(false);
+  const [boardError, setBoardError] = useState("");
   const q = useQuery({ queryKey: ["audit-pack", orgId, period], queryFn: () => api.get<Pack>(`/organizations/${orgId}/audit-pack?period=${period}`) });
   const p = q.data;
   return (
@@ -58,7 +61,9 @@ export function AuditPackPage() {
         <div className="flex flex-wrap items-end gap-3">
           <SelectField label="Period" value={period} onChange={(e) => setPeriod(e.target.value)}><option value="3m">Last 3 months</option><option value="6m">Last 6 months</option><option value="12m">Last 12 months</option></SelectField>
           <Button disabled={!p} onClick={() => window.print()}>Print or save as PDF</Button>
+          <Button variant="secondary" disabled={board} onClick={() => { setBoard(true); setBoardError(""); void api.getBlob(`/organizations/${orgId}/audit-pack/board.pdf?period=${period}`).then((b) => downloadBlob(b, "board-pack.pdf")).catch((e) => setBoardError(errorText(e))).finally(() => setBoard(false)); }}>{board ? "Preparing the board pack…" : "Download board pack (PDF)"}</Button>
         </div>
+        {boardError && <Notice tone="error">{boardError}</Notice>}
         {q.isError && <Notice tone="error">{errorText(q.error)}</Notice>}
       </div>
       {!p && !q.isError && <p className="text-sm text-muted">Collecting the evidence…</p>}
