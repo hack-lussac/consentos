@@ -11,7 +11,7 @@ import { buildApi } from "../../src/routes/api.js";
 import { CapturingEmailSender } from "../../src/modules/notifications/index.js";
 import { baseEnv, captureLogs } from "../helpers/app.js";
 import { requireEnv } from "../helpers/env.js";
-import { unique } from "../helpers/fixtures.js";
+import { grantPlan, unique } from "../helpers/fixtures.js";
 
 const PASSWORD = "tangerine-bicycle-77"; // gitleaks:allow -- test fixture, not a credential
 let db: Db;
@@ -66,13 +66,15 @@ async function user(): Promise<U> {
   return { address, token: login.body.accessToken, userId: login.body.user.id };
 }
 async function org(owner: U) {
-  return (
+  const id = (
     await request(app)
       .post("/api/v1/organizations")
       .set(H(owner.token))
       .send({ name: "Audited Co", slug: unique("aud").toLowerCase(), dataRegion: "eu" })
       .expect(201)
   ).body.id as string;
+  await grantPlan(id);
+  return id;
 }
 async function inviteToken(orgId: string, admin: U, to: string, roleKey = "viewer") {
   const inv = await request(app)

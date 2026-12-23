@@ -1,5 +1,6 @@
 export { integrationsRouter } from "./integrations.routes.js";
 export { IntegrationsService } from "./integrations.service.js";
+export { consentCheckRouter, consentCheckBody } from "./consent-check.routes.js";
 
 export { apiKeyAuthentication } from "./api-key-auth.js";
 export { WebhookWorker } from "./webhook-worker.js";

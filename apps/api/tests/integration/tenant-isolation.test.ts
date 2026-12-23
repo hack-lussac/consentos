@@ -52,8 +52,7 @@ beforeAll(async () => {
           },
         ],
       });
-      const plan = await tx.plan.findFirstOrThrow({ where: { key: "free" } });
-      await tx.subscription.create({ data: { organizationId: org.orgId, planId: plan.id } });
+      // The organization's subscription row is created by createOrganization (a plan can only be set by the operator).
     });
   }
 });

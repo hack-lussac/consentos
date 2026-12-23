@@ -39,6 +39,25 @@ const TENANT_TABLES = [
   "dsr_sla_policies", "dsr_workflows", "dsr_deadline_extensions", "dsr_escalations", "dsr_reminders", "dsr_approvals",
   "dsr_tasks", "dsr_discovery_records", "dsr_fulfillments", "dsr_evidence", "dsr_export_grants", "dsr_messages",
   "dsr_audit_events", "dsr_subject_portal_tokens",
+  // Added by later modules (privacy, vendors, breaches, DPDP, discovery, cookies, billing, backups ...).
+  // Each was checked: organization_id column, row-level security enabled AND forced, and a tenant policy.
+  "analytics_daily_scores", "automation_actions", "automation_log", "automation_settings", "banner_event_counts",
+  "audit_findings", "audit_plans", "banner_versions", "billing_invoices", "billing_payments", "breach_actions", "breach_affected_people",
+  "breach_alert_sources", "breach_alerts", "breach_deadlines", "breach_events", "breach_evidence",
+  "breach_incidents", "breach_notices", "breach_vendors", "breach_watch_baseline", "breach_watch_pages",
+  "breach_watch_settings", "compliance_auto_state", "compliance_score_history", "cookie_audit_findings",
+  "cookie_audits", "cookie_change_requests", "cookie_policy_versions", "cookie_review_settings",
+  "cookie_scan_alerts", "cookie_scan_schedules", "data_connection_runs", "data_connections", "discovery_findings",
+  "discovery_keywords", "discovery_scans", "discovery_settings", "discovery_sources", "dpdp_consent_manager_events",
+  "dpdp_consent_manager_links", "dpdp_consent_managers", "dpdp_guardian_documents", "dpdp_guardian_requests",
+  "dpdp_notice_versions", "dpdp_notices", "dpdp_readiness_history", "dpdp_retention_rules",
+  "dpdp_retention_subjects", "dpdp_settings", "dpdp_site_scans", "organization_custom_domains",
+  "privacy_reply_templates", "public_privacy_requests", "records_activity_versions", "records_assessment_snapshots",
+  "records_evidence_files", "tracker_inventory", "training_assignments", "training_items", "vendor_activity",
+  "vendor_alert_log", "vendor_approvals", "vendor_approvers", "vendor_assessment_templates", "vendor_assessments",
+  "vendor_contracts", "vendor_control_settings", "vendor_data_links", "vendor_evidence", "vendor_findings",
+  "vendor_portal_links", "vendor_questionnaires", "vendor_subprocessors", "vendors", "website_banner_settings",
+  "website_iab_settings", "website_install_status",
 ] as const;
 /** Global tables: no tenant data. Each needs a written justification. */
 const GLOBAL_TABLES: Record<string, string> = {
@@ -51,6 +70,9 @@ const GLOBAL_TABLES: Record<string, string> = {
   permissions: "static catalogue",
   plans: "static catalogue",
   privacy_framework_controls: "static control catalogue shared by all organizations",
+  plan_limits: "static plan catalogue; the app can only read it, only the operator changes plans",
+  iab_vendor_lists: "public IAB vendor list shared by all organizations",
+  system_heartbeats: "background-worker liveness markers; no personal or tenant data",
 };
 /**
  * Owner-only policies that exist solely so a reviewed SECURITY DEFINER function can see rows despite
@@ -67,7 +89,7 @@ const APPEND_ONLY = [
   "audit_logs", "security_events", "login_events", "consent_events", "consent_versions",
   "dsr_audit_events", "dsr_escalations", "dsr_discovery_records",
 ];
-const READ_ONLY = ["permissions", "plans"];
+const READ_ONLY = ["permissions", "plans", "plan_limits"];
 const NO_HARD_DELETE = [
   "organizations",
   "subscriptions",
@@ -131,6 +153,13 @@ describe("row-level security", () => {
     expect(Number(rows[0]!.policies)).toBeGreaterThan(0);
   });
 
+  it("the app role cannot assume the owner role, so owner-only policies are out of its reach", async () => {
+    const { rows } = await owner.query<{ member: boolean; inherit: boolean }>(
+      "SELECT pg_has_role('consentos_app', 'consentos_owner', 'member') AS member, pg_has_role('consentos_app', 'consentos_owner', 'usage') AS inherit",
+    );
+    expect(rows[0]).toEqual({ member: false, inherit: false });
+  });
+
   it("every policy is either tenant/user-context scoped, or a platform-reader policy limited to NULL-org rows", async () => {
     const { rows } = await owner.query<{
       tablename: string;
@@ -156,6 +185,18 @@ describe("row-level security", () => {
       if (p.roles === "{consentos_platform_reader}") {
         expect(p.cmd, name).toBe("SELECT");
         expect(p.qual, name).toBe("(organization_id IS NULL)");
+        continue;
+      }
+      if (p.policyname === "owner_backup_read") {
+        // Added so the operator's backup role can read every row; consentos_app cannot assume that role.
+        expect(p.cmd, name).toBe("SELECT");
+        expect(p.roles, name).toBe("{consentos_owner}");
+        continue;
+      }
+      // Owner-only policies added by later modules (background workers, billing, vendor and breach tables). They are named
+      // *_definer*, *_owner or *_operator so they are easy to review; the app role cannot assume the owner role (checked below).
+      if (p.qual === "(CURRENT_USER = 'consentos_owner'::name)" && /(definer|_owner|operator)/.test(p.policyname)) {
+        expect(p.roles, name).toBe("{public}");
         continue;
       }
       if (name in DEFINER_POLICIES) {

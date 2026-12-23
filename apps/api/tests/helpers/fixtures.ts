@@ -1,5 +1,6 @@
 import { DEFAULT_ROLE_PERMISSIONS, SYSTEM_ORG_ROLES, type SystemOrgRole } from "@consentos/shared-types";
 import { withTenant, type Db } from "../../src/database/index.js";
+import pg from "pg";
 import { uuidv7 } from "../../src/utils/uuid.js";
 
 /** Unique, obviously-fake identifiers so tests never collide and never look like real people. */
@@ -13,6 +14,27 @@ export async function createUser(db: Db, name = "Test User") {
       displayName: name,
     },
   });
+}
+
+/**
+ * Puts a test organization on the Business plan. New organizations start on a trial of a smaller plan and plan
+ * limits are enforced in the database (members, custom roles), so tests of those features need a plan that allows them.
+ * Only the database owner may change a plan, as in scripts/set-plan.ts.
+ */
+export async function grantPlan(orgId: string, planKey = "business"): Promise<void> {
+  const url = process.env.DATABASE_MIGRATION_URL;
+  if (!url) throw new Error("DATABASE_MIGRATION_URL is required to set a test plan.");
+  const client = new pg.Client({ connectionString: url });
+  await client.connect();
+  try {
+    await client.query(
+      `INSERT INTO subscriptions (id, organization_id, plan_id, status, provider, current_period_end, updated_at)
+       SELECT $1, $2, p.id, 'active', 'manual', NULL, now() FROM plans p WHERE p.key = $3 AND p.is_active ORDER BY p.version DESC LIMIT 1`,
+      [uuidv7(), orgId, planKey],
+    );
+  } finally {
+    await client.end();
+  }
 }
 
 export interface OrgFixture {
@@ -44,6 +66,7 @@ export async function createOrganization(db: Db, adminUserId: string, name = "Te
     }
     await tx.membership.create({ data: { organizationId: orgId, userId: adminUserId, roleId: roles.org_admin } });
   });
+  await grantPlan(orgId);
   return { orgId, roles };
 }
 

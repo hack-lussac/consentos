@@ -1,3 +1,4 @@
+import { consentCheckBody } from "./consent-check.routes.js";
 import type { ApiOperation } from "../../openapi/types.js";
 import {
   keyBody, webhookBody,
@@ -26,6 +27,14 @@ export const integrationsOperations: ApiOperation[] = [
     auth: "api-key-bearer",
     body: subjectBody,
     responses: { 200: "Consent lookup result", 401: "Invalid API key", 403: "Missing API key scope" },
+  },
+  {
+    method: "post",
+    path: "/integrations/machine/consents/check",
+    tag, summary: "Check whether up to 50 people have granted every listed purpose",
+    auth: "api-key-bearer",
+    body: consentCheckBody,
+    responses: { 200: "Per person: allowed, and the state of each purpose", 401: "Invalid API key", 403: "Missing API key scope" },
   },
   {
     method: "post",

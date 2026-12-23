@@ -693,7 +693,7 @@ model PrivacyRequest {
   subjectEmail   String               @map("subject_email") @db.Citext
   description    String
   jurisdiction   String?
-  createdBy      String               @map("created_by") @db.Uuid
+  createdBy      String?              @map("created_by") @db.Uuid
   assignedTo     String?              @map("assigned_to") @db.Uuid
   dueAt          DateTime?            @map("due_at") @db.Timestamptz(6)
   resolutionNote String?              @map("resolution_note")
@@ -703,7 +703,7 @@ model PrivacyRequest {
   updatedAt      DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  creator User @relation("PrivacyRequestCreatedBy", fields: [createdBy], references: [id], onDelete: Restrict)
+  creator User? @relation("PrivacyRequestCreatedBy", fields: [createdBy], references: [id], onDelete: Restrict)
   assignee Membership? @relation(fields: [organizationId, assignedTo], references: [organizationId, userId], onDelete: NoAction)
   events PrivacyRequestEvent[]
   comments PrivacyRequestComment[]

@@ -152,11 +152,37 @@ export class CookieScheduleService {
         if (alert && item.notify_emails) await this.emailAlert(orgId, item, alert, email, publicWebUrl, log);
       } catch (error) {
         const message = error instanceof Error ? error.message.slice(0, 300) : "Scheduled scan failed.";
+        const before = await this.lastError(orgId, item.website_id).catch(() => null);
         await this.finishRun(orgId, item.website_id, scanId, message).catch(() => undefined);
         log(`scan ${item.website_name} FAILED: ${message}`);
+        // Tell the people who manage the site once, when scanning starts failing, so a broken schedule is not silent.
+        if (!before && item.notify_emails) await this.emailFailure(orgId, item, message, email, publicWebUrl, log);
       }
     }
     return due.length;
+  }
+
+  private async lastError(orgId: string, websiteId: string): Promise<string | null> {
+    const [r] = await withTenant(this.db, { organizationId: orgId, userId: null }, (tx) => tx.$queryRaw<{ e: string | null }[]>`
+      SELECT last_error AS e FROM cookie_scan_schedules WHERE organization_id = ${orgId}::uuid AND website_id = ${websiteId}::uuid`);
+    return r?.e ?? null;
+  }
+
+  /** One email when automatic scans start failing; the page shows the error until a scan works again. */
+  private async emailFailure(orgId: string, item: Due, message: string, email: EmailSender, publicWebUrl: string, log: (msg: string) => void) {
+    const recipients = await withTenant(this.db, { organizationId: orgId, userId: null }, (tx) => tx.$queryRaw<{ email: string; name: string }[]>`
+      SELECT DISTINCT u.email::text AS email, u.display_name AS name
+      FROM memberships m JOIN users u ON u.id = m.user_id
+      JOIN role_permissions rp ON rp.organization_id = m.organization_id AND rp.role_id = m.role_id
+      WHERE m.organization_id = ${orgId}::uuid AND m.status = 'active' AND rp.permission_key = 'website:manage' LIMIT 25`);
+    for (const r of recipients) {
+      try {
+        await email.send({ template: "breach_notice", to: r.email, data: { name: r.name, orgName: item.org_name, subject: `Automatic cookie scan failed: ${item.website_name}`,
+          body: `The automatic cookie scan of ${item.website_name} (${item.origin}) failed, so your cookie list and policy are not being kept up to date.\n\nReason: ${message}\n\nWe will keep trying on schedule and will not email again until a scan works and then fails again. Open Cookies to check the address or run a scan by hand: ${publicWebUrl.replace(/\/+$/, "")}/` } });
+      } catch (error) {
+        log(`failure email to ${r.email} failed: ${error instanceof Error ? error.message : "unknown error"}`);
+      }
+    }
   }
 
   private async finishRun(orgId: string, websiteId: string, scanId: string | null, error: string | null) {

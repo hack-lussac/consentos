@@ -15,12 +15,13 @@ import type { RecordsService } from "../records/records.service.js";
 import {
   CATEGORY_LABEL, GAP_WORDS, SENSITIVITY_RANK, TYPES, classifyAll, typeOf, type FoundColumn, type Sensitivity,
 } from "./classifier.js";
+import { countPersonMysql, countPersonPhoneMysql, scanMysql, testMysql } from "./mysql-scanner.js";
 import { countPerson, countPersonPhone, scanPostgres, testPostgres, type PgConfig, type PgScanResult, type PgSecret } from "./pg-scanner.js";
 import { MAX_CONTENT, PLATFORM_FIELDS, parseSchemaText, readForms, scanFile, scanPlatform, type ScanColumns } from "./scanners.js";
 
 export interface Actor { userId: string | null; requestId?: string | null; ip?: string | null }
 const SYSTEM: Actor = { userId: null };
-export const SOURCE_TYPES = ["POSTGRES", "FILE", "SCHEMA", "WEBSITE", "CONNECTION"] as const;
+export const SOURCE_TYPES = ["POSTGRES", "MYSQL", "FILE", "SCHEMA", "WEBSITE", "CONNECTION"] as const;
 export type SourceType = (typeof SOURCE_TYPES)[number];
 export const SCHEDULES = ["MANUAL", "DAILY", "WEEKLY", "MONTHLY"] as const;
 type Schedule = (typeof SCHEDULES)[number];
@@ -52,6 +53,8 @@ export interface DiscoveryOptions {
   fetchPage?: (url: string) => Promise<WatchedPage>;
   scanPostgres?: typeof scanPostgres;
   testPostgres?: typeof testPostgres;
+  scanMysql?: typeof scanMysql;
+  testMysql?: typeof testMysql;
   countPerson?: typeof countPerson;
   warn?: (msg: string, err?: unknown) => void;
   /** Sends the alert and reminder emails. Without it nothing is emailed. */
@@ -66,25 +69,29 @@ const cell = (x: unknown) => { let s = x === null || x === undefined ? "" : Arra
 const level = (s: Sensitivity) => s.charAt(0) + s.slice(1).toLowerCase();
 
 /** Reads a connection string like postgres://user:password@host:5432/database?sslmode=require. */
-export function parseConnectionString(raw: string): Partial<SourceInput> {
+export function parseConnectionString(raw: string, kind: "POSTGRES" | "MYSQL" = "POSTGRES"): Partial<SourceInput> {
   let u: URL;
-  try { u = new URL(raw.trim()); } catch { throw new BadRequestError("That connection string could not be read. It looks like postgres://user:password@host:5432/database"); }
-  if (!/^postgres(ql)?:$/.test(u.protocol)) throw new BadRequestError("Only PostgreSQL connection strings (starting with postgres://) are supported.");
-  const mode = u.searchParams.get("sslmode") ?? "";
+  const example = kind === "MYSQL" ? "mysql://user:password@host:3306/database" : "postgres://user:password@host:5432/database";
+  try { u = new URL(raw.trim()); } catch { throw new BadRequestError(`That connection string could not be read. It looks like ${example}`); }
+  if (kind === "MYSQL" ? u.protocol !== "mysql:" && u.protocol !== "mariadb:" : !/^postgres(ql)?:$/.test(u.protocol)) {
+    throw new BadRequestError(kind === "MYSQL" ? "Only MySQL or MariaDB connection strings (starting with mysql://) are supported here." : "Only PostgreSQL connection strings (starting with postgres://) are supported.");
+  }
+  const mode = (kind === "MYSQL" ? u.searchParams.get("ssl-mode") ?? u.searchParams.get("sslmode") ?? "" : u.searchParams.get("sslmode") ?? "").toLowerCase();
   return {
-    host: decodeURIComponent(u.hostname), port: u.port ? Number(u.port) : 5432, database: decodeURIComponent(u.pathname.replace(/^\//, "")),
+    host: decodeURIComponent(u.hostname), port: u.port ? Number(u.port) : kind === "MYSQL" ? 3306 : 5432, database: decodeURIComponent(u.pathname.replace(/^\//, "")),
     user: decodeURIComponent(u.username), password: decodeURIComponent(u.password),
-    ssl: mode === "disable" ? "off" : mode === "verify-full" || mode === "verify-ca" ? "verify" : "require",
+    ssl: mode === "disable" || mode === "disabled" ? "off" : ["verify-full", "verify-ca", "verify_identity", "verify_ca"].includes(mode) ? "verify" : "require",
   };
 }
 
 /** Checks a source's details and splits them into settings (shown), credentials (encrypted, never shown) and content. */
 export function normalizeSource(i: SourceInput, existing?: { config: Record<string, unknown> }): { config: Record<string, unknown>; secret: PgSecret | null; defaultName: string } {
   const prev = existing?.config ?? {};
-  if (i.type === "POSTGRES") {
-    const cs = i.connectionString ? parseConnectionString(i.connectionString) : {};
+  if (i.type === "POSTGRES" || i.type === "MYSQL") {
+    const mysql = i.type === "MYSQL";
+    const cs = i.connectionString ? parseConnectionString(i.connectionString, i.type) : {};
     const host = clean(i.host ?? cs.host ?? (prev.host as string)).toLowerCase().replace(/^[a-z]+:\/\//, "").replace(/[/?#].*$/, "");
-    const port = Number(i.port ?? cs.port ?? prev.port ?? 5432);
+    const port = Number(i.port ?? cs.port ?? prev.port ?? (mysql ? 3306 : 5432));
     const database = clean(i.database ?? cs.database ?? (prev.database as string));
     const user = clean(i.user ?? cs.user ?? (prev.user as string));
     const password = i.password ?? cs.password;
@@ -94,7 +101,7 @@ export function normalizeSource(i: SourceInput, existing?: { config: Record<stri
     if (!user || user.length > 128) throw new BadRequestError("Enter the database user.");
     if (!existing && !password) throw new BadRequestError("Enter the database password.");
     const sample = Math.min(Math.max(Math.round(Number(i.sample ?? prev.sample ?? 100)), 0), 500);
-    const schemas = (i.schemas ?? (prev.schemas as string[] | undefined) ?? []).map((s) => clean(s)).filter((s) => /^[A-Za-z0-9_$-]{1,63}$/.test(s)).slice(0, 20);
+    const schemas = mysql ? [] : (i.schemas ?? (prev.schemas as string[] | undefined) ?? []).map((s) => clean(s)).filter((s) => /^[A-Za-z0-9_$-]{1,63}$/.test(s)).slice(0, 20);
     const ssl = i.ssl ?? cs.ssl ?? (prev.ssl as PgConfig["ssl"] | undefined) ?? "require";
     return { config: { host, port, database, user, ssl, schemas, sample }, secret: password ? { password: password.slice(0, 500) } : null, defaultName: `${database} on ${host}`.slice(0, 80) };
   }
@@ -149,7 +156,7 @@ export class DiscoveryService {
   }
   private view(r: SourceRow) {
     const c = r.config;
-    const where = r.type === "POSTGRES" ? `${c.database as string} on ${c.host as string}` : r.type === "FILE" ? (c.fileName as string) : r.type === "WEBSITE" ? (c.urls as string[]).join(", ")
+    const where = r.type === "POSTGRES" || r.type === "MYSQL" ? `${c.database as string} on ${c.host as string}` : r.type === "FILE" ? (c.fileName as string) : r.type === "WEBSITE" ? (c.urls as string[]).join(", ")
       : r.type === "CONNECTION" ? PLATFORM_FIELDS[c.provider as string]?.label ?? "Connected system" : "Pasted list";
     const { text: _t, ...config } = c;
     return {
@@ -199,9 +206,9 @@ export class DiscoveryService {
                 ${input.owner ?? null}::uuid, ${schedule}, ${next}, ${a.userId}::uuid)`;
       await this.log(tx, orgId, a, "discovery.source_created", "discovery_source", id, { type: input.type, name, ...(provider ? { provider } : {}) });
     });
-    if (input.type === "POSTGRES") {
+    if (input.type === "POSTGRES" || input.type === "MYSQL") {
       // Fail early on a wrong password: nothing is kept that cannot connect.
-      try { await (this.o.testPostgres ?? testPostgres)(n.config as unknown as PgConfig, n.secret!); }
+      try { await (input.type === "MYSQL" ? this.o.testMysql ?? testMysql : this.o.testPostgres ?? testPostgres)(n.config as unknown as PgConfig, n.secret!); }
       catch (e) { await this.tx(orgId, a, (tx) => tx.$executeRaw`DELETE FROM discovery_sources WHERE id = ${id}::uuid AND organization_id = ${orgId}::uuid`); throw e; }
     }
     const scan = await this.startScan(ctx, a, id, input.type === "FILE" || input.type === "SCHEMA" ? { content: input.content } : {});
@@ -237,9 +244,9 @@ export class DiscoveryService {
 
   async testSource(ctx: OrgContext, a: Actor, id: string) {
     const row = await this.tx(ctx.orgId, a, (tx) => this.source(tx, ctx.orgId, id));
-    if (row.type !== "POSTGRES") return { ok: true, message: "Nothing to connect to for this kind of source." };
+    if (row.type !== "POSTGRES" && row.type !== "MYSQL") return { ok: true, message: "Nothing to connect to for this kind of source." };
     try {
-      const message = await (this.o.testPostgres ?? testPostgres)(row.config as unknown as PgConfig, JSON.parse(decryptSecret(row.secret_encrypted!)) as PgSecret);
+      const message = await (row.type === "MYSQL" ? this.o.testMysql ?? testMysql : this.o.testPostgres ?? testPostgres)(row.config as unknown as PgConfig, JSON.parse(decryptSecret(row.secret_encrypted!)) as PgSecret);
       return { ok: true, message };
     } catch (e) { return { ok: false, message: messageOf(e) }; }
   }
@@ -279,8 +286,8 @@ export class DiscoveryService {
   private async gather(orgId: string, row: SourceRow, words: Map<string, string>, content?: string, fileName?: string): Promise<{ found: FoundColumn[]; stats: Record<string, unknown>; complete: boolean }> {
     const now = new Date();
     const fromColumns = (s: ScanColumns) => ({ found: classifyAll(s.columns, words, now), stats: { ...s.stats, problems: [] as string[] }, complete: true });
-    if (row.type === "POSTGRES") {
-      const r: PgScanResult = await (this.o.scanPostgres ?? scanPostgres)(row.config as unknown as PgConfig, JSON.parse(decryptSecret(row.secret_encrypted!)) as PgSecret, words, now);
+    if (row.type === "POSTGRES" || row.type === "MYSQL") {
+      const r: PgScanResult = await (row.type === "MYSQL" ? this.o.scanMysql ?? scanMysql : this.o.scanPostgres ?? scanPostgres)(row.config as unknown as PgConfig, JSON.parse(decryptSecret(row.secret_encrypted!)) as PgSecret, words, now);
       return { found: r.found, stats: r.stats, complete: true };
     }
     if (row.type === "FILE") {
@@ -498,7 +505,7 @@ export class DiscoveryService {
         SELECT count(*) FILTER (WHERE fix_status = 'OPEN')::int AS open, count(*) FILTER (WHERE fix_status = 'OPEN' AND fix_due_at < now())::int AS overdue, count(*) FILTER (WHERE fix_status = 'DONE')::int AS done
         FROM discovery_findings WHERE organization_id = ${orgId}::uuid`;
       const [st] = await tx.$queryRaw<{ n: number }[]>`
-        SELECT count(*)::int AS n FROM discovery_sources WHERE organization_id = ${orgId}::uuid AND type IN ('POSTGRES', 'WEBSITE', 'CONNECTION') AND (last_scan_at IS NULL OR last_scan_at < now() - interval '30 days') AND created_at < now() - interval '2 days'`;
+        SELECT count(*)::int AS n FROM discovery_sources WHERE organization_id = ${orgId}::uuid AND type IN ('POSTGRES', 'MYSQL', 'WEBSITE', 'CONNECTION') AND (last_scan_at IS NULL OR last_scan_at < now() - interval '30 days') AND created_at < now() - interval '2 days'`;
       return {
         staleSources: st?.n ?? 0,
         tasks: { open: tk?.open ?? 0, overdue: tk?.overdue ?? 0, done: tk?.done ?? 0 },
@@ -585,7 +592,7 @@ export class DiscoveryService {
     const em = clean(email).toLowerCase();
     if (!/^[^\s@]{1,64}@[^\s@]+\.[^\s@]{2,}$/.test(em)) throw new BadRequestError("Enter a valid email address.");
     const { sources, targets } = await this.tx(orgId, a, async (tx) => {
-      const sources = (await this.sourceSql(tx, orgId, null)).filter((s) => s.type === "POSTGRES");
+      const sources = (await this.sourceSql(tx, orgId, null)).filter((s) => s.type === "POSTGRES" || s.type === "MYSQL");
       const targets = await tx.$queryRaw<{ source_id: string; location: string; column_name: string }[]>`
         SELECT source_id, location, column_name FROM discovery_findings WHERE organization_id = ${orgId}::uuid AND kind = 'EMAIL' AND status IN ('NEW', 'CONFIRMED') AND confidence >= 60 AND source_id = ANY(${sources.map((s) => s.id)}::uuid[])`;
       return { sources, targets };
@@ -595,12 +602,12 @@ export class DiscoveryService {
       const mine = targets.filter((t) => t.source_id === s.id).map((t) => ({ location: t.location, column: t.column_name }));
       if (!mine.length) continue;
       try {
-        const places = await (this.o.countPerson ?? countPerson)(s.config as unknown as PgConfig, JSON.parse(decryptSecret(s.secret_encrypted!)) as PgSecret, mine, em);
+        const places = await (s.type === "MYSQL" ? countPersonMysql : this.o.countPerson ?? countPerson)(s.config as unknown as PgConfig, JSON.parse(decryptSecret(s.secret_encrypted!)) as PgSecret, mine, em);
         out.push({ sourceId: s.id, sourceName: s.name, error: null, places });
       } catch (e) { out.push({ sourceId: s.id, sourceName: s.name, error: messageOf(e), places: [] }); }
     }
     await this.tx(orgId, a, (tx) => this.log(tx, orgId, a, "discovery.person_searched", "discovery_source", sources[0]?.id ?? orgId, { emailRef: sha(`${orgId}:${em}`), sources: out.length }));
-    return { sourcesSearched: out.length, results: out, note: out.length ? null : "No database source has an email column to search yet. Add a PostgreSQL source and scan it first." };
+    return { sourcesSearched: out.length, results: out, note: out.length ? null : "No database source has an email column to search yet. Add a PostgreSQL or MySQL source and scan it first." };
   }
 
   /** Same as findPerson, by phone number: columns found as phone numbers are searched by their last 10 digits. Counts only. */
@@ -609,7 +616,7 @@ export class DiscoveryService {
     const last10 = clean(phone).replace(/\D/g, "").slice(-10);
     if (last10.length < 10) throw new BadRequestError("Enter a phone number with at least 10 digits.");
     const { sources, targets } = await this.tx(orgId, a, async (tx) => {
-      const sources = (await this.sourceSql(tx, orgId, null)).filter((s) => s.type === "POSTGRES");
+      const sources = (await this.sourceSql(tx, orgId, null)).filter((s) => s.type === "POSTGRES" || s.type === "MYSQL");
       const targets = await tx.$queryRaw<{ source_id: string; location: string; column_name: string }[]>`
         SELECT source_id, location, column_name FROM discovery_findings WHERE organization_id = ${orgId}::uuid AND kind = 'PHONE' AND status IN ('NEW', 'CONFIRMED') AND confidence >= 60`;
       return { sources, targets };
@@ -619,12 +626,12 @@ export class DiscoveryService {
       const mine = targets.filter((t) => t.source_id === s.id).map((t) => ({ location: t.location, column: t.column_name }));
       if (!mine.length) continue;
       try {
-        const places = await countPersonPhone(s.config as unknown as PgConfig, JSON.parse(decryptSecret(s.secret_encrypted!)) as PgSecret, mine, last10);
+        const places = await (s.type === "MYSQL" ? countPersonPhoneMysql : countPersonPhone)(s.config as unknown as PgConfig, JSON.parse(decryptSecret(s.secret_encrypted!)) as PgSecret, mine, last10);
         out.push({ sourceId: s.id, sourceName: s.name, error: null, places });
       } catch (e) { out.push({ sourceId: s.id, sourceName: s.name, error: messageOf(e), places: [] }); }
     }
     await this.tx(orgId, a, (tx) => this.log(tx, orgId, a, "discovery.person_searched", "discovery_source", sources[0]?.id ?? orgId, { phoneRef: sha(`${orgId}:${last10}`), sources: out.length }));
-    return { sourcesSearched: out.length, results: out, note: out.length ? null : "No database source has a phone column to search yet. Add a PostgreSQL source and scan it first." };
+    return { sourcesSearched: out.length, results: out, note: out.length ? null : "No database source has a phone column to search yet. Add a PostgreSQL or MySQL source and scan it first." };
   }
 
   // ------------------------------------------------------------------------------------------------ settings, alerts and fix tasks

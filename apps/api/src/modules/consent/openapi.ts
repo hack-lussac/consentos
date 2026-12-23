@@ -1,3 +1,4 @@
+import { z } from "zod";
 import type { ApiOperation } from "../../openapi/types.js";
 import {
   adminRecordBody,
@@ -19,6 +20,14 @@ const PUB = "Public consent API";
 const scoped = { 403: "Missing permission", 404: "Not found, or not a member" };
 const o = "/organizations/{orgId}";
 export const consentOperations: ApiOperation[] = [
+  {
+    method: "get",
+    path: "/organizations/{orgId}/consents/recent",
+    tag: C, summary: "Most recent consent records",
+    auth: "bearer", permission: "consent:read",
+    query: z.object({ websiteId: z.string().uuid().optional(), limit: z.coerce.number().int().min(1).max(200).default(50) }),
+    responses: { 200: "Recent consent records", ...scoped },
+  },
   {
     method: "get",
     path: `${o}/websites`,

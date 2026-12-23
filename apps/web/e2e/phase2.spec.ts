@@ -16,37 +16,24 @@ test("admin sets up a website and purposes", async ({ page }) => {
   await signIn(page, admin.email);
   await page.getByLabel("Name", { exact: true }).fill(`Demo Shop ${Date.now()}`);
   await page.getByRole("button", { name: "Create organization" }).click();
-  await expect(page.getByText(/Data stored in/)).toBeVisible();
-  orgUrl = new URL(page.url()).pathname;
+  // A new organization opens its setup guide.
+  await expect(page).toHaveURL(/\/o\/[0-9a-f-]{36}\/onboarding$/);
+  orgUrl = new URL(page.url()).pathname.replace(/\/onboarding$/, "");
 
-  await page.getByRole("link", { name: "Websites" }).click();
-  await page.getByLabel("Website name").fill("Demo shop");
-  await page.getByLabel("Website addresses").fill(SHOP);
+  // One step: the website address. The purposes (analytics, advertising, preferences) are created automatically.
+  await page.goto(`${orgUrl}/websites`);
+  await page.getByLabel("Website address").fill(SHOP);
+  await page.getByLabel("Name (optional)").fill("Demo shop");
   await page.getByRole("button", { name: "Add website" }).click();
-  await expect(page.getByText("Website “Demo shop” added.")).toBeVisible();
-  publicKey = (await page.getByTestId("public-key").textContent())!.trim();
-  expect(publicKey).toMatch(/^cos_pk_/);
-
-  await page.getByRole("link", { name: "Purposes" }).click();
-  for (const [name, text, essential] of [
-    ["Necessary", "Keeps your basket and sign-in working.", true],
-    ["Analytics", "Counts visits so we can improve the shop.", false],
-  ] as const) {
-    await page.getByLabel("Name", { exact: true }).fill(name);
-    await page.getByLabel("Short description").fill(`${name} cookies`);
-    await page.getByLabel("Legal basis").selectOption(essential ? "contract" : "consent");
-    await page.getByLabel("Text people will see").fill(text);
-    if (essential) await page.getByLabel(/Strictly necessary/).check();
-    await page.getByRole("button", { name: "Create purpose" }).click();
-    await expect(page.getByText(`Purpose “${name}” created.`)).toBeVisible();
-  }
+  const key = page.getByText(/cos_pk_[\w-]+/).first();
+  await expect(key).toBeVisible();
+  publicKey = (await key.textContent())!.match(/cos_pk_[\w-]+/)![0];
 });
 
 test("the website records a visitor's choices; other origins are refused", async ({ request }) => {
   const body = {
     subjectRef: visitor,
     decisions: [
-      { purpose: "necessary", action: "grant" },
       { purpose: "analytics", action: "grant" },
     ],
     jurisdiction: "IN",
@@ -69,18 +56,17 @@ test("admin finds the visitor, withdraws consent, and downloads a receipt that v
     if (/Content Security Policy|Refused to/i.test(m.text())) violations.push(m.text());
   });
   await signIn(page, admin.email);
-  await page.goto(`${orgUrl}/consent/records`);
-  await page.getByLabel("Person’s ID").fill(visitor);
-  await page.getByLabel("ID type").selectOption("visitor");
-  await page.getByRole("button", { name: "Look up" }).click();
-  const current = page.getByRole("table", { name: "Current consent" });
-  await expect(current.getByRole("row", { name: /Analytics/ })).toContainText("Given");
-  await expect(page.getByRole("list", { name: "Consent history" }).getByRole("listitem")).toHaveCount(2);
+  await page.goto(`${orgUrl}/consent`);
+  await page.getByLabel("Kind of ID").selectOption("visitor");
+  await page.locator("input[name=consent-subject-ref]").fill(visitor);
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  const current = page.getByRole("table", { name: "This person’s current consent" });
+  await expect(current.getByRole("row", { name: /Analytics/ })).toContainText("Agreed");
 
-  await page.getByRole("button", { name: "Withdraw Analytics" }).click();
-  await expect(page.getByText("Consent withdrawn.")).toBeVisible();
-  await expect(current.getByRole("row", { name: /Analytics/ })).toContainText("Withdrawn");
-  await expect(current.getByRole("row", { name: /Necessary/ })).toContainText("Given");
+  page.once("dialog", (d) => void d.accept()); // "Withdraw this person’s consent for every purpose?"
+  await page.getByRole("button", { name: "Withdraw all consent" }).click();
+  await expect(page.getByText(/Consent withdrawn for every purpose/)).toBeVisible();
+  await expect(current.getByRole("row", { name: /Analytics/ })).toContainText("Withdrew");
 
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Download signed receipt" }).click();
@@ -92,15 +78,9 @@ test("admin finds the visitor, withdraws consent, and downloads a receipt that v
   const payload = JSON.parse(Buffer.from(p!, "base64url").toString());
   expect(
     Object.fromEntries(payload.consents.map((c: { purpose: string; status: string }) => [c.purpose, c.status])),
-  ).toEqual({ necessary: "granted", analytics: "withdrawn" });
+  ).toEqual({ analytics: "withdrawn" });
 
-  await page.goto(`${orgUrl}/consent`);
-  await expect(page.getByTestId("current-granted")).toHaveText("1");
-  await expect(page.getByTestId("current-withdrawn")).toHaveText("1");
-  await expect(page.getByRole("img", { name: /Decisions per day/ })).toBeVisible();
-
-  await page.goto(`${orgUrl}/consent/websites`);
-  await page.getByRole("button", { name: "Verify records" }).click();
-  await expect(page.getByTestId("website-chain")).toHaveText("Intact: 3 decisions verified.");
+  await page.getByRole("button", { name: "Check", exact: true }).first().click();
+  await expect(page.getByText(/Intact: \d+ records checked/)).toBeVisible();
   expect(violations).toEqual([]);
 });

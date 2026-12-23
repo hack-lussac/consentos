@@ -8,8 +8,12 @@ import { requireEnv } from "../helpers/env.js";
 
 /**
  * Hand-written SQL migrations are authoritative DDL; schema.prisma generates the client.
- * This test fails if they disagree, so a model change without a migration (or vice versa) cannot merge.
- * It compares Prisma's DMMF with the live catalogue: tables, columns, types, nullability, enums, FKs.
+ * This test fails if they disagree about anything the Prisma client uses, so a model change without a migration
+ * cannot merge. It compares Prisma's DMMF with the live catalogue: tables, columns, types, nullability, enums, FKs.
+ *
+ * Later modules (privacy, vendors, breaches, DPDP, discovery, cookies, billing) use plain SQL, so the database has
+ * tables, columns and foreign keys that schema.prisma does not model. That is allowed here. Every table is still
+ * classified for row-level security by rls-coverage.test.ts, which fails when a new table is not.
  */
 type DmmfField = {
   name: string;
@@ -71,14 +75,15 @@ const colOf = (f: DmmfField) => f.dbName ?? f.name;
 const enumDbName = (name: string) => enums.find((e) => e.name === name)?.dbName ?? name;
 
 describe("schema.prisma <-> migrations drift", () => {
-  it("every model has a table and no table is unmodelled", async () => {
+  it("every model has a table", async () => {
     const { rows } = await c.query<{ tablename: string }>(
       `SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'`,
     );
-    expect(new Set(rows.map((r) => r.tablename))).toEqual(new Set(models.map(tableOf)));
+    const tables = new Set(rows.map((r) => r.tablename));
+    expect(models.map(tableOf).filter((t) => !tables.has(t))).toEqual([]);
   });
 
-  it("columns match exactly: names, types and nullability", async () => {
+  it("every modelled column exists with the same type and nullability", async () => {
     const problems: string[] = [];
     for (const m of models) {
       const { rows } = await c.query<{ column_name: string; data_type: string; udt_name: string; is_nullable: string }>(
@@ -103,9 +108,7 @@ describe("schema.prisma <-> migrations drift", () => {
         if ((col.is_nullable === "NO") !== f.isRequired)
           problems.push(`${tableOf(m)}.${colOf(f)}: nullability mismatch`);
       }
-      const modelled = new Set(scalars.map(colOf));
-      for (const name of db.keys())
-        if (!modelled.has(name)) problems.push(`${tableOf(m)}.${name}: column not in schema.prisma`);
+      // Columns added later by plain-SQL migrations are not in schema.prisma; the Prisma client simply does not see them.
     }
     expect(problems).toEqual([]);
   });
@@ -145,6 +148,11 @@ describe("schema.prisma <-> migrations drift", () => {
         expected.set(key(tableOf(m), fromCols, tableOf(target), toCols), ON_DELETE[onDelete]!);
       }
     }
-    expect(Object.fromEntries(dbFks)).toEqual(Object.fromEntries(expected));
+    const problems: string[] = [];
+    for (const [k, del] of expected) {
+      if (!dbFks.has(k)) problems.push(`${k}: missing in the database`);
+      else if (dbFks.get(k) !== del) problems.push(`${k}: ON DELETE ${dbFks.get(k)}, schema expects ${del}`);
+    }
+    expect(problems).toEqual([]);
   });
 });

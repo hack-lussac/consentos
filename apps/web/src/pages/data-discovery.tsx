@@ -9,7 +9,7 @@ import { readUpload } from "../lib/read-upload";
 import { Loading } from "../components/Loading";
 
 type Sensitivity = "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
-type SourceType = "POSTGRES" | "FILE" | "SCHEMA" | "WEBSITE" | "CONNECTION";
+type SourceType = "POSTGRES" | "MYSQL" | "FILE" | "SCHEMA" | "WEBSITE" | "CONNECTION";
 type Schedule = "MANUAL" | "DAILY" | "WEEKLY" | "MONTHLY";
 type Source = {
   id: string; type: SourceType; name: string; where: string; schedule: Schedule; nextScanAt: string | null; status: "NEW" | "SCANNING" | "OK" | "ERROR";
@@ -36,11 +36,12 @@ type Inventory = {
 };
 type Scan = { id: string; sourceId: string; sourceName: string; status: "RUNNING" | "DONE" | "FAILED"; trigger: "USER" | "SCHEDULE"; startedAt: string; finishedAt: string | null; stats: Source["stats"]; error: string | null; actorName: string | null };
 
-const TYPE_LABEL: Record<SourceType, string> = { POSTGRES: "PostgreSQL database", FILE: "File (CSV, JSON, Excel, Word)", SCHEMA: "Pasted column list", WEBSITE: "Website forms", CONNECTION: "Connected system" };
+const TYPE_LABEL: Record<SourceType, string> = { POSTGRES: "PostgreSQL database", MYSQL: "MySQL or MariaDB database", FILE: "File (CSV, JSON, Excel, Word)", SCHEMA: "Pasted column list", WEBSITE: "Website forms", CONNECTION: "Connected system" };
 const TYPE_HELP: Record<SourceType, string> = {
   POSTGRES: "ANTIMORA connects read-only, looks at column names and the first rows, and keeps only counts and masked examples.",
+  MYSQL: "Same as PostgreSQL: connects read-only to one database, looks at column names and the first rows, and keeps only counts and masked examples.",
   FILE: "Export a table or a customer list and choose the file. It is read in the browser; the file itself is never stored.",
-  SCHEMA: "For MySQL, SQL Server, Oracle and others: paste the table definitions. Only names are read, no data.",
+  SCHEMA: "For SQL Server, Oracle and others: paste the table definitions. Only names are read, no data.",
   WEBSITE: "Finds forms that collect names, phone numbers, ID numbers and more, and whether they ask for consent.",
   CONNECTION: "Lists the standard personal data fields Shopify, HubSpot or Salesforce hold about people.",
 };
@@ -266,8 +267,8 @@ function SourceCard({ orgId, s, manage, refresh, say }: { orgId: string; s: Sour
             <label className="inline-flex min-h-9 cursor-pointer items-center rounded-lg border border-rule bg-surface px-4 text-sm font-semibold hover:bg-paper">
               Scan a new file<input type="file" accept=".csv,.tsv,.txt,.json,.ndjson,.jsonl,.xlsx,.docx" className="sr-only" disabled={busy} onChange={(e) => void rescanFile(e.target.files?.[0])} />
             </label>
-          ) : <Button variant="secondary" disabled={busy || s.status === "SCANNING"} onClick={() => void run(() => api.post(`${base}/scan`, {}), s.type === "POSTGRES" || s.type === "WEBSITE" ? "Scan started. It can take a minute." : "Scanned again.")}>Scan now</Button>}
-          {s.type === "POSTGRES" && <Button variant="quiet" disabled={busy} onClick={() => void run(async () => { const r = await api.post<{ ok: boolean; message: string }>(`${base}/test`); say({ tone: r.ok ? "success" : "error", text: r.message }); })}>Test connection</Button>}
+          ) : <Button variant="secondary" disabled={busy || s.status === "SCANNING"} onClick={() => void run(() => api.post(`${base}/scan`, {}), (s.type === "POSTGRES" || s.type === "MYSQL") || s.type === "WEBSITE" ? "Scan started. It can take a minute." : "Scanned again.")}>Scan now</Button>}
+          {(s.type === "POSTGRES" || s.type === "MYSQL") && <Button variant="quiet" disabled={busy} onClick={() => void run(async () => { const r = await api.post<{ ok: boolean; message: string }>(`${base}/test`); say({ tone: r.ok ? "success" : "error", text: r.message }); })}>Test connection</Button>}
           {s.type !== "FILE" && (
             <SelectField label="Scan" value={s.schedule} onChange={(e) => void run(() => api.patch(base, { schedule: e.target.value }))}>
               <option value="MANUAL">Only when I press the button</option><option value="DAILY">Every day</option><option value="WEEKLY">Every week</option><option value="MONTHLY">Every month</option>
@@ -291,8 +292,9 @@ const SQL_HELP = `CREATE USER antimora_reader WITH PASSWORD 'choose-a-long-passw
 GRANT CONNECT ON DATABASE your_database TO antimora_reader;
 GRANT USAGE ON SCHEMA public TO antimora_reader;
 GRANT SELECT ON ALL TABLES IN SCHEMA public TO antimora_reader;`;
-const SCHEMA_HELP = `MySQL / MariaDB:   SELECT table_name, column_name, data_type FROM information_schema.columns WHERE table_schema = 'your_database';
-SQL Server:        SELECT table_name, column_name, data_type FROM information_schema.columns;
+const MYSQL_HELP = `CREATE USER 'antimora_reader'@'%' IDENTIFIED BY 'choose-a-long-password';
+GRANT SELECT ON your_database.* TO 'antimora_reader'@'%';`;
+const SCHEMA_HELP = `SQL Server:        SELECT table_name, column_name, data_type FROM information_schema.columns;
 Oracle:            SELECT table_name, column_name, data_type FROM user_tab_columns;
 Any database:      paste the CREATE TABLE statements from a schema dump (mysqldump --no-data).
 MongoDB:           export a few documents (mongoexport --limit 100) and add them as a File.`;
@@ -321,13 +323,13 @@ function AddSource({ orgId, onDone, onCancel }: { orgId: string; onDone: (text: 
   const create = useMutation({
     mutationFn: () => {
       const common = { name: name.trim() || undefined, owner: owner || null, schedule };
-      if (type === "POSTGRES") return api.post(`/organizations/${orgId}/discovery/sources`, { ...common, type, connectionString: cs.trim(), ssl, sample: Number(sample), schemas: schemas.split(/[,\s]+/).filter(Boolean) });
+      if (type === "POSTGRES" || type === "MYSQL") return api.post(`/organizations/${orgId}/discovery/sources`, { ...common, type, connectionString: cs.trim(), ssl, sample: Number(sample), ...(type === "POSTGRES" ? { schemas: schemas.split(/[,\s]+/).filter(Boolean) } : {}) });
       if (type === "FILE") return api.post(`/organizations/${orgId}/discovery/sources`, { name: name.trim() || undefined, owner: owner || null, type, fileName: file?.name, content: file?.content });
       if (type === "SCHEMA") return api.post(`/organizations/${orgId}/discovery/sources`, { ...common, type, content: text });
       if (type === "WEBSITE") return api.post(`/organizations/${orgId}/discovery/sources`, { ...common, type, urls: urls.split(/\s+/).filter(Boolean), follow });
       return api.post(`/organizations/${orgId}/discovery/sources`, { ...common, type, connectionId: conn });
     },
-    onSuccess: () => onDone(type === "POSTGRES" || type === "WEBSITE" ? "Source added. The first scan is running; it can take a minute." : "Source added and scanned."),
+    onSuccess: () => onDone(type === "POSTGRES" || type === "MYSQL" || type === "WEBSITE" ? "Source added. The first scan is running; it can take a minute." : "Source added and scanned."),
     onError: (e) => setErr(errorText(e)),
   });
   const pickFile = async (f: File | undefined, into: "file" | "text") => {
@@ -338,11 +340,11 @@ function AddSource({ orgId, onDone, onCancel }: { orgId: string; onDone: (text: 
       setErr(up.note ?? "");
     } catch (e) { setErr(errorText(e)); }
   };
-  const ready = type === "POSTGRES" ? cs.trim().length > 10 : type === "FILE" ? !!file : type === "SCHEMA" ? text.trim().length > 3 : type === "WEBSITE" ? urls.trim().length > 3 : !!conn;
+  const ready = type === "POSTGRES" || type === "MYSQL" ? cs.trim().length > 10 : type === "FILE" ? !!file : type === "SCHEMA" ? text.trim().length > 3 : type === "WEBSITE" ? urls.trim().length > 3 : !!conn;
 
   return (
     <Section title="Add a source" description="Choose where personal data might be stored.">
-      <div role="radiogroup" aria-label="Kind of source" className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
+      <div role="radiogroup" aria-label="Kind of source" className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
         {(Object.keys(TYPE_LABEL) as SourceType[]).map((t) => (
           <button key={t} role="radio" aria-checked={type === t} onClick={() => { setType(t); setErr(""); }}
             className={`rounded-lg border px-3 py-2.5 text-left text-sm ${type === t ? "border-notary bg-notary/[0.06]" : "border-rule hover:border-muted/40"}`}>
@@ -353,9 +355,9 @@ function AddSource({ orgId, onDone, onCancel }: { orgId: string; onDone: (text: 
       <p className="max-w-prose text-sm text-muted">{TYPE_HELP[type]}</p>
       <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); setErr(""); create.mutate(); }}>
         <TextField label="Name (optional)" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} placeholder="Customer database" />
-        {type === "POSTGRES" && (
+        {(type === "POSTGRES" || type === "MYSQL") && (
           <>
-            <TextField label="Connection string" type="password" autoComplete="off" value={cs} onChange={(e) => setCs(e.target.value)} placeholder="postgres://user:password@host:5432/database"
+            <TextField label="Connection string" type="password" autoComplete="off" value={cs} onChange={(e) => setCs(e.target.value)} placeholder={type === "MYSQL" ? "mysql://user:password@host:3306/database" : "postgres://user:password@host:5432/database"}
               hint="Stored encrypted and never shown again. Use a user that can only read." />
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <SelectField label="Encryption" value={ssl} onChange={(e) => setSsl(e.target.value)}>
@@ -364,10 +366,10 @@ function AddSource({ orgId, onDone, onCancel }: { orgId: string; onDone: (text: 
               <SelectField label="Rows to look at" value={sample} onChange={(e) => setSample(e.target.value)}>
                 <option value="0">None: column names only</option><option value="50">50 per table</option><option value="100">100 per table</option><option value="300">300 per table</option>
               </SelectField>
-              <TextField label="Only these schemas (optional)" value={schemas} onChange={(e) => setSchemas(e.target.value)} placeholder="public" />
+              {type === "POSTGRES" && <TextField label="Only these schemas (optional)" value={schemas} onChange={(e) => setSchemas(e.target.value)} placeholder="public" />}
             </div>
             <details className="text-sm"><summary className="cursor-pointer font-semibold">How to make a read-only user</summary>
-              <pre className="mt-2 overflow-x-auto rounded-lg bg-paper p-3 text-xs">{SQL_HELP}</pre>
+              <pre className="mt-2 overflow-x-auto rounded-lg bg-paper p-3 text-xs">{type === "MYSQL" ? MYSQL_HELP : SQL_HELP}</pre>
               <p className="mt-1 text-muted">The database must accept connections from the internet. ANTIMORA refuses private and local addresses.</p></details>
           </>
         )}

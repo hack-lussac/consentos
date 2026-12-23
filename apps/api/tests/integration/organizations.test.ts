@@ -10,7 +10,7 @@ import { buildApi } from "../../src/routes/api.js";
 import { CapturingEmailSender } from "../../src/modules/notifications/index.js";
 import { baseEnv, captureLogs } from "../helpers/app.js";
 import { requireEnv } from "../helpers/env.js";
-import { unique } from "../helpers/fixtures.js";
+import { grantPlan, unique } from "../helpers/fixtures.js";
 
 const PASSWORD = "tangerine-bicycle-77"; // gitleaks:allow -- test fixture, not a credential
 let db: Db;
@@ -66,6 +66,7 @@ async function org(owner: U, name = "Acme"): Promise<string> {
     .set(H(owner.token))
     .send({ name, slug: unique("acme").toLowerCase(), dataRegion: "in" })
     .expect(201);
+  await grantPlan(r.body.id);
   return r.body.id;
 }
 /** Invite + accept, returning the new member. */

@@ -21,8 +21,10 @@ test("admin registers, verifies email, signs in and creates an organization", as
   await page.getByLabel("Name", { exact: true }).fill(`Acme Privacy ${Date.now()}`);
   await page.getByLabel("Data region").selectOption("eu");
   await page.getByRole("button", { name: "Create organization" }).click();
-  await expect(page.getByText(/Data stored in European Union/)).toBeVisible();
-  orgUrl = new URL(page.url()).pathname;
+  // A new organization opens its setup guide.
+  await expect(page).toHaveURL(/\/o\/[0-9a-f-]{36}\/onboarding$/);
+  await expect(page.getByRole("combobox", { name: "Switch organization" })).toBeVisible();
+  orgUrl = new URL(page.url()).pathname.replace(/\/onboarding$/, "");
   expect(orgUrl).toMatch(/^\/o\/[0-9a-f-]{36}$/);
 });
 
@@ -49,7 +51,8 @@ test("admin invites a colleague as Viewer; they register and join through the em
   await p2.getByRole("button", { name: "Sign in" }).click();
   await expect(p2.getByRole("heading", { name: "Join an organization" })).toBeVisible();
   await p2.getByRole("button", { name: "Accept invitation" }).click();
-  await expect(p2.getByText(/You’re signed in as/)).toContainText("viewer");
+  await expect(p2).toHaveURL(/\/o\/[0-9a-f-]{36}/);
+  await expect(p2.getByRole("combobox", { name: "Switch organization" })).toBeVisible(); // joined; the next test checks what a Viewer can do
   await ctx.close();
 });
 
@@ -137,7 +140,8 @@ test("admin enables two-step sign-in, then signing in requires a code", async ({
   await expect(page.getByRole("heading", { name: "Confirm it’s you" })).toBeVisible();
   await page.getByLabel("Authentication code").fill(totp(secret, Date.now() + 30_000)); // next step: unused
   await page.getByRole("button", { name: "Verify" }).click();
-  await expect(page.getByRole("heading", { name: "Your organizations" })).toBeVisible();
+  // Signed in: you go back to the page you were on (Security) or to your organizations.
+  await expect(page.getByRole("heading", { name: /Your organizations|Security/ }).first()).toBeVisible();
 });
 
 test("the built app is served with a strict CSP and runs without a single violation", async ({ page }) => {

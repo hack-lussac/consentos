@@ -40,9 +40,10 @@ describe("migration runner", () => {
     await c.end();
     // 17 (Phase 1) + 7 (consent) + 3 (cookies) + 3 (privacy requests) + 9 (compliance: 6 tenant + framework
     // controls catalogue + 2 assessment links) + 3 (integrations) + 2 (identity verification) + 13 (DSR) + 1 (DSR portal)
-    expect(rows[0].n).toBe(59);
-    // Every tenant table forces RLS: the 50 TENANT_TABLES classified in rls-coverage.test.ts
-    expect(rls[0].n).toBe(50);
+    // The count grows with each module; the 59 above were the first phases. Update it when a migration adds a table.
+    expect(rows[0].n).toBe(140);
+    // Every tenant table forces RLS: the TENANT_TABLES classified in rls-coverage.test.ts
+    expect(rls[0].n).toBe(128);
   });
 
   it("is idempotent", async () => {

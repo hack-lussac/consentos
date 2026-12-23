@@ -29,6 +29,7 @@ const riskBody = z.strictObject({
   mitigation: z.string().max(3000), owner, status: z.enum(["OPEN", "IN_TREATMENT", "ACCEPTED", "CLOSED"]), activityId: z.string().uuid().nullable(),
   residualLikelihood: z.number().int().min(1).max(5).nullable(), residualImpact: z.number().int().min(1).max(5).nullable(), dueAt: iso, reviewAt: iso,
   actions: z.array(z.object({ title: z.string().max(200), owner, dueAt: iso, done: z.boolean() })).max(30),
+  acceptanceNote: z.string().max(2000).nullable().optional(),
 });
 const dpiaRisk = z.object({ description: z.string().max(1000), likelihood: z.number().int().min(1).max(5), impact: z.number().int().min(1).max(5), mitigation: z.string().max(2000),
   residualLikelihood: z.number().int().min(1).max(5).nullable().optional(), residualImpact: z.number().int().min(1).max(5).nullable().optional(), owner: z.string().max(180).nullable().optional(),

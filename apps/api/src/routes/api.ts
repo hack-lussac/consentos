@@ -61,11 +61,11 @@ import { personReportRouter } from "../modules/discovery/index.js";
 import { publicRequestRouter } from "../modules/privacy/index.js";
 import { breachReportRouter, BreachResponseService, breachResponseRouter } from "../modules/breaches/index.js";
 import { TrainingService, trainingRouter } from "../modules/training/index.js";
-import { AuditPackService, auditPackRouter } from "../modules/auditpack/index.js";
+import { AuditPackService, AuditProgrammeService, auditPackRouter, auditProgrammeRouter } from "../modules/auditpack/index.js";
 import { AutomationService, automationRouter } from "../modules/automation/index.js";
 import { AccessService, accessRouter, tenantGate } from "../modules/access/index.js";
 import { setDynamicOriginCheck } from "../middleware/origins.js";
-import { integrationsRouter, integrationsOperations } from "../modules/integrations/index.js";
+import { integrationsRouter, integrationsOperations, consentCheckRouter } from "../modules/integrations/index.js";
 import { buildOpenApi } from "../openapi/build.js";
 import { configureScanner } from "../common/scan.js";
 import type { ApiOperation } from "../openapi/types.js";
@@ -218,6 +218,7 @@ export function buildApi(deps: ApiDeps): Api {
   // Data discovery: finds where personal data lives (databases, files, website forms) and can add what it finds to the data list.
   // Audit report pack: one report that pulls the evidence from every part of the product (needs compliance:read).
   router.use(auditPackRouter({ service: new AuditPackService(deps.db, audit), authenticate: auth.authenticate, resolver: permissions }));
+  router.use(auditProgrammeRouter({ service: new AuditProgrammeService(deps.db, audit), authenticate: auth.authenticate, resolver: permissions }));
   // Automation: weekly summary email, autopilot (sorts cookies, drafts the privacy notice) and the health of the background worker.
   router.use(automationRouter({
     service: new AutomationService(deps.db, audit, { email, publicWebUrl: config.publicWebUrl, emailTransport: config.email.transport, vendors: new VendorService(deps.db, audit, { email, publicWebUrl: config.publicWebUrl }), publicApiUrl: process.env.PUBLIC_API_URL ?? `http://localhost:${process.env.PORT ?? 4000}`, warn: (msg, err) => deps.logger.warn({ err }, msg) }),
@@ -259,6 +260,8 @@ export function buildApi(deps: ApiDeps): Api {
   router.use(analyticsRouter({ service: new AnalyticsService(deps.db, recordsPosture), authenticate: auth.authenticate, resolver: permissions }));
   const integrations = integrationsRouter({ db: deps.db, authenticate: auth.authenticate, resolver: permissions, consent: consent.service, limiter });
   router.use(integrations);
+  const consentCheck = consentCheckRouter({ db: deps.db, consent: consent.service, limiter });
+  router.use(consentCheck);
 
   const operations = [...authOperations, ...organizationsOperations, ...auditOperations, ...consentOperations, ...cookieOperations, ...privacyOperations, ...dsrOperations, ...complianceOperations, ...integrationsOperations];
 
@@ -310,6 +313,7 @@ export function buildApi(deps: ApiDeps): Api {
       { prefix: dsrBase, router: dsrWorkflow },
       { prefix: "", router: compliance },
       { prefix: "", router: integrations },
+      { prefix: "", router: consentCheck },
     ],
   };
 }

@@ -77,6 +77,7 @@ export function DeveloperPortalPage() {
               {[
                 ["GET", "/api/v1/integrations/machine/whoami", "Checks the key works", "Any"],
                 ["POST", "/api/v1/integrations/machine/consents/lookup", "A person's current consent", "consent:read"],
+                ["POST", "/api/v1/integrations/machine/consents/check", "May I contact up to 50 people for these purposes? Yes or no for each", "consent:read"],
                 ["POST", "/api/v1/integrations/machine/consents/receipt", "Proof of a person's consent", "consent:read"],
                 ["POST", "/api/v1/integrations/machine/consents", "Record consent given in your own app", "consent:write"],
                 ["POST", "/api/v1/integrations/machine/consents/withdraw", "Record a withdrawal", "consent:write"],

@@ -10,8 +10,9 @@ type Risk = {
   id: string; title: string; description: string; category: string; likelihood: number; impact: number; score: number; treatment: string; mitigation: string;
   owner: string | null; ownerName: string | null; status: string; activityId: string | null; activityName: string | null; residualLikelihood: number | null; residualImpact: number | null;
   dueAt: string | null; reviewAt: string | null; source: string; actions: Action[];
+  acceptanceNote: string | null; acceptedAt: string | null; acceptedByName: string | null;
 };
-type Form = Omit<Risk, "id" | "score" | "ownerName" | "activityName" | "source"> & { id?: string; due: string; review: string };
+type Form = Omit<Risk, "id" | "score" | "ownerName" | "activityName" | "source" | "acceptedAt" | "acceptedByName"> & { id?: string; due: string; review: string };
 type Suggestion = { ref: string; title: string; description: string; likelihood: number; impact: number; why: string };
 
 export const LIKELIHOOD = ["", "Rare", "Unlikely", "Possible", "Likely", "Almost certain"];
@@ -20,7 +21,7 @@ const LEVEL = (s: number): [string, "danger" | "caution" | "notary"] => (s >= 15
 const TREAT: Record<string, string> = { MITIGATE: "Reduce it", ACCEPT: "Accept it", TRANSFER: "Pass it on (insurance, contract)", AVOID: "Stop doing it" };
 const STATUS: Record<string, string> = { OPEN: "Open", IN_TREATMENT: "Being handled", ACCEPTED: "Accepted", CLOSED: "Closed" };
 const blank = (): Form => ({ title: "", description: "", category: "DATA_BREACH", likelihood: 3, impact: 3, treatment: "MITIGATE", mitigation: "", owner: null, status: "OPEN",
-  activityId: null, residualLikelihood: null, residualImpact: null, dueAt: null, reviewAt: null, actions: [], due: "", review: "" });
+  activityId: null, residualLikelihood: null, residualImpact: null, dueAt: null, reviewAt: null, actions: [], acceptanceNote: null, due: "", review: "" });
 const cellTone = (s: number) => (s >= 15 ? "bg-danger/25" : s >= 8 ? "bg-caution/25" : "bg-notary/15");
 
 export function RecordsRisksTab({ orgId, manage }: { orgId: string; manage: boolean }) {
@@ -40,7 +41,8 @@ export function RecordsRisksTab({ orgId, manage }: { orgId: string; manage: bool
     mutationFn: (f: Form) => {
       const body = { title: f.title, description: f.description, category: f.category, likelihood: f.likelihood, impact: f.impact, treatment: f.treatment, mitigation: f.mitigation,
         owner: f.owner, status: f.status, activityId: f.activityId, residualLikelihood: f.residualLikelihood, residualImpact: f.residualImpact,
-        dueAt: toIso(f.due), reviewAt: toIso(f.review), actions: f.actions.filter((a) => a.title.trim()) };
+        dueAt: toIso(f.due), reviewAt: toIso(f.review), actions: f.actions.filter((a) => a.title.trim()),
+        acceptanceNote: f.status === "ACCEPTED" ? f.acceptanceNote : null };
       return f.id ? api.request("PUT", `${base}/risks/${f.id}`, body) : api.post(`${base}/risks`, body);
     },
     onSuccess: async () => { await refresh(); setForm(null); setFlash({ tone: "success", text: "Risk saved." }); },
@@ -125,6 +127,9 @@ export function RecordsRisksTab({ orgId, manage }: { orgId: string; manage: bool
               <option value="">Nobody yet</option>{members.data?.map((m) => <option key={m.userId} value={m.userId}>{m.displayName}</option>)}
             </SelectField>
             <SelectField label="Status" value={f.status} onChange={(e) => setF({ status: e.target.value })}>{Object.entries(STATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</SelectField>
+            {f.status === "ACCEPTED" && (
+              <div className="md:col-span-2"><TextArea label="Why is this risk accepted?" value={f.acceptanceNote ?? ""} maxLength={2000} rows={2} onChange={(v) => setF({ acceptanceNote: v })} /></div>
+            )}
             <TextField label="Measures done by" type="date" value={f.due} onChange={(e) => setF({ due: e.target.value })} />
             <TextField label="Look at it again on" type="date" value={f.review} onChange={(e) => setF({ review: e.target.value })} hint="Default: 3 months for high risks, 6 otherwise" />
           </div>
@@ -160,7 +165,7 @@ export function RecordsRisksTab({ orgId, manage }: { orgId: string; manage: bool
                 <td><Badge tone={LEVEL(r.score)[1]}>{LEVEL(r.score)[0]} {r.score}</Badge></td>
                 <td>{after ? <Badge tone={LEVEL(after)[1]}>{LEVEL(after)[0]} {after}</Badge> : <span className="text-xs text-muted">–</span>}</td>
                 <td className="text-sm">{r.ownerName ?? "–"}</td>
-                <td className="text-sm">{STATUS[r.status] ?? r.status}</td>
+                <td className="text-sm">{STATUS[r.status] ?? r.status}{r.status === "ACCEPTED" && r.acceptedByName && <div className="text-xs text-ink-soft">Accepted by {r.acceptedByName}{r.acceptedAt ? ` on ${day(r.acceptedAt)}` : ""}</div>}</td>
                 <td className={`text-sm ${late ? "font-semibold text-danger" : ""}`}>{day(r.dueAt)}</td>
                 <td>{manage && <Button variant="quiet" onClick={() => setForm({ ...r, due: fromIso(r.dueAt), review: fromIso(r.reviewAt) })}>Edit</Button>}</td>
               </tr>

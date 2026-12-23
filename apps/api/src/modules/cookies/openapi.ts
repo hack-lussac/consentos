@@ -1,5 +1,5 @@
 import type { ApiOperation } from "../../openapi/types.js";
-import { createScanBody, scheduleBody, updateCookieBody } from "./cookie.schemas.js";
+import { acceptSuggestionsBody, createScanBody, scheduleBody, updateCookieBody } from "./cookie.schemas.js";
 
 const tag = "Cookie management";
 const scoped = { 401: "Authentication required", 403: "Missing permission", 404: "Not found" };
@@ -84,5 +84,27 @@ export const cookieOperations: ApiOperation[] = [
     auth: "bearer", permission: "website:manage",
     body: updateCookieBody,
     responses: { 204: "Cookie updated", ...scoped },
+  },
+  {
+    method: "get",
+    path: "/organizations/{orgId}/websites/{websiteId}/trackers",
+    tag, summary: "Third-party trackers found on a website",
+    auth: "bearer", permission: "website:read",
+    responses: { 200: "Trackers", ...scoped },
+  },
+  {
+    method: "post",
+    path: "/organizations/{orgId}/websites/{websiteId}/cookies/accept-suggestions",
+    tag, summary: "Accept suggested categories for found cookies",
+    auth: "bearer", permission: "website:manage",
+    body: acceptSuggestionsBody,
+    responses: { 200: "Suggestions accepted", ...scoped },
+  },
+  {
+    method: "post",
+    path: "/organizations/{orgId}/websites/{websiteId}/cookies/archive-stale",
+    tag, summary: "Archive cookies that scans no longer find",
+    auth: "bearer", permission: "website:manage",
+    responses: { 200: "Cookies archived", ...scoped },
   },
 ];

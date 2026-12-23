@@ -1,5 +1,6 @@
 import { consentModeDefaults, consentModeUpdate, sendConsentMode } from "./consent-mode.js";
 import { cookieDeletionStrings, presentCookieNames } from "./cookie-cleanup.js";
+import { newest, readShared, SHARED_COOKIE, writeShared } from "./shared-consent.js";
 import { buttonStyle, containerStyle, designFor, detectRegion, enabledLanguages, impliedConsent, LANGUAGE_NAMES, pickLanguage, pickVariant, ruleFor, textsFor, withVariant, type BannerSettings, type Region, type RegionRule, type Texts } from "./banner.js";
 
 export type CookieCategory = "FUNCTIONAL" | "ANALYTICS" | "ADVERTISING";
@@ -9,6 +10,8 @@ export interface ConsentOSOptions {
   categoryPurposeMap: Partial<Record<CookieCategory, string>>;
   privacyUrl?: string;
   storageKey?: string;
+  /** Remember the visitor's choice on every subdomain of your domain (www, shop, app) with one first-party cookie. Default false. */
+  shareAcrossSubdomains?: boolean;
   autoShow?: boolean;
   /** Send Google Consent Mode v2 signals ("default" at start-up, "update" on every choice). Default false. */
   googleConsentMode?: boolean;
@@ -227,6 +230,7 @@ export class ConsentOSClient {
   private cleanupCookies() {
     if (!this.options.cleanupCookies || typeof document === "undefined") return;
     const present = presentCookieNames(document.cookie);
+    present.delete(SHARED_COOKIE); // the shared record of the choice is never cleaned up as a tracker
     if (!present.size) return;
     const remove = (name: string, cookie?: PublicCookie) => {
       for (const assignment of cookieDeletionStrings(name, {
@@ -287,8 +291,14 @@ export class ConsentOSClient {
   // ------------------------------------------------------------------ consent
 
   private readStored(): Stored | null {
-    try { const raw = localStorage.getItem(this.options.storageKey!); return raw ? JSON.parse(raw) as Stored : null; }
-    catch { return null; }
+    let local: Stored | null = null;
+    try { const raw = localStorage.getItem(this.options.storageKey!); local = raw ? JSON.parse(raw) as Stored : null; } catch { local = null; }
+    if (!this.options.shareAcrossSubdomains) return local;
+    // The newest of this site's copy and the one shared with the other subdomains wins, so a withdrawal anywhere holds everywhere.
+    const shared = readShared(document.cookie) as Stored | null;
+    const best = newest(local, shared);
+    if (best && best !== local) { try { localStorage.setItem(this.options.storageKey!, JSON.stringify(best)); } catch { /* shared copy still applies */ } }
+    return best;
   }
 
   /** The text of a mapped purpose was republished since the visitor decided: ask again. */
@@ -343,6 +353,7 @@ export class ConsentOSClient {
   private commit(state: Stored) {
     this.state = state;
     try { localStorage.setItem(this.options.storageKey!, JSON.stringify(this.state)); } catch { /* server-side consent is still recorded */ }
+    if (this.options.shareAcrossSubdomains) writeShared(state, location.hostname, { get: () => document.cookie, set: (v) => { document.cookie = v; } }, location.protocol === "https:");
     if (this.options.googleConsentMode) sendConsentMode(window as never, "update", consentModeUpdate(state.categories));
     this.applyDeferred();
     if (this.options.cleanupCookies) {

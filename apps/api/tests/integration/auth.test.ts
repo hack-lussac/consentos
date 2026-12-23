@@ -216,11 +216,14 @@ describe("login", () => {
   });
 
   it("progressive lockout: after the threshold even the correct password gets the generic error", async () => {
-    const { app, email } = makeAuthApp({ LOCKOUT_THRESHOLD: "3" });
+    const { app, email } = makeAuthApp({ LOCKOUT_THRESHOLD: "3", TRUST_PROXY_HOPS: "1" });
+    // The person signs up and signs in from their own network (the test client's address).
     const { address, userId } = await signUp(app, email);
+    // Someone else, on another network, guesses the password.
+    const elsewhere = { "X-Forwarded-For": "203.0.113.7" };
     for (let i = 0; i < 3; i++)
-      await request(app).post("/api/v1/auth/login").send({ email: address, password: "nope-nope-nope" }).expect(401);
-    const locked = await request(app).post("/api/v1/auth/login").send({ email: address, password: PASSWORD });
+      await request(app).post("/api/v1/auth/login").set(elsewhere).send({ email: address, password: "nope-nope-nope" }).expect(401);
+    const locked = await request(app).post("/api/v1/auth/login").set(elsewhere).send({ email: address, password: PASSWORD });
     expect(locked.status).toBe(401);
     expect(locked.body.detail).toBe("Invalid email or password.");
     await settle();
@@ -241,6 +244,16 @@ describe("login", () => {
     await db.user.update({ where: { id: userId }, data: { lockedUntil: new Date(Date.now() - 1000) } });
     await request(app).post("/api/v1/auth/login").send({ email: address, password: PASSWORD }).expect(200);
     expect((await db.user.findUniqueOrThrow({ where: { id: userId } })).failedLoginCount).toBe(0);
+  });
+
+  it("lockout does not keep the real user out: the correct password works from a network they have signed in from", async () => {
+    const { app, email } = makeAuthApp({ LOCKOUT_THRESHOLD: "3", TRUST_PROXY_HOPS: "1" });
+    const { address } = await signUp(app, email);
+    const elsewhere = { "X-Forwarded-For": "203.0.113.9" };
+    for (let i = 0; i < 3; i++)
+      await request(app).post("/api/v1/auth/login").set(elsewhere).send({ email: address, password: "nope-nope-nope" }).expect(401);
+    await request(app).post("/api/v1/auth/login").set(elsewhere).send({ email: address, password: PASSWORD }).expect(401);
+    await request(app).post("/api/v1/auth/login").send({ email: address, password: PASSWORD }).expect(200);
   });
 
   it("rate limits per email with Retry-After", async () => {

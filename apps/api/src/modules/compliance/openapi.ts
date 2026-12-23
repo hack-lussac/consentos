@@ -1,3 +1,4 @@
+import { z } from "zod";
 import type { ApiOperation } from "../../openapi/types.js";
 import {
   activityBody, assessmentBody, approvalBody, controlMapBody, dpiaBody,
@@ -123,5 +124,49 @@ export const complianceOperations: ApiOperation[] = [
     tag, summary: "Apply the automated checks to an assessment's controls and attach evidence",
     auth: "bearer", permission: "compliance:manage",
     responses: { 200: "Controls updated", 400: "Assessment completed", ...scoped },
+  },
+  {
+    method: "get",
+    path: `${base}/auto`,
+    tag, summary: "Whether the automatic daily compliance check is on",
+    auth: "bearer", permission: "compliance:read",
+    responses: { 200: "Automatic check settings", ...scoped },
+  },
+  {
+    method: "put",
+    path: `${base}/auto`,
+    tag, summary: "Turn the automatic daily compliance check on or off",
+    auth: "bearer", permission: "compliance:manage",
+    body: z.strictObject({ enabled: z.boolean() }),
+    responses: { 200: "Setting saved", ...scoped },
+  },
+  {
+    method: "post",
+    path: `${base}/run-now`,
+    tag, summary: "Run the automatic compliance check now",
+    auth: "bearer", permission: "compliance:manage",
+    responses: { 200: "Check result", ...scoped },
+  },
+  {
+    method: "get",
+    path: `${base}/history`,
+    tag, summary: "Compliance score history",
+    auth: "bearer", permission: "compliance:read",
+    query: z.strictObject({ days: z.coerce.number().int().min(7).max(365).optional() }),
+    responses: { 200: "Daily scores", ...scoped },
+  },
+  {
+    method: "get",
+    path: `${base}/tasks`,
+    tag, summary: "Open compliance tasks from every module",
+    auth: "bearer", permission: "compliance:read",
+    responses: { 200: "Tasks with the page to fix each", ...scoped },
+  },
+  {
+    method: "get",
+    path: `${base}/report-data`,
+    tag, summary: "Data for the compliance report",
+    auth: "bearer", permission: "compliance:read",
+    responses: { 200: "Report data", ...scoped },
   },
 ];

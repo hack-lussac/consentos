@@ -43,7 +43,7 @@ test("operator runs a DSR and the data subject signs in to the portal", async ({
   const staffProblems = watchConsole(page);
   await signIn(page, alice.email);
   await page.goto(`/o/${org.id}/dsr`);
-  await expect(page.getByRole("heading", { name: "DSR Management" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Request workflow" })).toBeVisible();
   const row = page.getByRole("row", { name: /Pat Subject/ });
   await expect(row.getByText("Verified")).toBeVisible();
   await row.getByRole("button", { name: "Start workflow" }).click();
@@ -93,7 +93,7 @@ test("operator runs a DSR and the data subject signs in to the portal", async ({
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Export CSV" }).click();
   expect((await download).suggestedFilename()).toMatch(/^dsr-workflows-.*\.csv$/);
-  await page.getByRole("tab", { name: "SLA policies" }).click();
+  await page.getByRole("tab", { name: "Deadlines" }).click();
   await expect(page.getByRole("cell", { name: "Access 30 days" })).toBeVisible();
 
   expect(staffProblems, "staff console").toEqual([]);

@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from "../../common/errors.js";
 import { withTenant, type Db, type TenantTx } from "../../database/index.js";
 import type { AuditService } from "../audit/index.js";
+import { acceptanceProblem, nextAcceptance, type RiskStatus } from "./risk-acceptance.js";
 import { INDUSTRIES, RISK_CATEGORIES, SCREENING, level, screen, type Basis, type Flags, type Vendor } from "./records.catalog.js";
 
 export interface Actor { userId: string; requestId?: string | null }
@@ -21,6 +22,7 @@ export interface RiskInput {
   title: string; description: string; category: (typeof RISK_CATEGORIES)[number]; likelihood: number; impact: number;
   treatment: "MITIGATE" | "ACCEPT" | "TRANSFER" | "AVOID"; mitigation: string; owner: string | null; status: "OPEN" | "IN_TREATMENT" | "ACCEPTED" | "CLOSED";
   activityId: string | null; residualLikelihood: number | null; residualImpact: number | null; dueAt: string | null; reviewAt: string | null; actions: RiskAction[];
+  acceptanceNote?: string | null;
 }
 export interface DpiaRisk { description: string; likelihood: number; impact: number; mitigation: string; residualLikelihood?: number | null; residualImpact?: number | null; owner?: string | null; riskId?: string | null }
 export interface DpiaInput { title: string; screening: Flags; answers: Record<string, string>; risks: DpiaRisk[] }
@@ -273,8 +275,9 @@ export class RecordsService {
     return this.tx(orgId, a, (tx) => tx.$queryRaw<Record<string, unknown>[]>`
       SELECT r.id, r.title, r.description, r.category, r.likelihood, r.impact, r.risk_score AS score, r.treatment, r.mitigation, r.owner_user_id AS owner,
              u.display_name AS "ownerName", r.status, r.activity_id AS "activityId", p.name AS "activityName", r.residual_likelihood AS "residualLikelihood",
-             r.residual_impact AS "residualImpact", r.due_at AS "dueAt", r.review_at AS "reviewAt", r.source, r.source_ref AS "sourceRef", r.actions, r.updated_at AS "updatedAt"
-      FROM privacy_risks r LEFT JOIN users u ON u.id = r.owner_user_id LEFT JOIN processing_activities p ON p.id = r.activity_id
+             r.residual_impact AS "residualImpact", r.due_at AS "dueAt", r.review_at AS "reviewAt", r.source, r.source_ref AS "sourceRef", r.actions, r.updated_at AS "updatedAt",
+             r.accepted_at AS "acceptedAt", r.acceptance_note AS "acceptanceNote", ab.display_name AS "acceptedByName"
+      FROM privacy_risks r LEFT JOIN users u ON u.id = r.owner_user_id LEFT JOIN users ab ON ab.id = r.accepted_by LEFT JOIN processing_activities p ON p.id = r.activity_id
       WHERE r.organization_id = ${orgId}::uuid ORDER BY (r.status = 'CLOSED'), r.risk_score DESC, r.updated_at DESC LIMIT 500`);
   }
 
@@ -284,6 +287,8 @@ export class RecordsService {
       throw new BadRequestError("The remaining risk can't be higher than the risk before treatment.");
     }
     if (i.status === "ACCEPTED" && i.likelihood * i.impact >= 15 && !i.mitigation.trim()) throw new BadRequestError("Explain why a high risk is accepted.");
+    const accept = acceptanceProblem(i.status, i.acceptanceNote);
+    if (accept) throw new BadRequestError(accept);
   }
 
   async saveRisk(orgId: string, a: Actor, id: string | null, i: RiskInput, source: { kind: "MANUAL" | "SUGGESTED" | "DPIA"; ref?: string } = { kind: "MANUAL" }) {
@@ -298,24 +303,32 @@ export class RecordsService {
       }
       const reviewAt = date(i.reviewAt) ?? new Date(Date.now() + (score >= 15 ? 90 : 180) * DAY);
       let row: Record<string, unknown> | undefined;
+      let prev: { status: RiskStatus; acceptedBy: string | null; acceptedAt: Date | null; note: string | null } | null | undefined = null;
+      if (id) {
+        [prev] = await tx.$queryRaw<{ status: RiskStatus; acceptedBy: string | null; acceptedAt: Date | null; note: string | null }[]>`
+          SELECT status, accepted_by::text AS "acceptedBy", accepted_at AS "acceptedAt", acceptance_note AS note FROM privacy_risks
+          WHERE organization_id = ${orgId}::uuid AND id = ${id}::uuid`;
+      }
+      const acc = nextAcceptance(prev ?? null, { status: i.status, note: i.acceptanceNote }, a.userId, new Date());
       if (id) {
         [row] = await tx.$queryRaw<Record<string, unknown>[]>`
           UPDATE privacy_risks SET title = ${i.title}, description = ${i.description}, category = ${i.category}, likelihood = ${i.likelihood}, impact = ${i.impact},
             risk_score = ${score}, treatment = ${i.treatment}, mitigation = ${i.mitigation}, owner_user_id = ${i.owner}::uuid, status = ${i.status},
             activity_id = ${i.activityId}::uuid, residual_likelihood = ${i.residualLikelihood}, residual_impact = ${i.residualImpact}, due_at = ${date(i.dueAt)},
-            review_at = ${reviewAt}, actions = ${JSON.stringify(actions)}::jsonb, updated_at = now()
+            review_at = ${reviewAt}, actions = ${JSON.stringify(actions)}::jsonb, updated_at = now(),
+            accepted_by = ${acc.acceptedBy}::uuid, accepted_at = ${acc.acceptedAt}, acceptance_note = ${acc.note}
           WHERE organization_id = ${orgId}::uuid AND id = ${id}::uuid RETURNING *`;
         if (!row) throw new NotFoundError("Risk not found.");
       } else {
         [row] = await tx.$queryRaw<Record<string, unknown>[]>`
           INSERT INTO privacy_risks (organization_id, title, description, category, likelihood, impact, risk_score, treatment, mitigation, owner_user_id, status, created_by,
-            activity_id, residual_likelihood, residual_impact, due_at, review_at, source, source_ref, actions)
+            activity_id, residual_likelihood, residual_impact, due_at, review_at, source, source_ref, actions, accepted_by, accepted_at, acceptance_note)
           VALUES (${orgId}::uuid, ${i.title}, ${i.description}, ${i.category}, ${i.likelihood}, ${i.impact}, ${score}, ${i.treatment}, ${i.mitigation}, ${i.owner}::uuid,
             ${i.status}, ${a.userId}::uuid, ${i.activityId}::uuid, ${i.residualLikelihood}, ${i.residualImpact}, ${date(i.dueAt)}, ${reviewAt}, ${source.kind},
-            ${source.ref ?? null}, ${JSON.stringify(actions)}::jsonb)
+            ${source.ref ?? null}, ${JSON.stringify(actions)}::jsonb, ${acc.acceptedBy}::uuid, ${acc.acceptedAt}, ${acc.note})
           RETURNING *`;
       }
-      await this.event(tx, orgId, a, "risk", row!.id as string, id ? "UPDATED" : "CREATED", { score, level: level(score), status: i.status, source: source.kind });
+      await this.event(tx, orgId, a, "risk", row!.id as string, id ? "UPDATED" : "CREATED", { score, level: level(score), status: i.status, source: source.kind, acceptedBy: acc.acceptedBy });
       return row!;
     });
   }

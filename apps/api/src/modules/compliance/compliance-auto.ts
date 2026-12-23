@@ -235,6 +235,21 @@ export class ComplianceAutoService {
         SELECT id::text, title, expires_at FROM compliance_evidence WHERE organization_id = ${orgId}::uuid AND expires_at IS NOT NULL AND expires_at < ${new Date(now.getTime() + 30 * DAY)} LIMIT 50`;
       const risks = await tx.$queryRaw<{ id: string; title: string; risk_score: number }[]>`
         SELECT id::text, title, risk_score FROM privacy_risks WHERE organization_id = ${orgId}::uuid AND status = 'OPEN' AND risk_score >= 15 ORDER BY risk_score DESC LIMIT 20`;
+      // Open or accepted risks whose review date or treatment deadline has passed, or falls in the next 7 days.
+      const riskReviews = await tx.$queryRaw<{ id: string; title: string; status: string; review_at: Date | null; due_at: Date | null; owner: string | null }[]>`
+        SELECT r.id::text, r.title, r.status, r.review_at, r.due_at, u.display_name AS owner
+        FROM privacy_risks r LEFT JOIN users u ON u.id = r.owner_user_id
+        WHERE r.organization_id = ${orgId}::uuid AND r.status <> 'CLOSED'
+          AND ((r.review_at IS NOT NULL AND r.review_at < ${new Date(now.getTime() + 7 * DAY)}) OR (r.status <> 'ACCEPTED' AND r.due_at IS NOT NULL AND r.due_at < ${new Date(now.getTime() + 7 * DAY)}))
+        ORDER BY LEAST(COALESCE(r.review_at, 'infinity'), COALESCE(r.due_at, 'infinity')) LIMIT 30`;
+      // Audit findings past their due date, and fixes that nobody has checked for two weeks.
+      const auditFindings = await tx.$queryRaw<{ id: string; title: string; status: string; severity: string; due_at: Date | null; fixed_at: Date | null; owner: string | null }[]>`
+        SELECT f.id::text, f.title, f.status, f.severity, f.due_at, f.fixed_at, u.display_name AS owner
+        FROM audit_findings f LEFT JOIN users u ON u.id = f.owner_user_id
+        WHERE f.organization_id = ${orgId}::uuid
+          AND ((f.status IN ('OPEN', 'IN_PROGRESS') AND f.due_at IS NOT NULL AND f.due_at < ${now})
+            OR (f.status = 'FIXED' AND f.fixed_at IS NOT NULL AND f.fixed_at < ${new Date(now.getTime() - 14 * DAY)}))
+        ORDER BY f.due_at NULLS LAST LIMIT 30`;
       const dpias = await tx.$queryRaw<{ id: string; title: string; created_at: Date }[]>`
         SELECT id::text, title, created_at FROM dpia_assessments WHERE organization_id = ${orgId}::uuid AND status IN ('DRAFT', 'IN_REVIEW', 'REQUIRES_ACTION') AND created_at < ${new Date(now.getTime() - 30 * DAY)} LIMIT 20`;
       // Work that lives in other modules, so this list is the one place to see everything that needs a person.
@@ -254,7 +269,7 @@ export class ComplianceAutoService {
         SELECT r.id::text, r.request_type::text, r.subject_name, r.due_at, u.display_name AS owner FROM privacy_requests r LEFT JOIN users u ON u.id = r.assigned_to
         WHERE r.organization_id = ${orgId}::uuid AND r.completed_at IS NULL AND r.status NOT IN ('COMPLETED', 'REJECTED', 'CANCELLED') AND r.due_at IS NOT NULL
           AND r.due_at < ${new Date(now.getTime() + 7 * DAY)} ORDER BY r.due_at LIMIT 100`;
-      return { findings, assessments, controls, evidence, risks, dpias, vendorFindings, vendorApprovals, breachActions, requests };
+      return { findings, assessments, controls, evidence, risks, riskReviews, auditFindings, dpias, vendorFindings, vendorApprovals, breachActions, requests };
     });
     const t = (x: Omit<Task, "overdue">): Task => ({ ...x, overdue: !!x.dueAt && new Date(x.dueAt) < now });
     const out: Task[] = [
@@ -263,6 +278,14 @@ export class ComplianceAutoService {
       ...rows.controls.map((c) => t({ kind: "CONTROL", id: `${c.assessment_id}:${c.control_code}`, title: c.title, detail: `Control ${c.control_code}, ${c.status.toLowerCase().replace(/_/g, " ")}`, dueAt: iso(c.due_at), severity: null, ownerName: c.owner, auto: false, fixSeen: false, assessmentId: c.assessment_id })),
       ...rows.evidence.map((e) => t({ kind: "EVIDENCE", id: e.id, title: e.title, detail: new Date(e.expires_at) < now ? "This evidence has expired. Replace it." : "This evidence is about to expire.", dueAt: iso(e.expires_at), severity: null, ownerName: null, auto: false, fixSeen: false, assessmentId: null })),
       ...rows.risks.map((r) => t({ kind: "RISK", id: r.id, title: r.title, detail: `High privacy risk (score ${r.risk_score}). Add or confirm how you are treating it.`, dueAt: null, severity: "HIGH", ownerName: null, auto: false, fixSeen: false, assessmentId: null })),
+      ...rows.riskReviews.map((r) => {
+        const reviewDue = r.status === "ACCEPTED" || !r.due_at || (r.review_at && r.review_at < r.due_at);
+        return t({ kind: "RISK", id: `${r.id}:review`, title: r.title, detail: reviewDue ? (r.status === "ACCEPTED" ? "Accepted risk is due for review. Confirm the reason still holds." : "Risk review is due.") : "Risk treatment deadline.",
+          dueAt: iso(reviewDue ? r.review_at : r.due_at), severity: null, ownerName: r.owner, auto: false, fixSeen: false, assessmentId: null, path: "records" });
+      }),
+      ...rows.auditFindings.map((f) => t({ kind: "FINDING", id: `audit:${f.id}`, title: f.title,
+        detail: f.status === "FIXED" ? "Audit finding was fixed but the fix has not been checked." : "Audit finding is past its due date. Fix it, or say why it is waived.",
+        dueAt: iso(f.status === "FIXED" ? f.fixed_at : f.due_at), severity: f.severity, ownerName: f.owner, auto: false, fixSeen: false, assessmentId: null, path: "audit-pack/programme" })),
       ...rows.dpias.map((d) => t({ kind: "DPIA", id: d.id, title: d.title, detail: "Impact assessment still unfinished after 30 days.", dueAt: null, severity: null, ownerName: null, auto: false, fixSeen: false, assessmentId: null })),
       ...rows.vendorFindings.map((f) => t({ kind: "VENDOR_FINDING", id: f.id, title: `${f.vendor}: ${f.title}`, detail: f.vendor_response_at ? "The vendor has answered. Review the response and close it." : "Vendor finding still open.", dueAt: iso(f.target_date), severity: f.severity, ownerName: f.owner, auto: false, fixSeen: !!f.vendor_response_at, assessmentId: null, path: `vendors/${f.vendor_id}` })),
       ...rows.vendorApprovals.map((a) => t({ kind: "VENDOR_APPROVAL", id: `${a.vendor_id}:${a.step}`, title: `${a.vendor}: ${a.step.toLowerCase()} approval`, detail: `Waiting for the ${a.step.toLowerCase()} approver since ${iso(a.created_at)!.slice(0, 10)}.`, dueAt: null, severity: null, ownerName: null, auto: false, fixSeen: false, assessmentId: null, path: `vendors/${a.vendor_id}` })),

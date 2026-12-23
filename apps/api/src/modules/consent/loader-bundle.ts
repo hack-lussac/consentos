@@ -9,7 +9,7 @@ import { iabAssets } from "../iab/index.js";
  * Classic, not a module, so it runs synchronously at the top of <head> and can install the automatic
  * blocker before the page's own tags are parsed. Built once and rebuilt when the SDK files change.
  */
-const SDK_FILES = ["trackers.js", "auto-block.js", "consent-mode.js", "cookie-cleanup.js", "banner.js", "consentos.js"] as const;
+const SDK_FILES = ["trackers.js", "auto-block.js", "consent-mode.js", "cookie-cleanup.js", "shared-consent.js", "banner.js", "consentos.js"] as const;
 
 export interface LoaderSettings {
   websiteKey: string;
@@ -65,6 +65,9 @@ var storeKey = preview ? "consentos:preview" : "consentos:visitor";
 if (preview) { try { localStorage.removeItem(storeKey); } catch (e) { /* ignore */ } }
 var stored = null;
 try { stored = JSON.parse(localStorage.getItem(storeKey) || "null"); } catch (e) { stored = null; }
+// Opt-in: <script data-share-subdomains> keeps the visitor's choice on every subdomain through one first-party cookie.
+var shareSubdomains = !preview && !!(self && self.hasAttribute && self.hasAttribute("data-share-subdomains"));
+if (shareSubdomains) stored = newest(stored, readShared(document.cookie));
 // Opt-out / notice regions run optional tags until the visitor objects (advertising stays off under GPC).
 var implied = stored ? null : impliedConsent(ruleFor(settings.banner || undefined, detectRegion()));
 var allowed = (stored && stored.categories) || implied || {};
@@ -135,7 +138,7 @@ function start() {
     websiteKey: settings.websiteKey, apiBase: apiBase, categoryPurposeMap: settings.categoryPurposeMap,
     googleConsentMode: settings.googleConsentMode, cookiePatterns: patterns,
     privacyUrl: settings.privacyUrl || (settings.noticePath && !preview ? apiBase + settings.noticePath : undefined),
-    banner: settings.banner || undefined, storageKey: storeKey, preview: !!preview, language: (preview && preview.language) || undefined,
+    banner: settings.banner || undefined, storageKey: storeKey, shareAcrossSubdomains: shareSubdomains, preview: !!preview, language: (preview && preview.language) || undefined,
     autoShow: !(tcfApplies && !preview),
   }).then(function () {
     // TCF visitors get the IAB banner; if that module can't load, fall back to the ANTIMORA choices.
