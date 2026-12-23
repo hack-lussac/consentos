@@ -65,6 +65,7 @@ export const NAV: NavSection[] = [
       { label: "Records and risks", path: "/compliance", permission: "compliance:read", hint: "Data list, risks, deep reviews, law checklist" },
       { label: "Audit report", path: "/audit-pack", permission: "compliance:read", hint: "One printable report with the evidence from every part, for an auditor" },
       { label: "Audits and findings", path: "/audit-pack/programme", permission: "compliance:read", hint: "Plan audits, record what they find and track each fix until it is checked" },
+      { label: "Scheduled reports", path: "/audit-pack/schedules", permission: "compliance:read", hint: "Email the board pack as a PDF every week, month or quarter" },
       { label: "Compliance score", path: "/compliance/posture", permission: "compliance:read", hint: "Automatic checks of live data" },
       { label: "Compliance tasks", path: "/compliance-tasks", permission: "compliance:read", hint: "Everything that needs a person: findings, assessments, evidence" },
       { label: "Assessments and evidence", path: "/compliance/manage", permission: "compliance:read", hint: "Self-assessments, controls, evidence and approvals" },

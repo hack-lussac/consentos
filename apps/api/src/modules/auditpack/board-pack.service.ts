@@ -14,7 +14,7 @@ export class BoardPackService {
     try { return await this.tx(orgId, a, fn); } catch { return null; }
   }
 
-  async data(ctx: OrgContext, a: Actor, period: Period, now = new Date()): Promise<BoardData> {
+  async data(ctx: OrgContext, a: Actor, period: Period, now = new Date(), recordDownload = true): Promise<BoardData> {
     const orgId = ctx.orgId;
     const pack = await this.pack.build(ctx, a, period, now);
     const risks = await this.section<RiskBoard>(orgId, a, async (tx) => {
@@ -45,7 +45,7 @@ export class BoardPackService {
         .map((r) => ({ title: r.title, severity: r.severity, owner: r.owner, dueAt: r.dueAt!.toISOString() }));
       return { total: s.total, stillToFix: s.open + s.inProgress, overdue: s.overdue, fixedNotChecked: s.fixed, verified: s.verified, highOpen: s.highOpen, plans: pl?.n ?? 0, late };
     });
-    await this.tx(orgId, a, (tx) => this.audit.record(tx, { organizationId: orgId, actorUserId: a.userId, actorType: "user", action: "auditpack.board_pack.download", resourceType: "audit_pack", resourceId: orgId,
+    if (recordDownload) await this.tx(orgId, a, (tx) => this.audit.record(tx, { organizationId: orgId, actorUserId: a.userId, actorType: "user", action: "auditpack.board_pack.download", resourceType: "audit_pack", resourceId: orgId,
       requestId: a.requestId ?? null, sourceIp: null, metadata: { period } }));
     return { pack, risks, findings };
   }

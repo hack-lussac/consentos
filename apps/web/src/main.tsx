@@ -62,6 +62,7 @@ import { TrainingPage } from "./pages/training";
 import { AuditPackPage } from "./pages/audit-pack";
 import { AuditProgrammePage } from "./pages/audit-programme";
 import { GrievancesPage } from "./pages/grievances";
+import { ReportSchedulesPage } from "./pages/report-schedules";
 import { AutomationPage } from "./pages/automation";
 import { DpdpReadinessPage } from "./pages/dpdp-readiness";
 import { StartHerePage } from "./pages/start";
@@ -169,6 +170,7 @@ const router = createBrowserRouter([
       { path: "/o/:orgId/training", element: <TrainingPage /> },
       { path: "/o/:orgId/audit-pack", element: <AuditPackPage /> },
       { path: "/o/:orgId/audit-pack/programme", element: <AuditProgrammePage /> },
+      { path: "/o/:orgId/audit-pack/schedules", element: <ReportSchedulesPage /> },
       { path: "/o/:orgId/automation", element: <AutomationPage /> },
       { path: "/o/:orgId/start", element: <StartHerePage /> },
       { path: "/o/:orgId/dpdp", element: <DpdpReadinessPage /> },

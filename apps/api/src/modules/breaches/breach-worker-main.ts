@@ -16,6 +16,7 @@ import { VendorPortalService } from "../vendors/index.js";
 import { TrainingService } from "../training/training.service.js";
 // eslint-disable-next-line consentos/module-boundaries
 import { AutomationService } from "../automation/automation.service.js";
+import { AuditPackService, BoardPackService, ReportScheduleService } from "../auditpack/index.js";
 import { ComplianceAutoService } from "../compliance/index.js";
 import { CompliancePostureService } from "../compliance/index.js";
 // eslint-disable-next-line consentos/module-boundaries
@@ -50,6 +51,7 @@ const automation = new AutomationService(db, new AuditService(db), {
   warn: (m) => process.stdout.write(`${new Date().toISOString()} breach-worker ${m}\n`),
 });
 const complianceAuto = new ComplianceAutoService(db, new CompliancePostureService(db), { email, publicWebUrl: config.publicWebUrl, warn: (m) => process.stdout.write(`${new Date().toISOString()} breach-worker ${m}\n`) });
+const reports = new ReportScheduleService(db, new AuditService(db), new BoardPackService(db, new AuditService(db), new AuditPackService(db, new AuditService(db))), { email, publicWebUrl: config.publicWebUrl, warn: (m) => process.stdout.write(`${new Date().toISOString()} breach-worker ${m}\n`) });
 const log = (msg: string) => process.stdout.write(`${new Date().toISOString()} breach-worker ${msg}\n`);
 const backupSettings = settingsFrom(process.env);
 /** Nightly backup with a restore check (only when BACKUP_ENABLED=1). Never throws. */
@@ -135,6 +137,12 @@ async function run() {
       if (c.organizations) log(`compliance: ${c.organizations} organizations checked, ${c.raised} findings raised, ${c.assessments} draft assessments, ${c.reminded} reminders`);
     } catch (error) {
       log(`compliance check failed: ${error instanceof Error ? error.message : "unknown error"}`);
+    }
+    try {
+      const r = await reports.runDue(now);
+      if (r.schedules) log(`scheduled reports: ${r.schedules} sent (${r.sent} emails, ${r.failed} failed)`);
+    } catch (error) {
+      log(`scheduled reports failed: ${error instanceof Error ? error.message : "unknown error"}`);
     }
     try {
       if (await automation.selfCheckDue(now)) { const c = await automation.selfCheck(now); log(`self-check: ${c.status}${c.alerted ? " (alert emailed)" : ""}`); }

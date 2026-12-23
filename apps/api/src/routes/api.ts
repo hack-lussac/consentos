@@ -61,7 +61,7 @@ import { personReportRouter } from "../modules/discovery/index.js";
 import { publicRequestRouter } from "../modules/privacy/index.js";
 import { breachReportRouter, BreachResponseService, breachResponseRouter } from "../modules/breaches/index.js";
 import { TrainingService, trainingRouter } from "../modules/training/index.js";
-import { AuditPackService, AuditProgrammeService, BoardPackService, auditPackRouter, auditProgrammeRouter, boardPackRouter } from "../modules/auditpack/index.js";
+import { AuditPackService, AuditProgrammeService, BoardPackService, ReportScheduleService, auditPackRouter, auditProgrammeRouter, boardPackRouter, reportScheduleRouter } from "../modules/auditpack/index.js";
 import { AutomationService, automationRouter } from "../modules/automation/index.js";
 import { AccessService, accessRouter, tenantGate } from "../modules/access/index.js";
 import { setDynamicOriginCheck } from "../middleware/origins.js";
@@ -221,7 +221,10 @@ export function buildApi(deps: ApiDeps): Api {
   const auditPackService = new AuditPackService(deps.db, audit);
   router.use(auditPackRouter({ service: auditPackService, authenticate: auth.authenticate, resolver: permissions }));
   router.use(auditProgrammeRouter({ service: new AuditProgrammeService(deps.db, audit), authenticate: auth.authenticate, resolver: permissions }));
-  router.use(boardPackRouter({ service: new BoardPackService(deps.db, audit, auditPackService), authenticate: auth.authenticate, resolver: permissions }));
+  const boardPackService = new BoardPackService(deps.db, audit, auditPackService);
+  router.use(boardPackRouter({ service: boardPackService, authenticate: auth.authenticate, resolver: permissions }));
+  // Scheduled reports: the board pack PDF emailed on a schedule by the background worker.
+  router.use(reportScheduleRouter({ service: new ReportScheduleService(deps.db, audit, boardPackService, { email, publicWebUrl: config.publicWebUrl, warn: (msg, err) => deps.logger.warn({ err }, msg) }), authenticate: auth.authenticate, resolver: permissions }));
   // Automation: weekly summary email, autopilot (sorts cookies, drafts the privacy notice) and the health of the background worker.
   router.use(automationRouter({
     service: new AutomationService(deps.db, audit, { email, publicWebUrl: config.publicWebUrl, emailTransport: config.email.transport, vendors: new VendorService(deps.db, audit, { email, publicWebUrl: config.publicWebUrl }), publicApiUrl: process.env.PUBLIC_API_URL ?? `http://localhost:${process.env.PORT ?? 4000}`, warn: (msg, err) => deps.logger.warn({ err }, msg) }),

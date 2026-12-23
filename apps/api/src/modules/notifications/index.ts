@@ -27,8 +27,11 @@ export type EmailMessage =
   | { template: "cookie_scan_alert"; to: string; data: { name: string; orgName: string; websiteName: string; severity: string; summary: string; newViolations: string; added: string; link: string } }
   | { template: "privacy_request_attention"; to: string; data: { name: string; orgName: string; requestId: string; requestType: string; reason: "overdue" | "unassigned" | "stalled"; dueAt: string | null; waitingSince: string; link: string } }
   | { template: "breach_deadline"; to: string; data: { name: string; orgName: string; reference: string; title: string; deadline: string; dueAt: string; overdue: boolean; link: string } }
-  | { template: "breach_notice"; to: string; data: { name: string; orgName: string; subject: string; body: string } }
+  | { template: "breach_notice"; to: string; data: { name: string; orgName: string; subject: string; body: string; attachments?: EmailAttachment[] } }
   | { template: "dpdp_notice"; to: string; data: { name: string; orgName: string; subject: string; body: string } };
+
+/** A file sent with an email. `contentBase64` is the file itself, base64 encoded. */
+export interface EmailAttachment { filename: string; contentBase64: string }
 
 export interface EmailSender {
   send(message: EmailMessage): Promise<void>;
@@ -158,23 +161,26 @@ export class ResendEmailSender implements EmailSender {
   }
   async send(message: EmailMessage): Promise<void> {
     const rendered = renderEmail(message);
+    const files = message.template === "breach_notice" ? message.data.attachments ?? [] : [];
     // A Brevo API key (xkeysib-...) sends through Brevo's HTTPS API instead: free plan, any recipient, from a single
     // verified sender address (no own domain needed). Same settings: RESEND_API_KEY holds the key, EMAIL_FROM the sender.
     if (this.apiKey.startsWith("xkeysib-")) {
       const m = /^\s*(.*?)\s*<([^>]+)>\s*$/.exec(this.from);
       const sender = m ? { name: m[1] || "ANTIMORA", email: m[2] } : { name: "ANTIMORA", email: this.from.trim() };
       const res = await fetch("https://api.brevo.com/v3/smtp/email", {
-        method: "POST", signal: AbortSignal.timeout(10000),
+        method: "POST", signal: AbortSignal.timeout(files.length ? 30000 : 10000),
         headers: { "api-key": this.apiKey, "content-type": "application/json", accept: "application/json" },
-        body: JSON.stringify({ sender, to: [{ email: message.to }], subject: rendered.subject, htmlContent: rendered.html, textContent: rendered.text }),
+        body: JSON.stringify({ sender, to: [{ email: message.to }], subject: rendered.subject, htmlContent: rendered.html, textContent: rendered.text,
+          ...(files.length ? { attachment: files.map((f) => ({ name: f.filename, content: f.contentBase64 })) } : {}) }),
       });
       if (!res.ok) throw new Error(`Email provider rejected delivery (HTTP ${res.status}).`);
       return;
     }
     const response = await fetch("https://api.resend.com/emails", {
-      method: "POST", signal: AbortSignal.timeout(10000),
+      method: "POST", signal: AbortSignal.timeout(files.length ? 30000 : 10000),
       headers: { authorization: `Bearer ${this.apiKey}`, "content-type": "application/json" },
-      body: JSON.stringify({ from: this.from, to: [message.to], subject: rendered.subject, html: rendered.html, text: rendered.text }),
+      body: JSON.stringify({ from: this.from, to: [message.to], subject: rendered.subject, html: rendered.html, text: rendered.text,
+        ...(files.length ? { attachments: files.map((f) => ({ filename: f.filename, content: f.contentBase64 })) } : {}) }),
     });
     if (!response.ok) throw new Error(`Email provider rejected delivery (HTTP ${response.status}).`);
   }
