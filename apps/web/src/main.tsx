@@ -61,6 +61,7 @@ import { VendorRiskDashboardPage } from "./pages/vendor-dashboard";
 import { TrainingPage } from "./pages/training";
 import { AuditPackPage } from "./pages/audit-pack";
 import { AuditProgrammePage } from "./pages/audit-programme";
+import { GrievancesPage } from "./pages/grievances";
 import { AutomationPage } from "./pages/automation";
 import { DpdpReadinessPage } from "./pages/dpdp-readiness";
 import { StartHerePage } from "./pages/start";
@@ -142,6 +143,7 @@ const router = createBrowserRouter([
       { path: "/o/:orgId/privacy", element: <PrivacyRequestsPage /> },
       { path: "/o/:orgId/dsr", element: <DsrPage /> },
       { path: "/o/:orgId/privacy-templates", element: <PrivacyTemplatesPage /> },
+      { path: "/o/:orgId/privacy/grievances", element: <GrievancesPage /> },
       { path: "/o/:orgId/person-report", element: <PersonReportPage /> },
       { path: "/o/:orgId/privacy-record/:requestId", element: <PrivacyRecordPage /> },
       { path: "/o/:orgId/vendor-risk-report", element: <VendorRiskReportPage /> },

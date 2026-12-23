@@ -15,3 +15,5 @@ export { dsrOperations, dsrPublicOperations } from "./dsr-openapi.js";
 export { configureDsrRuntime } from "./dsr-runtime.js";
 export { privacyExtrasRouter } from "./privacy-extras.routes.js";
 export { publicRequestRouter } from "./public-request.routes.js";
+export { GrievanceService } from "./grievance.service.js";
+export { grievanceRouter } from "./grievance.routes.js";

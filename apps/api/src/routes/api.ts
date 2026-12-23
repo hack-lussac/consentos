@@ -49,7 +49,7 @@ import {
   configureDsrRuntime,
 } from "../modules/privacy/index.js";
 import { complianceRouter, complianceOperations, CompliancePostureService } from "../modules/compliance/index.js";
-import { privacyExtrasRouter } from "../modules/privacy/index.js";
+import { GrievanceService, grievanceRouter, privacyExtrasRouter } from "../modules/privacy/index.js";
 import { RecordsService, recordsRouter } from "../modules/records/index.js";
 import { AnalyticsService, analyticsRouter } from "../modules/analytics/index.js";
 import { DataConnectService, dataConnectRouter } from "../modules/dataconnect/index.js";
@@ -201,6 +201,7 @@ export function buildApi(deps: ApiDeps): Api {
   const privacy = privacyRouter({ db: deps.db, authenticate: auth.authenticate, resolver: permissions });
   router.use(privacy);
   router.use(privacyExtrasRouter({ db: deps.db, authenticate: auth.authenticate, resolver: permissions }));
+  router.use(grievanceRouter({ service: new GrievanceService(deps.db, audit), authenticate: auth.authenticate, resolver: permissions }));
 
   // DSR staff workflow: JWT authentication + active organization membership.
   const dsrBase = "/organizations/:orgId/privacy-workflow";
