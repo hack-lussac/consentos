@@ -35,7 +35,7 @@ function fromBodyParser(err: unknown): AppError | null {
   }
 }
 
-export function errorHandler(logger: Logger): ErrorRequestHandler {
+export function errorHandler(logger: Logger, onServerError?: (method: string, path: string) => void): ErrorRequestHandler {
   // Express identifies error handlers by arity: keep all four parameters.
   return (err: unknown, req, res, _next) => {
     let appErr: AppError;
@@ -53,6 +53,7 @@ export function errorHandler(logger: Logger): ErrorRequestHandler {
     if (appErr.status >= 500) {
       // Full error (incl. stack) stays server-side only.
       logger.error({ ...logCtx, err }, "request failed");
+      try { onServerError?.(req.method, logCtx.path); } catch { /* watching must never break a response */ }
     } else {
       logger.info(logCtx, "request rejected");
     }

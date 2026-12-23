@@ -7,6 +7,8 @@ import { createApp } from "./app.js";
 import { createDb } from "./database/index.js";
 import { buildApi } from "./routes/api.js";
 import type { HealthCheck } from "./common/health.js";
+import { alertText, errorDetail, ErrorWatch, routeLabel } from "./common/error-watch.js";
+import { ConsoleEmailSender, ResendEmailSender } from "./modules/notifications/index.js";
 
 async function main(): Promise<void> {
   let config;
@@ -34,8 +36,31 @@ async function main(): Promise<void> {
   ];
 
   const db = createDb(config.databaseUrl);
+  // Worker alive? A worker that has reported before but not in 30 minutes fails the deep check. No report yet is not a failure (a fresh install).
+  const deepChecks: HealthCheck[] = [{ name: "worker", check: async () => {
+    const r = await pool.query("SELECT last_at < now() - interval '30 minutes' AS stale FROM system_heartbeats WHERE name = 'worker'");
+    if (r.rows[0]?.stale) throw new Error("worker silent");
+  } }];
+  // Server errors: counted per route, written to the health page, and emailed to ALERT_EMAIL (at most once an hour).
+  const watch = new ErrorWatch();
+  const alertTo = process.env.ALERT_EMAIL || null;
+  const alertMail = config.email.transport === "resend" ? new ResendEmailSender(config.email.from, config.email.resendApiKey ?? "") : new ConsoleEmailSender(logger);
+  let wroteAt = 0;
+  const onServerError = (method: string, path: string) => {
+    const now = new Date();
+    watch.record(routeLabel(method, path), now);
+    const s = watch.summary(now);
+    if (now.getTime() - wroteAt >= 30_000 || s.count === watch.threshold) {
+      wroteAt = now.getTime();
+      void pool.query("INSERT INTO system_heartbeats (name, last_at, ok, detail) VALUES ('api-errors', now(), $1, $2) ON CONFLICT (name) DO UPDATE SET last_at = now(), ok = $1, detail = $2", [s.count < watch.threshold, errorDetail(s).slice(0, 480)]).catch(() => undefined);
+    }
+    if (alertTo && watch.shouldAlert(now)) {
+      const t = alertText(s, config.publicWebUrl);
+      void alertMail.send({ template: "breach_notice", to: alertTo, data: { name: "Admin", orgName: "ANTIMORA", subject: t.subject, body: t.body } }).catch((e) => logger.warn({ err: e instanceof Error ? e.message : "failed" }, "error alert email failed"));
+    }
+  };
   const { router, publicRouter } = buildApi({ config, logger, db, redis });
-  const app = createApp({ config, logger, healthChecks, apiRouter: router, publicRouter });
+  const app = createApp({ config, logger, healthChecks, apiRouter: router, publicRouter, onServerError, deepChecks });
   const server = createServer(app);
   server.headersTimeout = 15_000;
   server.requestTimeout = 30_000;

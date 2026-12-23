@@ -38,6 +38,7 @@ export interface HealthCheck { key: string; label: string; level: "OK" | "WARN" 
 export function healthOf(i: {
   now: Date; dbOk: boolean; workerAt: Date | null; emailTransport: string; publicWebUrl: string; publicApiUrl: string; scan: { stuck: number; failing: number };
   backup?: { enabled: boolean; lastOkAt: Date | null; lastAt: Date | null; lastOk: boolean | null; detail: string };
+  errors?: { lastAt: Date; ok: boolean; detail: string } | null;
 }): HealthCheck[] {
   const out: HealthCheck[] = [];
   const add = (key: string, label: string, level: HealthCheck["level"], text: string) => out.push({ key, label, level, text });
@@ -55,6 +56,10 @@ export function healthOf(i: {
   add("links", "Links in emails", local(i.publicWebUrl) ? "WARN" : "OK", local(i.publicWebUrl) ? "Links in emails point to localhost. Set PUBLIC_WEB_URL to your live web address." : "Links in emails open your live web app.");
   add("scans", "Cookie scans", i.scan.stuck ? "PROBLEM" : i.scan.failing ? "WARN" : "OK",
     i.scan.stuck ? `${i.scan.stuck} scheduled scan${i.scan.stuck === 1 ? " has" : "s have"} not run for over 2 days.` : i.scan.failing ? `${i.scan.failing} scheduled scan${i.scan.failing === 1 ? " failed" : "s failed"} on the last run (often a site that blocks scanners).` : "Scheduled scans are running.");
+  if (i.errors) {
+    const recent = i.now.getTime() - i.errors.lastAt.getTime() <= 30 * MIN;
+    add("errors", "Server errors", recent ? (i.errors.ok ? "WARN" : "PROBLEM") : "OK", recent ? i.errors.detail : "No server errors in the last half hour.");
+  }
   if (i.backup) { const b = backupHealth({ ...i.backup, now: i.now }); add("backup", "Backups", b.level, b.text); }
   return out;
 }
@@ -396,16 +401,19 @@ export class AutomationService {
   async health(now = new Date()): Promise<{ checks: HealthCheck[]; workerAt: string | null; status: "OK" | "WARN" | "PROBLEM" }> {
     let dbOk = true; let workerAt: Date | null = null; let scan = { stuck: 0, failing: 0 };
     let backup: { enabled: boolean; lastOkAt: Date | null; lastAt: Date | null; lastOk: boolean | null; detail: string } | undefined;
+    let errors: { lastAt: Date; ok: boolean; detail: string } | null = null;
     try {
       const [w] = await this.db.$queryRaw<{ last_at: Date }[]>`SELECT last_at FROM system_heartbeats WHERE name = 'worker'`;
       workerAt = w?.last_at ?? null;
       const [s] = await this.db.$queryRaw<{ stuck: number; failing: number }[]>`SELECT * FROM automation_scan_health(${now})`;
       if (s) scan = { stuck: s.stuck, failing: s.failing };
       const rows = await this.db.$queryRaw<{ name: string; last_at: Date; ok: boolean; detail: string | null }[]>`SELECT name, last_at, ok, detail FROM system_heartbeats WHERE name IN ('backup', 'backup-ok')`;
+      const [er] = await this.db.$queryRaw<{ last_at: Date; ok: boolean; detail: string }[]>`SELECT last_at, ok, detail FROM system_heartbeats WHERE name = 'api-errors'`;
+      errors = er ? { lastAt: er.last_at, ok: er.ok, detail: er.detail } : null;
       const last = rows.find((r) => r.name === "backup"); const good = rows.find((r) => r.name === "backup-ok");
       backup = { enabled: !!last || process.env.BACKUP_ENABLED === "1", lastOkAt: good?.last_at ?? null, lastAt: last?.last_at ?? null, lastOk: last?.ok ?? null, detail: good && last?.ok !== false ? (good.detail ?? "") : (last?.detail ?? "") };
     } catch { dbOk = false; }
-    const checks = healthOf({ now, dbOk, workerAt, emailTransport: this.o.emailTransport, publicWebUrl: this.o.publicWebUrl ?? "", publicApiUrl: this.o.publicApiUrl, scan, backup });
+    const checks = healthOf({ now, dbOk, workerAt, emailTransport: this.o.emailTransport, publicWebUrl: this.o.publicWebUrl ?? "", publicApiUrl: this.o.publicApiUrl, scan, backup, errors });
     const status = checks.some((c) => c.level === "PROBLEM") ? "PROBLEM" : checks.some((c) => c.level === "WARN") ? "WARN" : "OK";
     return { checks, workerAt: workerAt?.toISOString() ?? null, status };
   }

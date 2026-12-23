@@ -20,9 +20,13 @@ export interface AppDeps {
   apiRouter?: Router;
   /** Public, website-facing routes under /public/v1 with their own per-website CORS (Phase 2). */
   publicRouter?: Router;
+  /** Called for every server error (5xx) with the method and path, so errors can be counted and alerted on. */
+  onServerError?: (method: string, path: string) => void;
+  /** Extra checks only the deep health route runs (for example, that the background worker is alive). */
+  deepChecks?: readonly HealthCheck[];
 }
 
-export function createApp({ config, logger, healthChecks, apiRouter, publicRouter }: AppDeps): Express {
+export function createApp({ config, logger, healthChecks, apiRouter, publicRouter, onServerError, deepChecks }: AppDeps): Express {
   const app = express();
   app.disable("x-powered-by");
   app.set("trust proxy", config.trustProxyHops);
@@ -57,7 +61,7 @@ export function createApp({ config, logger, healthChecks, apiRouter, publicRoute
       referrerPolicy: { policy: "no-referrer" },
     }),
   );
-  app.use("/health", healthRouter(healthChecks));
+  app.use("/health", healthRouter(healthChecks, 2000, deepChecks));
 
   // Mounted BEFORE the global CORS policy: customer websites are not the ANTIMORA web origin.
   if (publicRouter) app.use("/public/v1", requireJson, publicRouter);
@@ -73,6 +77,6 @@ export function createApp({ config, logger, healthChecks, apiRouter, publicRoute
   if (apiRouter) app.use("/api/v1", apiRouter);
 
   app.use(notFoundHandler);
-  app.use(errorHandler(logger));
+  app.use(errorHandler(logger, onServerError));
   return app;
 }
