@@ -37,6 +37,16 @@ export function emailDomainAllowed(email: string, domains: readonly string[]): b
   return at > 0 && domains.includes(email.slice(at + 1).toLowerCase());
 }
 
+export class MfaRequiredForOrgError extends AppError {
+  constructor() {
+    super(
+      403,
+      "org_mfa_required",
+      "This organization requires two-step sign-in. Turn it on under Settings > Security, then come back.",
+    );
+  }
+}
+
 export class EmailDomainNotAllowedError extends AppError {
   constructor(domains: readonly string[]) {
     super(
@@ -73,8 +83,9 @@ export class PermissionResolver {
       });
       if (!m) return null;
       // Email domain lock (migration 202612140001): read with the membership, in the same tenant transaction.
-      const [lock] = await tx.$queryRaw<{ domains: string[]; email: string }[]>`
-        SELECT o.allowed_email_domains AS domains, u.email::text AS email
+      const [lock] = await tx.$queryRaw<{ domains: string[]; email: string; requireMfa: boolean; mfaOn: boolean }[]>`
+        SELECT o.allowed_email_domains AS domains, u.email::text AS email,
+               o.require_mfa AS "requireMfa", (u.mfa_enabled_at IS NOT NULL) AS "mfaOn"
         FROM organizations o, users u WHERE o.id = ${orgId}::uuid AND u.id = ${userId}::uuid`;
       return { ...m, lock };
     });
@@ -82,6 +93,8 @@ export class PermissionResolver {
     if (!row) return null;
     if (row.organization.status !== "active") throw new OrganizationSuspendedError();
     if (row.lock && !emailDomainAllowed(row.lock.email, row.lock.domains)) throw new EmailDomainNotAllowedError(row.lock.domains);
+
+    if (row.lock?.requireMfa && !row.lock.mfaOn) throw new MfaRequiredForOrgError();
 
     const perms = row.role.permissions.map((p) => p.permissionKey);
     return {
