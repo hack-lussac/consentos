@@ -48,7 +48,7 @@ const TENANT_TABLES = [
   "breach_watch_settings", "compliance_auto_state", "compliance_score_history", "cookie_audit_findings",
   "cookie_audits", "cookie_change_requests", "cookie_policy_versions", "cookie_review_settings",
   "cookie_scan_alerts", "cookie_scan_schedules", "data_connection_runs", "data_connections", "discovery_findings",
-  "grievance_details", "report_schedules", "report_runs", "discovery_keywords", "discovery_scans", "discovery_settings", "discovery_sources", "dpdp_consent_manager_events",
+  "grievance_details", "report_schedules", "report_runs", "org_saml_configs", "scim_tokens", "scim_links", "discovery_keywords", "discovery_scans", "discovery_settings", "discovery_sources", "dpdp_consent_manager_events",
   "dpdp_consent_manager_links", "dpdp_consent_managers", "dpdp_guardian_documents", "dpdp_guardian_requests",
   "dpdp_notice_versions", "dpdp_notices", "dpdp_readiness_history", "dpdp_retention_rules",
   "dpdp_retention_subjects", "dpdp_settings", "dpdp_site_scans", "organization_custom_domains",

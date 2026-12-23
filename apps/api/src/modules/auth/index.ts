@@ -14,6 +14,8 @@ import { SecretBox } from "./secret-box.js";
 import { providerProblem, providersFrom } from "./oidc.js";
 import { OidcService } from "./oidc.service.js";
 import { oidcRouter } from "./oidc.routes.js";
+import { SamlService } from "./saml.service.js";
+import { samlRouter } from "./saml.routes.js";
 
 export { AccessTokenService, InvalidAccessTokenError } from "./access-tokens.js";
 export { AuthService } from "./auth.service.js";
@@ -23,6 +25,7 @@ export { REFRESH_COOKIE } from "./cookies.js";
 export { generateOpaqueToken, hashToken } from "./crypto.js";
 export { truncateIp } from "./client-info.js";
 export { authOperations } from "./openapi.js";
+export { cleanCertificate, samlUrls, ssoUrlProblem } from "./saml.js";
 
 export interface AuthModuleDeps {
   db: Db;
@@ -74,6 +77,8 @@ export function createAuthModule(d: AuthModuleDeps): AuthModule {
     service: new OidcService(providersFrom(process.env), d.settings.publicWebUrl, d.logger, process.env.NODE_ENV !== "production"),
     auth: service, box: new SecretBox(d.mfaEncryptionKey), webUrl: d.settings.publicWebUrl,
   }));
+  // Company sign-in (SAML): each organization saves its own identity provider; nothing is on until then.
+  router.use("/saml", samlRouter({ service: new SamlService(d.db, d.settings.publicWebUrl, d.logger), auth: service, box: new SecretBox(d.mfaEncryptionKey), webUrl: d.settings.publicWebUrl }));
   return {
     router,
     authenticate: auth,

@@ -86,9 +86,10 @@ const recoveryForm = z.object({
 
 const SSO_MESSAGE: Record<string, string> = {
   cancelled: "Sign-in was cancelled.",
-  no_account: "There is no ANTIMORA account for that email. Ask an administrator to invite you, or sign in with your password.",
+  no_account: "There is no ANTIMORA account that can sign in this way for that email. Ask an administrator to invite you, or sign in with your password.",
   unavailable: "That sign-in is not available right now. Try again later, or use your password.",
   unsafe_email: "The provider did not confirm that email address, so we could not sign you in.",
+  not_set_up: "Company sign-in is not turned on for that organization. Ask an administrator, or use your password.",
   failed: "Sign-in did not complete. Try again.",
 };
 /** What the provider sign-in left in the address: a second-factor challenge (in the fragment) or an error code (in the query). */

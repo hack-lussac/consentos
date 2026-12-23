@@ -63,7 +63,7 @@ import { breachReportRouter, BreachResponseService, breachResponseRouter } from 
 import { TrainingService, trainingRouter } from "../modules/training/index.js";
 import { AuditPackService, AuditProgrammeService, BoardPackService, ReportScheduleService, auditPackRouter, auditProgrammeRouter, boardPackRouter, reportScheduleRouter } from "../modules/auditpack/index.js";
 import { AutomationService, automationRouter } from "../modules/automation/index.js";
-import { AccessService, accessRouter, tenantGate } from "../modules/access/index.js";
+import { AccessService, IdentityService, ScimService, accessRouter, identityRouter, scimRouter, tenantGate } from "../modules/access/index.js";
 import { setDynamicOriginCheck } from "../middleware/origins.js";
 import { integrationsRouter, integrationsOperations, consentCheckRouter } from "../modules/integrations/index.js";
 import { buildOpenApi } from "../openapi/build.js";
@@ -171,6 +171,9 @@ export function buildApi(deps: ApiDeps): Api {
   const dataConnectService = new DataConnectService(deps.db, audit, deps.logger);
   router.use(dataConnectRouter({ svc: dataConnectService, authenticate: auth.authenticate, resolver: permissions }));
   router.use(accessRouter({ svc: access, authenticate: auth.authenticate, resolver: permissions }));
+  // Company sign-in (SAML) and user sync (SCIM): settings for administrators, and the token-protected sync endpoint.
+  router.use(identityRouter({ svc: new IdentityService(deps.db, audit, { publicWebUrl: config.publicWebUrl, production: config.isProduction }), authenticate: auth.authenticate, resolver: permissions }));
+  router.use(scimRouter(new ScimService(deps.db, audit, `${config.publicWebUrl.replace(/\/+$/, "")}/api/v1/scim/v2`), `${config.publicWebUrl.replace(/\/+$/, "")}/api/v1/scim/v2`));
   router.use(orgs.router);
   router.use(auditR);
   router.use(consent.router);

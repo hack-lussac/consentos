@@ -206,6 +206,25 @@ export class AuthService {
     return this.startSession(user, client);
   }
 
+  /**
+   * Company sign-in (SAML): the identity provider has vouched for this address. The account must be a managed one: an active member
+   * of this organization and of no other (decided in the database by saml_managed_user). Two-step sign-in still applies.
+   */
+  async signInManaged(orgId: string, email: string, client: ClientInfo): Promise<IssuedSession | MfaChallengeIssued | "no_account" | "unavailable"> {
+    await this.enforce(rateKey("sso-ip", client.ip ?? "unknown"), this.s.loginMaxPerIp);
+    const rows = await this.db.$queryRaw<{ user_id: string }[]>`SELECT user_id FROM saml_managed_user(${orgId}::uuid, ${email})`;
+    const id = rows[0]?.user_id;
+    const user = id ? await this.db.user.findUnique({ where: { id } }) : null;
+    if (!user) { await this.recordLogin(null, "bad_credentials", client); return "no_account"; }
+    if (user.status !== "active") { await this.recordLogin(user.id, "suspended", client); return "unavailable"; }
+    if (user.mfaEnabledAt) {
+      await this.recordLogin(user.id, "mfa_required", client);
+      return { mfaRequired: true, ...(await this.mfa.createChallenge(user.id)) };
+    }
+    await this.recordLogin(user.id, "success", client);
+    return this.startSession(user, client);
+  }
+
   /** Second half of an MFA sign-in, after MfaService.completeChallenge succeeded. Module-internal. */
   async completeMfaLogin(
     user: { id: string; email: string; displayName: string },

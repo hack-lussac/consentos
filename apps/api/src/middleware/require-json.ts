@@ -16,6 +16,17 @@ const MULTIPART_ROUTES = [
   // Vendor portal: the private link in the path is the credential, so a cross-site form cannot reach it without already holding the link.
   /^\/api\/v1\/public\/vendor-portal\/[A-Za-z0-9_-]{40,50}\/evidence$/,
 ];
+/**
+ * Two protocols that are not JSON by design. Company sign-in (SAML): the identity provider's browser posts a form to the address we
+ * published, and the signed answer inside it is what is trusted, not the sender. User sync (SCIM): the standard content type, and
+ * only with a bearer token, never with cookies.
+ */
+const SAML_ACS = /^\/api\/v1\/auth\/saml\/[0-9a-f-]{36}\/acs$/i;
+const SCIM_PATH = /^\/api\/v1\/scim\/v2\//;
+export const isProtocolBody = (req: { method: string; is(t: string): string | false | null }, path: string) =>
+  (req.method === "POST" && SAML_ACS.test(path) && !!req.is("application/x-www-form-urlencoded")) ||
+  (SCIM_PATH.test(path) && !!req.is("application/scim+json"));
+
 export const isMultipartAllowed = (method: string, path: string) =>
   method === "POST" && MULTIPART_ROUTES.some((re) => re.test(path));
 
@@ -27,6 +38,10 @@ export const requireJson: RequestHandler = (req, _res, next) => {
   const hasBody = Number(req.get("content-length") ?? 0) > 0 || req.get("transfer-encoding") !== undefined;
   if (BODY_METHODS.has(req.method) && hasBody && !req.is("application/json")) {
     if (req.is("multipart/form-data") && isMultipartAllowed(req.method, req.originalUrl.split("?")[0] ?? "")) {
+      next();
+      return;
+    }
+    if (isProtocolBody(req, req.originalUrl.split("?")[0] ?? "")) {
       next();
       return;
     }
