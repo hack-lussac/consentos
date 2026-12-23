@@ -14,7 +14,7 @@ const COOKIE = "__Host-cos_oidc";
 const BASE = { httpOnly: true, secure: true, sameSite: "lax", path: "/" } as const;
 const AAD = "oidc-pending";
 const params = z.object({ provider: z.enum(["google", "microsoft"]) });
-const cbQuery = z.object({ code: z.string().max(2048).optional(), state: z.string().max(200).optional(), error: z.string().max(100).optional() });
+const cbQuery = z.object({ code: z.string().max(8192).optional(), state: z.string().max(200).optional(), error: z.string().max(100).optional() });
 
 export function oidcRouter(d: { service: OidcService; auth: AuthService; box: SecretBox; webUrl: string }): Router {
   const r = Router();
