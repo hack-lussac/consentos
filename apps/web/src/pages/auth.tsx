@@ -1,4 +1,5 @@
 import "../auth-modern.css";
+import "../auth-flow.css";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { forgotPasswordSchema, loginSchema, registerSchema, resetPasswordSchema } from "@consentos/validation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -60,15 +61,22 @@ export function AuthFrame({ title, children, footer }: { title: string; children
           <span>ANTI<span className="text-indigo-300">MORA</span></span>
         </p>
         <div className="max-w-xl">
-          <div className="mb-6 flex flex-wrap gap-2">
+          <div className="auth-rise mb-6 flex flex-wrap gap-2">
             <span className="auth-chip"><i />DPDP Act</span>
             <span className="auth-chip"><i />GDPR</span>
           </div>
-          <h2 className="auth-headline text-5xl font-bold leading-[1.1] tracking-tight">Privacy and consent, on record.</h2>
-          <p className="mt-5 text-lg leading-8 text-white/70">One place for consent, cookies and privacy requests, built for the DPDP Act and GDPR.</p>
+          <h2 className="auth-rise text-5xl font-semibold leading-[1.12] tracking-tight">
+            <span className="auth-headline">Every</span>{" "}
+            <span className="auth-words" aria-hidden="true">
+              <span>consent</span><span>cookie</span><span>request</span><span>vendor</span>
+            </span>
+            <span className="sr-only">consent, cookie, request and vendor</span>
+            <br /><span className="auth-headline">on record.</span>
+          </h2>
+          <p className="auth-lead auth-rise mt-5 text-lg leading-8" style={{ "--i": 1 } as React.CSSProperties}>One place for consent, cookies and privacy requests, built for the DPDP Act and GDPR.</p>
           <ul className="mt-9 grid gap-3">
-            {FEATURES.map((f) => (
-              <li key={f.title} className="auth-feature">
+            {FEATURES.map((f, i) => (
+              <li key={f.title} className="auth-feature auth-rise" style={{ "--i": i + 2 } as React.CSSProperties}>
                 {f.icon}
                 <span>
                   <span className="block text-sm font-semibold text-white">{f.title}</span>
