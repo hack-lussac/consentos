@@ -1,3 +1,4 @@
+import { applyPlatformConsent } from "./platform-bridge.js";
 import { consentModeDefaults, consentModeUpdate, sendConsentMode } from "./consent-mode.js";
 import { cookieDeletionStrings, presentCookieNames } from "./cookie-cleanup.js";
 import { newest, readShared, SHARED_COOKIE, writeShared } from "./shared-consent.js";
@@ -355,6 +356,7 @@ export class ConsentOSClient {
     try { localStorage.setItem(this.options.storageKey!, JSON.stringify(this.state)); } catch { /* server-side consent is still recorded */ }
     if (this.options.shareAcrossSubdomains) writeShared(state, location.hostname, { get: () => document.cookie, set: (v) => { document.cookie = v; } }, location.protocol === "https:");
     if (this.options.googleConsentMode) sendConsentMode(window as never, "update", consentModeUpdate(state.categories));
+    if (!this.options.preview) applyPlatformConsent(window as never, state.categories);
     this.applyDeferred();
     if (this.options.cleanupCookies) {
       this.cleanupCookies();

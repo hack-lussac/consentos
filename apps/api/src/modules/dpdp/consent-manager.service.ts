@@ -1,6 +1,7 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
-import { AppError, BadRequestError, ConflictError, NotFoundError, UnauthorizedError } from "../../common/errors.js";
+import { cmHealth } from "./consent-manager-health.js";
+import { AppError, BadRequestError, ConflictError, NotFoundError, RateLimitedError, UnauthorizedError } from "../../common/errors.js";
 import { withTenant, type Db, type TenantTx } from "../../database/index.js";
 import { uuidv7 } from "../../utils/uuid.js";
 import type { AuditService } from "../audit/index.js";
@@ -105,6 +106,7 @@ function checkCallback(url: string | null): string | null {
 }
 
 export class ConsentManagerService extends DpdpBase {
+  private readonly lastPing = new Map<string, number>();
   constructor(db: Db, audit: AuditService, private readonly consent: ConsentService | null, private readonly protect: DpdpProtector,
     private readonly send: SendFn, private readonly now: () => Date = () => new Date()) {
     super(db, audit);
@@ -144,12 +146,20 @@ export class ConsentManagerService extends DpdpBase {
                count(*) FILTER (WHERE direction = 'OUT' AND status = 'FAILED')::int AS failed,
                count(*) FILTER (WHERE direction = 'OUT' AND status = 'PENDING')::int AS pending
           FROM dpdp_consent_manager_events WHERE organization_id = ${orgId}::uuid GROUP BY manager_id`;
+      const last = await tx.$queryRaw<{ manager_id: string; direction: string; error: string | null }[]>`
+        SELECT DISTINCT ON (manager_id, direction) manager_id, direction, error FROM dpdp_consent_manager_events
+         WHERE organization_id = ${orgId}::uuid AND error IS NOT NULL AND ((direction = 'IN' AND status = 'REJECTED' AND created_at > now() - interval '7 days') OR (direction = 'OUT' AND status IN ('FAILED', 'PENDING')))
+         ORDER BY manager_id, direction, updated_at DESC`;
       const people = await tx.$queryRaw<{ manager_id: string; n: number }[]>`
         SELECT manager_id, count(*)::int AS n FROM dpdp_consent_manager_links WHERE organization_id = ${orgId}::uuid GROUP BY manager_id`;
       return {
         data: ms.map((m) => {
           const s = stats.find((x) => x.manager_id === m.id);
-          return view(m, { people: people.find((x) => x.manager_id === m.id)?.n ?? 0, rejected7: s?.rejected7 ?? 0, failedOut: s?.failed ?? 0, pendingOut: s?.pending ?? 0 });
+          const lastIn = last.find((x) => x.manager_id === m.id && x.direction === "IN")?.error ?? null;
+          const lastOut = last.find((x) => x.manager_id === m.id && x.direction === "OUT")?.error ?? null;
+          const health = cmHealth({ status: m.status, receivedCount: m.received_count, createdAt: m.created_at, lastEventAt: m.last_event_at, purposeMapSize: Object.keys(m.purpose_map).length,
+            hasCallback: !!m.callback_url, rejected7: s?.rejected7 ?? 0, lastRejectedError: lastIn, failedOut: s?.failed ?? 0, lastFailedError: lastOut, pendingOut: s?.pending ?? 0 }, this.now());
+          return view(m, { people: people.find((x) => x.manager_id === m.id)?.n ?? 0, rejected7: s?.rejected7 ?? 0, failedOut: s?.failed ?? 0, pendingOut: s?.pending ?? 0, health });
         }),
       };
     });
@@ -311,6 +321,50 @@ export class ConsentManagerService extends DpdpBase {
     if (!found.found || !linked) throw new NotFoundError("No consent from this person came through this Consent Manager.");
     const back = Object.fromEntries(Object.entries(m.purpose_map).map(([cm, key]) => [key, cm]));
     return { principal: { kind: q.kind, ref: q.ref }, purposes: found.consents.map((c) => ({ id: back[c.purpose] ?? c.purpose, status: c.status, version: c.version, updatedAt: c.updatedAt })) };
+  }
+
+  /**
+   * Dry run: checks an event exactly as a real one would be checked and says what would be recorded.
+   * Nothing is written. Without an event, a sample built from this connection's purpose mapping is used.
+   */
+  async testEvent(orgId: string, actor: Actor, id: string, raw?: unknown) {
+    return this.tx(orgId, actor, async (tx) => {
+      const m = await this.one(tx, orgId, id);
+      const mapped = Object.keys(m.purpose_map).slice(0, 2);
+      const sample = raw ?? { id: `test-${uuidv7().slice(-12)}`, type: "consent.granted", principal: { kind: "user", ref: "test-person-1" },
+        purposes: (mapped.length ? mapped : ["your-purpose-id"]).map((p) => ({ id: p, status: "granted" })) };
+      const problems: string[] = [];
+      const r = cmEventSchema.safeParse(sample);
+      if (!r.success) return { valid: false, sample, decisions: [], problems: r.error.issues.slice(0, 5).map((x) => `${x.path.join(".") || "event"} ${x.message}`), note: "Nothing was recorded." };
+      const e = r.data;
+      if (m.status !== "ACTIVE") problems.push("This connection is paused, so a real event would be refused.");
+      if (e.type !== "consent.withdrawn" && !e.purposes.length) problems.push("List the purposes and their status.");
+      let decisions: { purpose: string; action: string }[] = [];
+      try { decisions = cmDecisions(e, m.purpose_map); } catch (err) { problems.push(err instanceof AppError ? err.publicMessage : "The purposes could not be read."); }
+      const keys = [...new Set(decisions.map((d) => d.purpose))].filter((k) => !k.includes("\0"));
+      const known = keys.length ? await tx.$queryRaw<{ key: string }[]>`SELECT key FROM consent_purposes WHERE organization_id = ${orgId}::uuid AND key = ANY(${keys}::text[]) AND status = 'active'` : [];
+      const out = decisions.map((d, n) => ({ from: e.purposes[n]?.id ?? "", purpose: d.purpose, action: d.action, known: known.some((k) => k.key === d.purpose) }));
+      for (const d of out.filter((x) => !x.known)) problems.push(`"${d.from}" becomes the purpose "${d.purpose}", which is not one of your active purposes. Map it in the connection settings.`);
+      return { valid: problems.length === 0, sample: e, decisions: out, problems, note: "Nothing was recorded." };
+    });
+  }
+
+  /** Sends one signed "test.ping" message to the callback address and reports what came back. Records nothing about any person. */
+  async pingCallback(orgId: string, actor: Actor, id: string) {
+    const m = await this.tx(orgId, actor, (tx) => this.one(tx, orgId, id));
+    if (!m.callback_url) throw new BadRequestError("Add a callback address to this connection first.");
+    const last = this.lastPing.get(id) ?? 0;
+    if (Date.now() - last < 10_000) throw new RateLimitedError(10);
+    this.lastPing.set(id, Date.now());
+    const secret = this.protect.open(m.secret_sealed);
+    if (!secret) throw new ConflictError("The connection secret could not be read. Rotate the secret and try again.");
+    const t0 = Date.now(); let result: { ok: boolean; status: number | null; error: string | null };
+    try {
+      const res = await this.send({ url: m.callback_url, secret, eventId: uuidv7(), eventType: "test.ping", payload: { type: "test.ping", message: "This is a test from ANTIMORA. No consent was changed." } });
+      result = { ok: res.status >= 200 && res.status < 300, status: res.status, error: res.status >= 200 && res.status < 300 ? null : `The Consent Manager answered ${res.status}.` };
+    } catch (err) { result = { ok: false, status: null, error: err instanceof Error ? err.message.slice(0, 300) : "The message could not be delivered." }; }
+    await this.tx(orgId, actor, (tx) => this.log(tx, orgId, actor, "consent_manager_test_ping", "dpdp_consent_manager", id, { ok: result.ok, status: result.status }));
+    return { ...result, ms: Date.now() - t0, note: "A message of type test.ping was sent. It carries no person and changes no consent." };
   }
 
   // ------------------------------------------------------------------------------------------ worker: tell the Consent Manager

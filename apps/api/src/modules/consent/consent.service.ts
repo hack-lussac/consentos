@@ -33,7 +33,7 @@ export interface RecordInput {
   subjectRef: string;
   subjectKind: SubjectKind;
   decisions: Decision[];
-  method: "banner" | "preference_center" | "api" | "import" | "consent_manager";
+  method: "banner" | "preference_center" | "api" | "import" | "consent_manager" | "qr";
   jurisdiction?: string | null;
   sdkVersion?: string | null;
   /** Truncated IP from the request; only hashed and stored if the website opts in. */

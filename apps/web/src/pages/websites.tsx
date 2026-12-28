@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { PlatformGuides } from "../components/PlatformGuides";
+import { ConsentModeCheck } from "../components/ConsentModeCheck";
 import { MobileApps } from "../components/MobileApps";
 import { RequestPageLink } from "../components/RequestPageLink";
 import { RotateKey } from "../components/RotateKey";
@@ -252,6 +253,7 @@ export function WebsitesPage() {
                     <StatusBadge site={site} origins={origins} adding={addOrigin.isPending} onAddOrigin={(origin) => addOrigin.mutate({ id: site.id, origin })} />
                   </div>
                   {open === site.id && <InstallSteps install={site.install} />}
+                  {open === site.id && <ConsentModeCheck orgId={orgId} websiteId={site.id} />}
                   {open === site.id && <MobileApps install={site.install} origins={origins} adding={addOrigin.isPending} onAddOrigin={(origin) => addOrigin.mutate({ id: site.id, origin })} />}
                   {open === site.id && <RequestPageLink install={site.install} />}
                   {open === site.id && can("website:manage") && <RotateKey orgId={orgId} websiteId={site.id} name={site.name} />}

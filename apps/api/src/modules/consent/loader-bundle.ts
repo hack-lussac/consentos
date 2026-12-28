@@ -9,7 +9,7 @@ import { iabAssets } from "../iab/index.js";
  * Classic, not a module, so it runs synchronously at the top of <head> and can install the automatic
  * blocker before the page's own tags are parsed. Built once and rebuilt when the SDK files change.
  */
-const SDK_FILES = ["trackers.js", "auto-block.js", "consent-mode.js", "cookie-cleanup.js", "shared-consent.js", "banner.js", "consentos.js"] as const;
+const SDK_FILES = ["trackers.js", "auto-block.js", "consent-mode.js", "platform-bridge.js", "cookie-cleanup.js", "shared-consent.js", "banner.js", "consentos.js"] as const;
 
 export interface LoaderSettings {
   websiteKey: string;
@@ -97,6 +97,8 @@ var childKey = "consentos:child", isChild = false;
 try { isChild = localStorage.getItem(childKey) === "1"; } catch (e) { /* not remembered */ }
 function childSafe(c) { var o = {}; for (var k in c) o[k] = c[k]; o.ANALYTICS = false; o.ADVERTISING = false; return o; }
 if (isChild) allowed = childSafe(allowed);
+// Shopify and WordPress get the visitor's earlier choice on every page load, so their own scripts respect it.
+if (!preview && ((stored && stored.categories) || implied)) applyPlatformConsent(window, allowed);
 var blocker = installAutoBlocker(allowed);
 var plainAccept = ConsentOS.acceptAll.bind(ConsentOS), plainUpdate = ConsentOS.updatePreferences.bind(ConsentOS);
 ConsentOS.acceptAll = function () { return isChild ? plainUpdate({ FUNCTIONAL: true, ANALYTICS: false, ADVERTISING: false }) : plainAccept(); };

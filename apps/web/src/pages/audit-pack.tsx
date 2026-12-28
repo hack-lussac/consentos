@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { AgencyBrand, AgencyFooter } from "./consultant";
 import { useQuery } from "@tanstack/react-query";
 import { useParams } from "react-router-dom";
 import { Badge, Button, Notice, PageHeader, SelectField } from "../components/ui";
@@ -69,6 +70,7 @@ export function AuditPackPage() {
       {!p && !q.isError && <p className="text-sm text-muted">Collecting the evidence…</p>}
       {p && (
         <article className="flex flex-col gap-6">
+          <AgencyBrand />
           <header>
             <p className="text-sm text-muted">Privacy compliance evidence report</p>
             <h1 className="text-3xl font-semibold">{p.organization}</h1>
@@ -138,6 +140,7 @@ export function AuditPackPage() {
           <footer className="border-t border-rule pt-4 text-xs text-muted">
             This report is a summary of what is recorded in ANTIMORA. It is not legal advice, and it does not prove compliance with the law by itself. Keep it with your supporting records: the sign-off log, the data map and vendor register downloads, and the activity log export.
           </footer>
+          <AgencyFooter />
         </article>
       )}
     </div>

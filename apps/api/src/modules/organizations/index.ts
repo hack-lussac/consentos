@@ -10,6 +10,8 @@ import { OrganizationsService } from "./organizations.service.js";
 
 export { OrganizationsService } from "./organizations.service.js";
 export { organizationsOperations } from "./openapi.js";
+export { ConsultantService } from "./consultant.service.js";
+export { consultantRouter } from "./consultant.routes.js";
 
 export function createOrganizationsModule(d: {
   db: Db;

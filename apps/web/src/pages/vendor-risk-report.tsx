@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { AgencyBrand, AgencyFooter } from "./consultant";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
 import { Badge, Button, Notice, PageHeader } from "../components/ui";
@@ -29,6 +30,7 @@ export function VendorRiskReportPage() {
       {q.isLoading && <p className="text-sm text-muted">Building the report…</p>}
       {r && (
         <article className="mx-auto flex w-full max-w-4xl flex-col gap-5 rounded-2xl border border-rule bg-surface p-8 text-sm print:max-w-none print:border-0 print:p-0">
+          <AgencyBrand />
           <header className="border-b border-rule pb-4"><p className="text-muted">{r.organization} · vendor risk report</p><h1 className="text-3xl font-bold">{r.summary.total} vendors</h1><p className="text-muted">Prepared {fmtDateTime(r.generatedAt)}</p></header>
           <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             {[["High risk", r.summary.high], ["Medium risk", r.summary.medium], ["Vendors", r.summary.total], ["No checklist yet", r.summary.noChecklist]].map(([l, n]) => <div key={String(l)} className="rounded-lg border border-rule p-3"><div className="text-2xl font-semibold tabular-nums">{String(n)}</div><div className="text-muted">{String(l)}</div></div>)}
@@ -44,6 +46,7 @@ export function VendorRiskReportPage() {
               ) : <p className="mt-2 text-muted">{v.checklist ? "A checklist was sent and has not been answered." : "No checklist sent."}</p>}
             </section>
           ))}
+          <AgencyFooter />
         </article>
       )}
     </div>

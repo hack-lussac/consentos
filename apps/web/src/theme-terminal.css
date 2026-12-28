@@ -1,0 +1,45 @@
+/*
+ * ANTIMORA "terminal" theme: a hacker-console look for people who live in a shell. Near-black, phosphor green,
+ * monospace type, square edges. Chosen with the theme button (device, light, dark, terminal); kept in this browser only.
+ * It loads last and changes looks only, never what a page does. To remove it, delete this file and its import in main.tsx.
+ */
+:root[data-theme="terminal"] {
+  --paper: 3 8 5; --surface: 7 15 10; --ink: 190 255 210; --muted: 120 178 140; --rule: 28 62 40;
+  --notary: 57 255 122; --seal: 57 255 122; --navy: 2 6 4; --navy-2: 4 14 8; --glow: 57 255 122;
+  --caution: 255 190 70; --danger: 255 95 95; --success: 57 255 122;
+  --radius: 2px; color-scheme: dark;
+}
+:root[data-theme="terminal"] body,
+:root[data-theme="terminal"] button, :root[data-theme="terminal"] input, :root[data-theme="terminal"] select, :root[data-theme="terminal"] textarea {
+  font-family: ui-monospace, "JetBrains Mono", "Cascadia Code", "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+}
+:root[data-theme="terminal"] body {
+  background-image: repeating-linear-gradient(0deg, rgb(57 255 122 / 0.025) 0, rgb(57 255 122 / 0.025) 1px, transparent 1px, transparent 3px);
+  font-size: 0.94rem;
+}
+/* Square edges, hairline green borders, a faint glow instead of shadows. */
+:root[data-theme="terminal"] .rounded-xl, :root[data-theme="terminal"] .rounded-lg, :root[data-theme="terminal"] .rounded-2xl,
+:root[data-theme="terminal"] .rounded-md, :root[data-theme="terminal"] .rounded-full:not(.h-2) { border-radius: 2px; }
+:root[data-theme="terminal"] .rounded-xl.border.bg-surface, :root[data-theme="terminal"] .rounded-lg.border.bg-surface, :root[data-theme="terminal"] .rounded-2xl.border.bg-surface {
+  background-image: none; border-color: rgb(var(--rule)); box-shadow: 0 0 0 1px rgb(57 255 122 / 0.04), 0 0 18px -10px rgb(57 255 122 / 0.35);
+}
+/* Buttons that are filled green need dark text to stay readable. */
+:root[data-theme="terminal"] button.bg-notary, :root[data-theme="terminal"] a.bg-notary { background-color: rgb(57 255 122); color: rgb(2 12 6); }
+:root[data-theme="terminal"] button.bg-notary:hover, :root[data-theme="terminal"] a.bg-notary:hover { background-color: rgb(120 255 164); }
+:root[data-theme="terminal"] .bg-notary.text-white { color: rgb(2 12 6); }
+:root[data-theme="terminal"] ::selection { background: rgb(57 255 122 / 0.3); color: rgb(235 255 242); }
+:root[data-theme="terminal"] :focus-visible { outline: 2px solid rgb(57 255 122); outline-offset: 2px; }
+:root[data-theme="terminal"] #main header h1::before { content: "$ "; color: rgb(var(--notary)); }
+:root[data-theme="terminal"] #main header h1::after { display: none; }
+:root[data-theme="terminal"] thead th { text-transform: lowercase; letter-spacing: 0.02em; }
+
+/* Sidebar: a shell prompt. Section titles are comments, the current page is the line with the prompt. */
+:root[data-theme="terminal"] aside.bg-navy { background-image: none; border-right: 1px solid rgb(var(--rule)); }
+:root[data-theme="terminal"] aside.bg-navy .nav-scroll > div > p::before, :root[data-theme="terminal"] aside.bg-navy .nav-scroll > div > button::before { content: "# "; color: rgb(var(--notary)); }
+:root[data-theme="terminal"] aside.bg-navy nav a[aria-current="page"], :root[data-theme="terminal"] aside.bg-navy nav a.bg-white\/10 {
+  background-color: rgb(57 255 122 / 0.1); box-shadow: inset 2px 0 0 rgb(57 255 122); border-radius: 0; color: rgb(190 255 210);
+}
+:root[data-theme="terminal"] aside.bg-navy nav a[aria-current="page"]::before { content: ">"; color: rgb(57 255 122); font-weight: 700; margin-right: -0.35rem; }
+:root[data-theme="terminal"] aside.bg-navy nav a:hover { background-color: rgb(57 255 122 / 0.07); }
+:root[data-theme="terminal"] aside.bg-navy .text-seal { color: rgb(57 255 122); }
+@media print { :root[data-theme="terminal"] { --paper: 255 255 255; --surface: 255 255 255; --ink: 17 27 45; --muted: 88 100 121; --rule: 221 226 234; --notary: 11 104 92; } :root[data-theme="terminal"] body { background-image: none; } }

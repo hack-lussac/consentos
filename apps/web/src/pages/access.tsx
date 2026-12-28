@@ -6,6 +6,7 @@ import { api, ApiError } from "../lib/api";
 import { useCan } from "../lib/hooks";
 import { Loading } from "../components/Loading";
 import { IdentityPanels } from "./identity-panels";
+import { SupportAccessPanel } from "./support-access-panel";
 
 interface CustomDomain {
   id: string;
@@ -63,6 +64,7 @@ export function AccessPage() {
           <EmailDomains orgId={orgId} data={data} editable={editable} onSaved={store} />
           <CustomDomains orgId={orgId} data={data} editable={editable} onSaved={store} />
           <IdentityPanels orgId={orgId} editable={editable} />
+          {editable && <SupportAccessPanel orgId={orgId} />}
         </div>
       )}
     </>

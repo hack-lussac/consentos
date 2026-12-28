@@ -11,6 +11,8 @@ import { ReceiptSigner } from "./primitives.js";
 import { publicConsentRouter } from "./public.routes.js";
 
 export { ConsentService } from "./consent.service.js";
+export { ConsentQrService } from "./qr.service.js";
+export { consentQrRouter, consentQrPublicRouter } from "./qr.routes.js";
 export { verifyReceipt, RECEIPT_TYPE } from "./primitives.js";
 export { consentOperations, publicConsentOperations } from "./openapi.js";
 

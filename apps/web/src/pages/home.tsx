@@ -19,6 +19,10 @@ const slugify = (s: string) =>
     .replace(/^-+|-+$/g, "")
     .slice(0, 48);
 
+/** The main DPDP duties apply from 13 May 2027 (18 months after the Rules were notified on 13 November 2025). */
+const DPDP_DATE = Date.UTC(2027, 4, 13);
+export const dpdpDaysLeft = (now = Date.now()) => Math.ceil((DPDP_DATE - now) / 86_400_000);
+
 export function HomePage() {
   const { data: orgs, isLoading } = useMyOrgs();
   return (
@@ -27,6 +31,17 @@ export function HomePage() {
         Each organization keeps its own members, records and evidence, stored in the region you choose.
       </PageHeader>
       <div className="flex flex-col gap-10">
+        {(() => {
+          const d = dpdpDaysLeft();
+          return (
+            <Notice tone={d <= 0 ? "warning" : "info"}>
+              {d > 0
+                ? <>India’s DPDP duties (notice, consent, people’s rights, breach reporting) apply from <b>13 May 2027</b>: <b>{d} days</b> left.</>
+                : <>India’s main DPDP duties now apply (since 13 May 2027).</>}
+              {orgs && orgs[0] && <> <Link className="font-semibold underline" to={`/o/${orgs[0].id}/dpdp`}>Check your readiness</Link></>}
+            </Notice>
+          );
+        })()}
         <Section title="Organizations">
           {isLoading ? (
             <Loading />

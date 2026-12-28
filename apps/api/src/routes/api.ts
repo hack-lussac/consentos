@@ -20,6 +20,8 @@ import {
 } from "../modules/consent/index.js";
 import { CapturingEmailSender, ConsoleEmailSender, ResendEmailSender, type EmailSender } from "../modules/notifications/index.js";
 import {
+  ConsultantService,
+  consultantRouter,
   createOrganizationsModule,
   organizationsOperations,
   type OrganizationsService,
@@ -29,14 +31,14 @@ import { cookieRouter, cookieOperations, cookieAuditRouter, cookieGovernanceRout
 import { bannerRouter } from "../modules/banner/index.js";
 import { consentBannerPlusRouter } from "../modules/consent/index.js";
 import { iabRouter, iabPublicRouter } from "../modules/iab/index.js";
-import { ConsentManagerService, DpdpProtector, SiteScanService, DpdpService, GuardianService, RetentionService, dpdpMachineRouter, dpdpPublicRouter, dpdpRouter } from "../modules/dpdp/index.js";
+import { consentModeRouter, ConsentManagerService, DpdpProtector, SiteScanService, DpdpService, GuardianService, RetentionService, dpdpMachineRouter, dpdpPublicRouter, dpdpRouter } from "../modules/dpdp/index.js";
 import { sendSignedWebhook } from "../modules/integrations/index.js";
 import { PlanService, plansPublicRouter, plansRouter } from "../modules/billing/index.js";
 import { BillingService } from "../modules/billing/index.js";
 import { billingRouter, billingWebhookRouter } from "../modules/billing/index.js";
 import { razorpayGateway } from "../modules/billing/index.js";
 import { BreachService, BreachWatchService, ContactProtector, breachRouter, breachWatchPublicRouter, breachWatchRouter } from "../modules/breaches/index.js";
-import { quickSetupRouter } from "../modules/consent/index.js";
+import { ConsentQrService, consentQrPublicRouter, consentQrRouter, quickSetupRouter } from "../modules/consent/index.js";
 import { loaderRouter } from "../modules/consent/index.js";
 import {
   privacyRouter,
@@ -50,7 +52,7 @@ import {
 } from "../modules/privacy/index.js";
 import { complianceRouter, complianceOperations, CompliancePostureService } from "../modules/compliance/index.js";
 import { GrievanceService, grievanceRouter, privacyExtrasRouter } from "../modules/privacy/index.js";
-import { RecordsService, recordsRouter } from "../modules/records/index.js";
+import { DocumentService, RecordsService, TrustCenterService, documentsRouter, recordsRouter, trustPublicRouter, trustRouter } from "../modules/records/index.js";
 import { AnalyticsService, analyticsRouter } from "../modules/analytics/index.js";
 import { DataConnectService, dataConnectRouter } from "../modules/dataconnect/index.js";
 import { DiscoveryService, discoveryRouter } from "../modules/discovery/index.js";
@@ -63,7 +65,7 @@ import { breachReportRouter, BreachResponseService, breachResponseRouter } from 
 import { TrainingService, trainingRouter } from "../modules/training/index.js";
 import { AuditPackService, AuditProgrammeService, BoardPackService, ReportScheduleService, auditPackRouter, auditProgrammeRouter, boardPackRouter, reportScheduleRouter } from "../modules/auditpack/index.js";
 import { AutomationService, automationRouter } from "../modules/automation/index.js";
-import { AccessService, IdentityService, ScimService, accessRouter, identityRouter, scimRouter, tenantGate } from "../modules/access/index.js";
+import { AccessService, IdentityService, PlatformService, ScimService, accessRouter, identityRouter, platformRouter, scimRouter, tenantGate } from "../modules/access/index.js";
 import { setDynamicOriginCheck } from "../middleware/origins.js";
 import { integrationsRouter, integrationsOperations, consentCheckRouter } from "../modules/integrations/index.js";
 import { buildOpenApi } from "../openapi/build.js";
@@ -173,6 +175,10 @@ export function buildApi(deps: ApiDeps): Api {
   router.use(accessRouter({ svc: access, authenticate: auth.authenticate, resolver: permissions }));
   // Company sign-in (SAML) and user sync (SCIM): settings for administrators, and the token-protected sync endpoint.
   router.use(identityRouter({ svc: new IdentityService(deps.db, audit, { publicWebUrl: config.publicWebUrl, production: config.isProduction }), authenticate: auth.authenticate, resolver: permissions }));
+  // Consultant console: an agency's clients and its report branding.
+  router.use(consultantRouter({ svc: new ConsultantService(deps.db, permissions), authenticate: auth.authenticate }));
+  // Platform console for product staff, and the company-side approval of support access.
+  router.use(platformRouter({ svc: new PlatformService(deps.db, audit, { email, publicWebUrl: config.publicWebUrl }), authenticate: auth.authenticate, resolver: permissions }));
   router.use(scimRouter(new ScimService(deps.db, audit, `${config.publicWebUrl.replace(/\/+$/, "")}/api/v1/scim/v2`), `${config.publicWebUrl.replace(/\/+$/, "")}/api/v1/scim/v2`));
   router.use(orgs.router);
   router.use(auditR);
@@ -186,6 +192,7 @@ export function buildApi(deps: ApiDeps): Api {
   const breachWatch = new BreachWatchService(deps.db, audit, email, breachProtect, breachService, { publicWebUrl: config.publicWebUrl });
   router.use(breachWatchRouter({ service: breachWatch, authenticate: auth.authenticate, resolver: permissions }));
   router.use(quickSetupRouter({ db: deps.db, consent: consent.service, authenticate: auth.authenticate, resolver: permissions }));
+  router.use(consentModeRouter({ db: deps.db, authenticate: auth.authenticate, resolver: permissions, limiter }));
   const cookies = cookieRouter({ db: deps.db, authenticate: auth.authenticate, resolver: permissions });
   router.use(cookies);
   router.use(cookieAuditRouter({ db: deps.db, authenticate: auth.authenticate, resolver: permissions }));
@@ -219,6 +226,12 @@ export function buildApi(deps: ApiDeps): Api {
     readiness: (orgId, userId) => dpdp.readiness(orgId, { userId }),
   });
   router.use(recordsRouter({ service: recordsService, authenticate: auth.authenticate, resolver: permissions }));
+  // Company document library: versions, expiry dates, scan before saving.
+  const consentQr = new ConsentQrService(deps.db, audit, consent.service);
+  router.use(consentQrRouter({ svc: consentQr, authenticate: auth.authenticate, resolver: permissions }));
+  const trust = new TrustCenterService(deps.db, audit);
+  router.use(trustRouter({ svc: trust, authenticate: auth.authenticate, resolver: permissions }));
+  router.use(documentsRouter({ svc: new DocumentService(deps.db, audit), authenticate: auth.authenticate, resolver: permissions }));
   // Data discovery: finds where personal data lives (databases, files, website forms) and can add what it finds to the data list.
   // Audit report pack: one report that pulls the evidence from every part of the product (needs compliance:read).
   const auditPackService = new AuditPackService(deps.db, audit);
@@ -284,6 +297,8 @@ export function buildApi(deps: ApiDeps): Api {
   const publicRouter = Router();
   publicRouter.use(billingWebhookRouter(billing));
   publicRouter.use(plansPublicRouter(plans));
+  publicRouter.use(trustPublicRouter({ svc: trust, limiter }));
+  publicRouter.use(consentQrPublicRouter({ svc: consentQr, limiter }));
   publicRouter.use("/dsr-portal", buildSubjectPortalRouter(limiter));
   publicRouter.use("/dsr-exports", buildExportDownloadRouter(limiter));
   publicRouter.use(consent.publicRouter);

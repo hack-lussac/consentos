@@ -81,7 +81,22 @@ export class PermissionResolver {
           role: { select: { key: true, permissions: { select: { permissionKey: true } } } },
         },
       });
-      if (!m) return null;
+      if (!m) {
+        // Not a member: a platform administrator may be inside on a support grant the company's own administrator approved.
+        const [g] = await tx.$queryRaw<{ id: string; level: string; orgStatus: string }[]>`
+          SELECT g.id, g.access_level AS level, o.status::text AS "orgStatus"
+            FROM support_access_grants g
+            JOIN users u ON u.id = g.requested_by
+            JOIN organizations o ON o.id = g.organization_id
+           WHERE g.organization_id = ${orgId}::uuid AND g.requested_by = ${userId}::uuid AND g.status = 'approved' AND g.expires_at > now()
+             AND u.platform_role IS NOT NULL AND u.mfa_enabled_at IS NOT NULL AND u.status = 'active'`;
+        if (!g) return null;
+        await tx.$executeRaw`UPDATE support_access_grants SET last_used_at = now() WHERE id = ${g.id}::uuid AND (last_used_at IS NULL OR last_used_at < now() - interval '1 minute')`;
+        const admin = g.level === "manage"
+          ? await tx.role.findFirst({ where: { organizationId: orgId, key: "org_admin" }, select: { permissions: { select: { permissionKey: true } } } })
+          : null;
+        return { support: { id: g.id, level: g.level, orgStatus: g.orgStatus, perms: admin ? admin.permissions.map((p) => p.permissionKey) : null } };
+      }
       // Email domain lock (migration 202612140001): read with the membership, in the same tenant transaction.
       const [lock] = await tx.$queryRaw<{ domains: string[]; email: string; requireMfa: boolean; mfaOn: boolean }[]>`
         SELECT o.allowed_email_domains AS domains, u.email::text AS email,
@@ -91,6 +106,17 @@ export class PermissionResolver {
     });
 
     if (!row) return null;
+    if ("support" in row && row.support) {
+      if (row.support.orgStatus !== "active") throw new OrganizationSuspendedError();
+      // Read access is every "read" permission; manage access is what the company's own administrator role has. It never exceeds that.
+      const perms = row.support.perms ?? PERMISSIONS.filter((p) => p.endsWith(":read"));
+      return {
+        orgId,
+        membershipId: row.support.id,
+        roleKey: row.support.level === "manage" ? "support_manage" : "support_read",
+        permissions: new Set(perms.filter((p) => KNOWN.has(p)) as Permission[]),
+      };
+    }
     if (row.organization.status !== "active") throw new OrganizationSuspendedError();
     if (row.lock && !emailDomainAllowed(row.lock.email, row.lock.domains)) throw new EmailDomainNotAllowedError(row.lock.domains);
 

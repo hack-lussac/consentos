@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { DocumentLibrary } from "./documents";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
 import { Badge, Button, Empty, Notice, PageHeader, Section, SelectField, TextField } from "../components/ui";
@@ -22,7 +23,7 @@ type Profile = {
   findings: Finding[]; contracts: Contract[]; subprocessors: Sub[]; approvals: Approval[]; offboarding: Record<string, boolean>; questionnaires: { sent: number; answered: number };
   activity: { id: string; kind: string; detail: string; at: string; actor: string | null }[];
 };
-const TABS = ["Overview", "Findings", "Assessments", "Evidence", "Contracts", "Sub-processors", "Data", "Approval", "Portal", "Offboarding", "Timeline"] as const;
+const TABS = ["Overview", "Findings", "Assessments", "Evidence", "Documents", "Contracts", "Sub-processors", "Data", "Approval", "Portal", "Offboarding", "Timeline"] as const;
 const lvlTone = (l: string) => (l === "CRITICAL" || l === "HIGH" ? "danger" : l === "MEDIUM" ? "caution" : "neutral") as "danger" | "caution" | "neutral";
 const errorText = (e: unknown) => (e instanceof ApiError ? e.message : "Something went wrong. Try again.");
 const STEP: Record<string, string> = { SECURITY: "Security", PRIVACY: "Privacy", BUSINESS: "Business owner", COMPLIANCE: "Compliance", PROCUREMENT: "Procurement" };
@@ -98,6 +99,7 @@ export function VendorProfilePage() {
       {tab === "Evidence" && <EvidenceTab base={base} orgId={orgId} manage={manage} onChanged={() => done()} />}
       {tab === "Data" && <DataTab base={base} orgId={orgId} manage={manage} onChanged={() => done()} />}
       {tab === "Portal" && <PortalTab base={base} orgId={orgId} manage={manage} onChanged={() => done()} />}
+      {tab === "Documents" && <DocumentLibrary orgId={orgId} linkType="vendor" linkId={id} title="Documents for this vendor" description="Agreements, certificates and reports for this vendor. Each file is checked before it is saved, and you get emails before one expires." />}
       {tab === "Contracts" && <ContractsTab p={p} manage={manage} base={base} act={act} />}
       {tab === "Sub-processors" && <SubsTab p={p} manage={manage} base={base} act={act} />}
       {tab === "Approval" && <ApprovalTab p={p} manage={manage} base={base} act={act} />}

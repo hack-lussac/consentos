@@ -522,6 +522,7 @@ enum ConsentMethod {
   api
   import
   consent_manager
+  qr
 
   @@map("consent_method")
 }

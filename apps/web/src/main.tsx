@@ -1,4 +1,9 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { TrustCenterPage } from "./pages/trust-center";
+import { TrustPublicPage } from "./pages/trust-public";
+import { QrPublicPage } from "./pages/qr-public";
+import { ConsentQrPage } from "./pages/consent-qr";
+import { ConsultantPage } from "./pages/consultant";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { createBrowserRouter, Navigate, RouterProvider } from "react-router-dom";
@@ -7,6 +12,7 @@ import "./finetune.css";
 import { NotFoundPage } from "./pages/not-found";
 import "./theme-switch.css";
 import "./theme-modern.css";
+import "./theme-terminal.css";
 import "./lib/theme";
 import "./theme-ledger.css";
 import { AppLayout } from "./layouts/AppLayout";
@@ -46,6 +52,7 @@ import { DashboardPage } from "./pages/dashboard";
 import { OverviewPage } from "./pages/overview";
 import { IntegrationsPage } from "./pages/integrations";
 import { DeveloperPortalPage } from "./pages/developer";
+import { DocumentsPage } from "./pages/documents";
 import { RecordsPage } from "./pages/records";
 import { CompliancePosturePage } from "./pages/compliance-posture";
 import { ComplianceTasksPage } from "./pages/compliance-tasks";
@@ -79,6 +86,7 @@ import { GuardianPage } from "./pages/guardian";
 import { OnboardingPage } from "./pages/onboarding";
 import { DataConnectionsPage } from "./pages/data-connections";
 import { AccessPage } from "./pages/access";
+import { PlatformPage } from "./pages/platform";
 import { SubjectPortalPage } from "./pages/portal";
 import { PrivacyRequestPage } from "./pages/privacy-request";
 import { PersonReportPage } from "./pages/person-report";
@@ -103,6 +111,8 @@ const router = createBrowserRouter([
   { path: "/vendor-questionnaire/:token", element: <VendorQuestionnairePage /> },
   { path: "/vendor-portal/:token", element: <VendorPortalPage /> },
   { path: "/privacy-request/:key", element: <PrivacyRequestPage /> },
+  { path: "/trust/:slug", element: <TrustPublicPage /> },
+  { path: "/qr/:code", element: <QrPublicPage /> },
   { path: "/privacy-policy", element: <PrivacyPolicyPage /> },
   { path: "/dpa", element: <DpaPage /> },
   { path: "/verify-email", element: <VerifyEmailPage /> },
@@ -186,6 +196,11 @@ const router = createBrowserRouter([
       { path: "/o/:orgId/members", element: <MembersPage /> },
       { path: "/o/:orgId/roles", element: <RolesPage /> },
       { path: "/o/:orgId/access", element: <AccessPage /> },
+      { path: "/platform", element: <PlatformPage /> },
+      { path: "/consultant", element: <ConsultantPage /> },
+      { path: "/o/:orgId/documents", element: <DocumentsPage /> },
+      { path: "/o/:orgId/trust-center", element: <TrustCenterPage /> },
+      { path: "/o/:orgId/consent-qr", element: <ConsentQrPage /> },
       { path: "/o/:orgId/audit", element: <AuditPage /> },
       { path: "/o/:orgId/*", element: <NotFoundPage /> },
     ],

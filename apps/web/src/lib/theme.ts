@@ -1,11 +1,11 @@
-/** Light / dark / follow-the-device. The choice is kept in this browser only. */
-export type ThemeChoice = "auto" | "light" | "dark";
+/** Light / dark / terminal / follow-the-device. The choice is kept in this browser only. */
+export type ThemeChoice = "auto" | "light" | "dark" | "terminal";
 const KEY = "antimora-theme";
 
 export function getTheme(): ThemeChoice {
   try {
     const v = localStorage.getItem(KEY);
-    return v === "light" || v === "dark" ? v : "auto";
+    return v === "light" || v === "dark" || v === "terminal" ? v : "auto";
   } catch {
     return "auto";
   }

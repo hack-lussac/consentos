@@ -6,6 +6,7 @@ import { api, ApiError } from "../lib/api";
 import { REGION_LABEL, useCan, useOrg } from "../lib/hooks";
 import { useSetupProgress, type Check } from "../lib/setup-progress";
 import { Loading } from "../components/Loading";
+import { DpdpConsole } from "../components/DpdpConsole";
 
 type Todo = { area: string; severity: "urgent" | "soon" | "info"; title: string; detail: string; path: string; count?: number; dueAt?: string | null };
 type Site = { id: string; name: string; active: boolean; installed: boolean; lastConsentAt: string | null; consents7d: number; bannerPublished: boolean;
@@ -111,6 +112,14 @@ export function OverviewPage() {
 
       {v && (
         <>
+          <DpdpConsole d={{
+            orgName: org.name, orgId, region: REGION_LABEL[org.dataRegion] ?? org.dataRegion, generatedAt: v.generatedAt,
+            urgent: { count: urgent.length, first: urgent[0]?.title ?? null }, soon: soon.length,
+            readiness: progress.readiness?.score ?? null,
+            setup: v.setup ? { done: setupDone, total: setupTotal } : null,
+            websites: v.websites ? { live: v.websites.filter((s) => s.active && s.installed).length, active: v.websites.filter((s) => s.active).length } : null,
+            requests: v.requests ?? null,
+          }} />
           {/* ------------------------------------------------------------------ status strip */}
           <section aria-label="Status" className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-rule bg-rule md:grid-cols-4">
             <Stat label="Needs you now" value={urgent.length} tone={urgent.length ? "danger" : "notary"} foot={urgent.length ? "Late, due within days, or failing a legal check" : soon.length ? "Nothing urgent; see Coming up" : "Nothing urgent"} />
@@ -122,7 +131,7 @@ export function OverviewPage() {
           </section>
 
           {/* ------------------------------------------------------------------ to-dos */}
-          <section className="flex flex-col gap-3">
+          <section id="todo" className="flex flex-col gap-3">
             <h2 className="text-base font-semibold">To do</h2>
             {v.todos.length === 0 ? (
               <Notice tone="success">Nothing needs you right now. ANTIMORA keeps checking and will list anything that comes up here.</Notice>

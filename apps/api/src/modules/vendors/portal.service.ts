@@ -6,6 +6,7 @@ import type { AuditService } from "../audit/index.js";
 import type { EmailSender } from "../notifications/index.js";
 import type { OrgContext } from "../permissions/index.js";
 import { BUILT_IN, missingAnswers, scoreAssessment, severityFor, validateQuestions, type Answers, type Question } from "./assessment.js";
+import { carryOver } from "./carry-over.js";
 import { buildXlsx, sniffEvidence, type Cell } from "./xlsx.js";
 import { scanUpload, type ClamOptions } from "./scan.js";
 import type { Actor } from "./vendor.service.js";
@@ -171,7 +172,7 @@ export class VendorPortalService {
       return { ...this.asView(r, true), result: sc, missing: missingAnswers(qs, answers), evidence: ev.map((e) => ({ id: e.id, title: e.title, kind: e.kind, fileName: e.file_name, status: e.status, validUntil: e.valid_until })) };
     });
   }
-  async createAssessment(ctx: OrgContext, a: Actor, vendorId: string, i: { template: string; dueDays: number }) {
+  async createAssessment(ctx: OrgContext, a: Actor, vendorId: string, i: { template: string; dueDays: number; reuse?: boolean }) {
     const id = uuidv7();
     return this.tx(ctx.orgId, a, async (tx) => {
       await this.vendor(tx, ctx.orgId, vendorId);
@@ -182,11 +183,20 @@ export class VendorPortalService {
         const [t] = await tx.$queryRaw<{ questions: Question[] }[]>`SELECT questions FROM vendor_assessment_templates WHERE organization_id = ${ctx.orgId}::uuid AND lower(name) = lower(${i.template})`;
         if (!t) throw new NotFoundError("Template not found."); qs = t.questions;
       }
-      const hist = [{ at: new Date().toISOString(), event: "Sent to vendor", round: 1 }];
-      await tx.$executeRaw`INSERT INTO vendor_assessments (id, organization_id, vendor_id, template_name, questions, status, due_date, history, created_by)
-        VALUES (${id}::uuid, ${ctx.orgId}::uuid, ${vendorId}::uuid, ${i.template.slice(0, 120)}, ${JSON.stringify(qs)}::jsonb, 'SENT', current_date + ${i.dueDays}::int, ${JSON.stringify(hist)}::jsonb, ${a.userId}::uuid)`;
+      let pre: ReturnType<typeof carryOver> | null = null;
+      if (i.reuse) {
+        const rows = await tx.$queryRaw<{ id: string; questions: Question[]; answers: Answers; at: string }[]>`SELECT id, questions, answers, to_char(submitted_at, 'YYYY-MM-DD') AS at FROM vendor_assessments
+          WHERE organization_id = ${ctx.orgId}::uuid AND vendor_id = ${vendorId}::uuid AND submitted_at IS NOT NULL AND status IN ('SUBMITTED', 'APPROVED', 'CHANGES_REQUESTED') ORDER BY submitted_at DESC LIMIT 5`;
+        if (rows.length) {
+          const ev = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM vendor_evidence WHERE organization_id = ${ctx.orgId}::uuid AND vendor_id = ${vendorId}::uuid AND status <> 'REJECTED' AND (valid_until IS NULL OR valid_until >= current_date)`;
+          pre = carryOver(qs, rows, new Set(ev.map((e) => e.id)));
+        }
+      }
+      const hist = [{ at: new Date().toISOString(), event: pre?.count ? `Sent to vendor with ${pre.count} earlier answers filled in` : "Sent to vendor", round: 1, ...(pre?.count ? { carried: pre.carried } : {}) }];
+      await tx.$executeRaw`INSERT INTO vendor_assessments (id, organization_id, vendor_id, template_name, questions, answers, status, due_date, history, created_by)
+        VALUES (${id}::uuid, ${ctx.orgId}::uuid, ${vendorId}::uuid, ${i.template.slice(0, 120)}, ${JSON.stringify(qs)}::jsonb, ${JSON.stringify(pre?.answers ?? {})}::jsonb, 'SENT', current_date + ${i.dueDays}::int, ${JSON.stringify(hist)}::jsonb, ${a.userId}::uuid)`;
       await this.note(tx, ctx.orgId, a, vendorId, "assessment.sent", `Assessment “${i.template}” sent`);
-      return { id };
+      return { id, carried: pre?.count ?? 0 };
     });
   }
   async reviewAssessment(ctx: OrgContext, a: Actor, vendorId: string, id: string, i: { decision: "APPROVED" | "REJECTED" | "CHANGES_REQUESTED"; comments: Record<string, string>; note: string }) {

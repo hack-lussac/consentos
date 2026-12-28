@@ -4,3 +4,5 @@ export { identityRouter } from "./identity.routes.js";
 export { IdentityService } from "./identity.service.js";
 export { ScimService } from "./scim.service.js";
 export { scimRouter } from "./scim.routes.js";
+export { PlatformService } from "./platform.service.js";
+export { platformRouter } from "./platform.routes.js";

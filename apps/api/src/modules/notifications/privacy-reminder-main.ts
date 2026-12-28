@@ -1,6 +1,7 @@
 import { loadConfig } from "../../config/env.js";
 import { createDb } from "../../database/index.js";
 import { ConsoleEmailSender, ResendEmailSender } from "./index.js";
+import { listDocumentReminderOrganizations, sendDocumentExpiryReminders } from "./document-reminders.js";
 import { listPrivacyReminderOrganizations, sendPrivacyDeadlineReminders } from "./privacy-reminders.js";
 
 /**
@@ -35,6 +36,18 @@ async function run() {
       }
     }
     log(`run: ${orgs.length} organizations, ${reminded} requests reminded, ${emails} emails`);
+    // Library documents that are expiring or expired are reminded by the same worker.
+    try {
+      const docOrgs = singleOrg ? [singleOrg] : await listDocumentReminderOrganizations(db);
+      let docs = 0, docEmails = 0;
+      for (const organizationId of docOrgs) {
+        try {
+          const r = await sendDocumentExpiryReminders(db, email, organizationId, new Date(), { publicWebUrl: config.publicWebUrl });
+          docs += r.reminded; docEmails += r.emails;
+        } catch (error) { log(`documents for ${organizationId} failed: ${error instanceof Error ? error.message : "unknown error"}`); }
+      }
+      log(`documents: ${docOrgs.length} organizations, ${docs} documents reminded, ${docEmails} emails`);
+    } catch (error) { log(`documents failed: ${error instanceof Error ? error.message : "unknown error"}`); }
   } finally {
     busy = false;
   }

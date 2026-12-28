@@ -10,6 +10,8 @@ const BODY_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
  */
 const MULTIPART_ROUTES = [
   /^\/api\/v1\/organizations\/[0-9a-f-]{36}\/records\/files$/i,
+  /^\/api\/v1\/organizations\/[0-9a-f-]{36}\/documents$/i,
+  /^\/api\/v1\/organizations\/[0-9a-f-]{36}\/documents\/[0-9a-f-]{36}\/versions$/i,
   /^\/api\/v1\/organizations\/[0-9a-f-]{36}\/breaches\/[0-9a-f-]{36}\/evidence$/i,
   /^\/api\/v1\/organizations\/[0-9a-f-]{36}\/privacy-workflow\/dsrs\/[0-9a-f-]{36}\/evidence$/i,
   /^\/api\/v1\/organizations\/[0-9a-f-]{36}\/vendors\/[0-9a-f-]{36}\/evidence$/i,

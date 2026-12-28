@@ -1,4 +1,6 @@
 import { useEffect } from "react";
+import { AgencyBrand, AgencyFooter } from "./consultant";
+import { DocumentLibrary } from "./documents";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
 import { Button, Notice, PageHeader } from "../components/ui";
@@ -33,10 +35,12 @@ export function PrivacyRecordPage() {
         <PageHeader title="Request record">The full story of one privacy request, for a regulator, an auditor or your lawyer. Print it or save it as a PDF.</PageHeader>
         <div className="flex gap-2"><Link to={`/o/${orgId}/privacy`}><Button variant="secondary">Back to requests</Button></Link><Button onClick={() => window.print()} disabled={!r}>Print or save as PDF</Button></div>
       </div>
+      <div className="print:hidden"><DocumentLibrary orgId={orgId} linkType="privacy_request" linkId={requestId} title="Documents for this request" description="Letters, identity proofs and other files kept with this request. Each file is checked before it is saved." /></div>
       {q.isError && <Notice tone="error">Could not build the record.</Notice>}
       {q.isLoading && <p className="text-sm text-muted">Building the record…</p>}
       {r && (
         <article className="mx-auto flex w-full max-w-4xl flex-col gap-6 rounded-2xl border border-rule bg-surface p-8 text-sm print:max-w-none print:border-0 print:p-0">
+          <AgencyBrand />
           <header className="border-b border-rule pb-4">
             <p className="text-muted">{r.organization} · privacy request record</p>
             <h1 className="text-3xl font-bold">Reference {r.request.reference}</h1>
@@ -84,6 +88,7 @@ export function PrivacyRecordPage() {
             <H>Tamper check</H>
             <p>{r.audit.chainValid ? <>The activity log is <b>intact</b>: {r.audit.organizationEntriesChecked} {r.audit.organizationEntriesChecked === 1 ? "entry was" : "entries were"} checked and none has been changed or removed. {r.audit.entriesForRequest} concern this request.</> : <b>The activity log does not check out. An entry may have been changed or removed. Do not rely on this record until that is explained.</b>}</p>
           </section>
+          <AgencyFooter />
         </article>
       )}
     </div>

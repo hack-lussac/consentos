@@ -131,9 +131,9 @@ export function AssessmentsTab({ base, manage, onChanged }: Props) {
   const qc = useQueryClient(); const { f, ok, bad } = useFlash();
   const list = useQuery({ queryKey: ["vendor-asm", base], queryFn: () => api.get<{ data: Asm[] }>(`${base}/assessments`) });
   const tpl = useQuery({ queryKey: ["vendor-tpl", base], queryFn: () => api.get<{ data: Tpl[] }>(`${base.replace(/\/vendors\/[^/]+$/, "")}/vendor-risk/templates`) });
-  const [pick, setPick] = useState(""); const [days, setDays] = useState(21); const [open, setOpen] = useState<string | null>(null);
+  const [pick, setPick] = useState(""); const [days, setDays] = useState(21); const [reuse, setReuse] = useState(true); const [open, setOpen] = useState<string | null>(null);
   const reload = () => { void qc.invalidateQueries({ queryKey: ["vendor-asm", base] }); onChanged(); };
-  const send = useMutation({ mutationFn: () => api.post<{ id: string }>(`${base}/assessments`, { template: pick || tpl.data?.data[0]?.name, dueDays: days }), onSuccess: () => { ok("Assessment sent. The vendor sees it in their portal."); reload(); }, onError: bad });
+  const send = useMutation({ mutationFn: () => api.post<{ id: string; carried: number }>(`${base}/assessments`, { template: pick || tpl.data?.data[0]?.name, dueDays: days, reuse }), onSuccess: (r) => { ok(r.carried ? `Assessment sent with ${r.carried} earlier answers filled in. The vendor checks them in their portal.` : "Assessment sent. The vendor sees it in their portal."); reload(); }, onError: bad });
   if (open) return <Review base={base} id={open} manage={manage} onBack={() => { setOpen(null); reload(); }} />;
   return (
     <div className="flex flex-col gap-5">
@@ -144,6 +144,7 @@ export function AssessmentsTab({ base, manage, onChanged }: Props) {
             <label className="flex flex-col gap-1.5 text-sm font-semibold">Template<select className={`${field} font-normal`} value={pick || tpl.data?.data[0]?.name || ""} onChange={(e) => setPick(e.target.value)}>{tpl.data?.data.map((t) => <option key={t.name} value={t.name}>{t.name} ({t.count} questions)</option>)}</select></label>
             <label className="flex flex-col gap-1.5 text-sm font-semibold">Due in<select className={`${field} font-normal`} value={days} onChange={(e) => setDays(Number(e.target.value))}>{[7, 14, 21, 30, 60].map((d) => <option key={d} value={d}>{d} days</option>)}</select></label>
           </div>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="h-4 w-4" checked={reuse} onChange={(e) => setReuse(e.target.checked)} />Fill in answers this vendor gave before (they check them first)</label>
           {tpl.data && <p className="text-sm text-muted">{tpl.data.data.find((t) => t.name === (pick || tpl.data.data[0]?.name))?.description}</p>}
           <div><Button disabled={send.isPending || !tpl.data?.data.length} onClick={() => send.mutate()}>{send.isPending ? "Sending…" : "Send assessment"}</Button></div>
         </Section>

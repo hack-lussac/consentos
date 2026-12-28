@@ -6,9 +6,9 @@ export type Doc = { id: string; title: string; kind: string; validUntil: string 
 const input = "w-full rounded-md border border-rule bg-surface px-3 py-2 text-sm";
 
 /** One assessment, shown section by section. Used by the vendor in the portal (editable) and by staff when reviewing (read-only, with comments). */
-export function AssessmentForm({ qs, answers, onChange, docs, editable, comments = {}, reviewerComments, onComment, results }: {
+export function AssessmentForm({ qs, answers, onChange, docs, editable, comments = {}, reviewerComments, onComment, results, carried }: {
   qs: Q[]; answers: AnswerMap; onChange?: (a: AnswerMap) => void; docs: Doc[]; editable: boolean;
-  comments?: Record<string, string>; reviewerComments?: Record<string, string>; onComment?: (id: string, text: string) => void; results?: Record<string, "good" | "partial" | "bad" | null>;
+  comments?: Record<string, string>; reviewerComments?: Record<string, string>; onComment?: (id: string, text: string) => void; results?: Record<string, "good" | "partial" | "bad" | null>; carried?: Record<string, string>;
 }) {
   const set = (id: string, patch: Partial<AnswerMap[string]>) => onChange?.({ ...answers, [id]: { ...answers[id], ...patch } });
   let n = 0;
@@ -73,6 +73,7 @@ export function AssessmentForm({ qs, answers, onChange, docs, editable, comments
                       <input aria-label="Add a short note" className={`${input} mt-2`} placeholder={editable ? "Add a short note (optional)" : ""} maxLength={1000} value={a.note ?? ""} readOnly={!editable} onChange={(e) => set(q.id, { note: e.target.value })} />
                     )}
                   </fieldset>
+                  {carried?.[q.id] && <p className="mt-2 rounded-md border border-rule px-3 py-2 text-sm text-muted">Filled in from your answer of {carried[q.id]}. Please check it is still right; change it if not.</p>}
                   {reviewerComments?.[q.id] && <p className="mt-2 rounded-md bg-caution/15 px-3 py-2 text-sm"><b>Reviewer:</b> {reviewerComments[q.id]}</p>}
                   {onComment && (
                     <Fragment><input aria-label="Comment for the vendor" className={`${input} mt-2`} placeholder="Comment for the vendor (optional)" maxLength={600} value={comments[q.id] ?? ""} onChange={(e) => onComment(q.id, e.target.value)} /></Fragment>

@@ -498,7 +498,7 @@ export class AuthService {
   async getProfile(userId: string) {
     return this.db.user.findUniqueOrThrow({
       where: { id: userId },
-      select: { id: true, email: true, displayName: true, emailVerifiedAt: true, mfaEnabledAt: true, createdAt: true },
+      select: { id: true, email: true, displayName: true, emailVerifiedAt: true, mfaEnabledAt: true, platformRole: true, createdAt: true },
     });
   }
 

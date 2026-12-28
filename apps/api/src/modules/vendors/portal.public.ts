@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from "../../common/errors.js";
 import { withTenant, type Db, type TenantTx } from "../../database/index.js";
 import { uuidv7 } from "../../utils/uuid.js";
+import { stillCarried } from "./carry-over.js";
 import { cleanAnswers, missingAnswers, scoreAssessment, type Answers, type Question } from "./assessment.js";
 import { EVIDENCE_KINDS } from "./portal.service.js";
 import { sniffEvidence } from "./xlsx.js";
@@ -54,11 +55,11 @@ export class VendorPortalPublic {
 
   async assessment(token: string, id: string) {
     return this.run(token, async (tx, s) => {
-      const [r] = await tx.$queryRaw<Row[]>`SELECT id, template_name, questions, answers, review, status, round, to_char(due_date,'YYYY-MM-DD') AS due FROM vendor_assessments WHERE organization_id = ${s.orgId}::uuid AND vendor_id = ${s.vendorId}::uuid AND id = ${id}::uuid AND status <> 'DRAFT'`;
+      const [r] = await tx.$queryRaw<Row[]>`SELECT id, template_name, questions, answers, review, history, status, round, to_char(due_date,'YYYY-MM-DD') AS due FROM vendor_assessments WHERE organization_id = ${s.orgId}::uuid AND vendor_id = ${s.vendorId}::uuid AND id = ${id}::uuid AND status <> 'DRAFT'`;
       if (!r) throw new NotFoundError("Assessment not found.");
       const open = r.status === "SENT" || r.status === "CHANGES_REQUESTED";
       const rv = (r.review ?? {}) as { comments?: Record<string, string>; note?: string };
-      return { id: r.id, template: r.template_name, status: r.status, round: r.round, dueDate: r.due, editable: open, questions: this.plain(r.questions as Question[]), answers: r.answers, reviewerNote: r.status === "CHANGES_REQUESTED" ? rv.note ?? "" : "", reviewerComments: r.status === "CHANGES_REQUESTED" ? rv.comments ?? {} : {} };
+      return { id: r.id, template: r.template_name, status: r.status, round: r.round, dueDate: r.due, editable: open, questions: this.plain(r.questions as Question[]), answers: r.answers, carried: open ? stillCarried((((r.history as { carried?: Record<string, { at: string; v: unknown }> }[]) ?? [])[0] ?? {}).carried, r.answers as Answers) : {}, reviewerNote: r.status === "CHANGES_REQUESTED" ? rv.note ?? "" : "", reviewerComments: r.status === "CHANGES_REQUESTED" ? rv.comments ?? {} : {} };
     });
   }
 

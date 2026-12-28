@@ -142,6 +142,8 @@ export function dpdpRouter(d: { dpdp: DpdpService; retention: RetentionService; 
     r.post(`${base}/consent-managers/:id/secret`, ...manage, validate({ params: idParams }), h((req) => cm.rotate(P(req).orgId, actorOf(req), P(req).id)));
     r.delete(`${base}/consent-managers/:id`, ...manage, validate({ params: idParams }), h((req) => cm.remove(P(req).orgId, actorOf(req), P(req).id)));
     r.get(`${base}/consent-managers/:id/events`, ...read, validate({ params: idParams }), h((req) => cm.events(P(req).orgId, actorOf(req), P(req).id)));
+    r.post(`${base}/consent-managers/:id/test-event`, ...manage, validate({ params: idParams, body: z.strictObject({ event: z.unknown().optional() }) }), h((req) => cm.testEvent(P(req).orgId, actorOf(req), P(req).id, req.body.event)));
+    r.post(`${base}/consent-managers/:id/test-callback`, ...manage, validate({ params: idParams }), h((req) => cm.pingCallback(P(req).orgId, actorOf(req), P(req).id)));
   }
   return r;
 }

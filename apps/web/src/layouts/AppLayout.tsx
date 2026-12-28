@@ -5,6 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Seal } from "../components/ui";
 import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
+import { usePlatformAccess } from "../pages/platform";
 import { useCan, useMyOrgs } from "../lib/hooks";
 import { useTenant } from "../lib/tenant";
 import { CommandPalette, OPEN_SEARCH } from "../components/CommandPalette";
@@ -64,6 +65,7 @@ const navLink = ({ isActive }: { isActive: boolean }) =>
 
 export function AppLayout() {
   const { user } = useAuth();
+  const platform = usePlatformAccess();
   const { orgId } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
@@ -173,6 +175,18 @@ export function AppLayout() {
               <Icon name="rocket" />
               Customer onboarding
             </NavLink>
+            {(orgs?.length ?? 0) >= 2 && (
+              <NavLink to="/consultant" className={navLink}>
+                <Icon name="overview" />
+                Clients
+              </NavLink>
+            )}
+            {platform.data && (
+              <NavLink to="/platform" className={navLink}>
+                <Icon name="lock" />
+                Platform
+              </NavLink>
+            )}
             <p className="px-3 pt-3 text-xs leading-5 text-white/50">Choose an organization above to see its consent, cookies and requests.</p>
           </div>
         )}

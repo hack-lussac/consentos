@@ -42,6 +42,7 @@ export const NAV: NavSection[] = [
     { label: "Consent records", path: "/consent", icon: "consent", permission: "consent:read", hint: "Proof of every visitor's choice", children: [
       { label: "Records", path: "/consent", permission: "consent:read", hint: "Find a person, record a choice by hand, check the chain" },
       { label: "Proof report", path: "/consent-proof", permission: "consent:read", hint: "A printable report and a spreadsheet of every decision" },
+      { label: "QR consent", path: "/consent-qr", permission: "website:read", hint: "Printable codes that collect consent in a shop or at an event" },
     ] },
     { label: "Privacy requests", path: "/privacy", icon: "inbox", children: [
       { label: "Requests", path: "/privacy", permission: "privacy_ops:read", hint: "People asking to see, correct or delete data" },
@@ -62,6 +63,8 @@ export const NAV: NavSection[] = [
       { label: "Data discovery", path: "/data-discovery", permission: "compliance:read", hint: "Find where personal data lives in databases, files and forms" },
       { label: "Vendors", path: "/vendors", permission: "compliance:read", hint: "Who handles personal data for you: agreements, security checks, renewals" },
       { label: "Vendor risk", path: "/vendor-risk", permission: "compliance:read", hint: "Risk, findings, contracts and approvals across all vendors" },
+      { label: "Documents", path: "/documents", permission: "compliance:read", hint: "Policies, agreements and certificates, with versions and expiry dates" },
+      { label: "Trust Center", path: "/trust-center", permission: "compliance:read", hint: "A public page showing customers how you protect their data" },
       { label: "Records and risks", path: "/compliance", permission: "compliance:read", hint: "Data list, risks, deep reviews, law checklist" },
       { label: "Audit report", path: "/audit-pack", permission: "compliance:read", hint: "One printable report with the evidence from every part, for an auditor" },
       { label: "Audits and findings", path: "/audit-pack/programme", permission: "compliance:read", hint: "Plan audits, record what they find and track each fix until it is checked" },

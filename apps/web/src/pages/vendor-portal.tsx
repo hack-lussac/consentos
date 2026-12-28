@@ -16,7 +16,7 @@ type Portal = {
   subprocessors: { id: string; name: string; service: string; country: string; status: string }[];
   evidence: { id: string; kind: string; title: string; issuer: string; validUntil: string | null; fileName: string; status: string; reviewNote: string }[];
 };
-type Detail = { id: string; template: string; status: string; round: number; dueDate: string | null; editable: boolean; questions: Q[]; answers: AnswerMap; reviewerNote: string; reviewerComments: Record<string, string> };
+type Detail = { id: string; template: string; status: string; round: number; dueDate: string | null; editable: boolean; questions: Q[]; answers: AnswerMap; carried?: Record<string, string>; reviewerNote: string; reviewerComments: Record<string, string> };
 const TABS = ["Assessments", "Findings", "Documents", "Sub-processors", "Contracts"] as const;
 const STATUS: Record<string, string> = { SENT: "To answer", CHANGES_REQUESTED: "Changes requested", SUBMITTED: "Sent, being reviewed", APPROVED: "Approved", REJECTED: "Not accepted" };
 const err = (e: unknown) => (e instanceof ApiError ? e.message : "Something went wrong. Try again.");
@@ -108,7 +108,7 @@ function AnswerPage({ token, id, docs, onBack, say, fail }: { token: string; id:
       {a.reviewerNote && <Notice tone="warning">Your customer asked for changes: {a.reviewerNote}</Notice>}
       {a.status === "CHANGES_REQUESTED" && !a.reviewerNote && <Notice tone="warning">Your customer asked for changes. See the comments below.</Notice>}
       {!a.editable && <Notice tone="info">{STATUS[a.status] ?? a.status}. These answers can't be changed now.</Notice>}
-      <AssessmentForm qs={a.questions} answers={ans} onChange={(x) => { setAns(x); setDirty(true); }} docs={docs.filter((d) => d.status !== "REJECTED").map((d) => ({ id: d.id, title: d.title, kind: d.kind, validUntil: d.validUntil }))} editable={a.editable} reviewerComments={a.reviewerComments} />
+      <AssessmentForm qs={a.questions} answers={ans} onChange={(x) => { setAns(x); setDirty(true); }} docs={docs.filter((d) => d.status !== "REJECTED").map((d) => ({ id: d.id, title: d.title, kind: d.kind, validUntil: d.validUntil }))} editable={a.editable} reviewerComments={a.reviewerComments} carried={a.carried} />
       {a.editable && (
         <div className="flex flex-col gap-3 rounded-xl border border-rule bg-surface p-4">
           <label className="flex flex-col gap-1.5 text-sm font-semibold">Your name

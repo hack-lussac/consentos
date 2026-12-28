@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { AgencyBrand, AgencyFooter } from "./consultant";
 import { useQuery } from "@tanstack/react-query";
 import { useParams } from "react-router-dom";
 import "./dashboard.css";
@@ -39,6 +40,7 @@ export function ComplianceReportPage() {
       {q.isLoading && <p className="text-sm text-muted">Building the report…</p>}
       {r && (
         <article className="mx-auto flex w-full max-w-4xl flex-col gap-7 rounded-2xl border border-rule bg-surface p-8 print:max-w-none print:border-0 print:p-0">
+          <AgencyBrand />
           <header className="flex flex-wrap items-end justify-between gap-4 border-b border-rule pb-5">
             <div>
               <p className="text-sm text-muted">Compliance report</p>
@@ -120,6 +122,7 @@ export function ComplianceReportPage() {
           <footer className="border-t border-rule pt-4 text-xs text-muted">
             Produced by ANTIMORA from live data on the date above. These are operational indicators to support your own compliance work. They are not legal advice and not a certification.
           </footer>
+          <AgencyFooter />
         </article>
       )}
     </div>

@@ -7,12 +7,13 @@ import { useCan } from "../lib/hooks";
 import { errorText, Panel } from "./dpdp-readiness";
 import { fmtDateTime } from "../lib/format";
 import { ForDevelopers } from "../components/help";
+import { ConsentManagerGuide, ConsentManagerTools, HealthList, type Health } from "../components/ConsentManagerTools";
 import { Loading } from "../components/Loading";
 
 type Manager = {
   id: string; name: string; registrationNo: string; websiteId: string; websiteName: string; callbackUrl: string | null;
   purposeMap: Record<string, string>; status: "ACTIVE" | "PAUSED"; receivedCount: number; lastEventAt: string | null; createdAt: string;
-  people: number; rejected7: number; failedOut: number; pendingOut: number;
+  people: number; rejected7: number; failedOut: number; pendingOut: number; health: Health;
 };
 type Ev = { id: string; direction: "IN" | "OUT"; externalId: string; type: string; artefactId: string | null; purposes: { id: string; status: string }[]; status: string; error: string | null; attempts: number; createdAt: string };
 type Form = { name: string; registrationNo: string; websiteId: string; callbackUrl: string; rows: { cm: string; key: string }[]; status?: "ACTIVE" | "PAUSED" };
@@ -39,6 +40,8 @@ export function DpdpConsentManagersPage() {
   const [flash, setFlash] = useState<{ tone: "success" | "error"; text: string } | null>(null);
   const [secret, setSecret] = useState<{ id: string; name: string; value: string } | null>(null);
   const [open, setOpen] = useState<string | null>(null);
+  const [guide, setGuide] = useState<string | null>(null);
+  const [tools, setTools] = useState<string | null>(null);
 
   const body = (f: Form) => ({
     name: f.name.trim(), registrationNo: f.registrationNo.trim(), websiteId: f.websiteId, callbackUrl: f.callbackUrl.trim() || null,
@@ -100,12 +103,7 @@ export function DpdpConsentManagersPage() {
         )}
         <ul className="flex flex-col gap-3">
           {list.data?.map((m) => {
-            const issues = [
-              m.status === "PAUSED" && "Paused: its events are refused.",
-              m.rejected7 > 0 && `${m.rejected7} event${m.rejected7 === 1 ? "" : "s"} refused in the last 7 days.`,
-              m.failedOut > 0 && `${m.failedOut} change${m.failedOut === 1 ? "" : "s"} could not be passed back.`,
-              !m.callbackUrl && "No callback address: changes people make with you directly are not passed back.",
-            ].filter(Boolean) as string[];
+            const state = m.health.state;
             return (
               <li key={m.id} className="rounded-lg border border-rule p-4">
                 <div className="flex flex-wrap items-start justify-between gap-3">
@@ -116,11 +114,13 @@ export function DpdpConsentManagersPage() {
                       {m.lastEventAt ? ` · last ${fmtDateTime(m.lastEventAt)}` : ""}{m.pendingOut ? ` · ${m.pendingOut} waiting to be passed back` : ""}
                     </p>
                   </div>
-                  <Badge tone={m.status === "ACTIVE" ? (issues.length ? "caution" : "notary") : "neutral"}>{m.status === "ACTIVE" ? (issues.length ? "Check" : "Active") : "Paused"}</Badge>
+                  <Badge tone={state === "OK" ? "notary" : state === "ATTENTION" ? "caution" : "neutral"}>{state === "OK" ? "Working" : state === "ATTENTION" ? "Needs attention" : state === "PAUSED" ? "Paused" : "Waiting for first event"}</Badge>
                 </div>
-                {issues.length > 0 && <ul className="mt-2 list-disc pl-5 text-sm text-ink">{issues.map((t) => <li key={t}>{t}</li>)}</ul>}
+                <HealthList health={m.health} />
                 <div className="mt-3 flex flex-wrap gap-2">
                   <Button variant="secondary" onClick={() => setOpen(open === m.id ? null : m.id)} aria-expanded={open === m.id}>{open === m.id ? "Hide activity" : "Activity"}</Button>
+                  <Button variant="secondary" onClick={() => setGuide(guide === m.id ? null : m.id)} aria-expanded={guide === m.id}>{guide === m.id ? "Hide guide" : "Guide"}</Button>
+                  {manage && <Button variant="secondary" onClick={() => setTools(tools === m.id ? null : m.id)} aria-expanded={tools === m.id}>{tools === m.id ? "Hide tests" : "Test"}</Button>}
                   {manage && <>
                     <Button variant="secondary" onClick={() => { setForm(toForm(m)); setEditing(m.id); setErr(null); }}>Edit</Button>
                     <Button variant="secondary" disabled={toggle.isPending} onClick={() => toggle.mutate(m)}>{m.status === "ACTIVE" ? "Pause" : "Resume"}</Button>
@@ -128,6 +128,8 @@ export function DpdpConsentManagersPage() {
                     <Button variant="danger" disabled={remove.isPending} onClick={() => { if (window.confirm(`Disconnect ${m.name}? Consent already recorded stays in your log.`)) remove.mutate(m); }}>Disconnect</Button>
                   </>}
                 </div>
+                {guide === m.id && <ConsentManagerGuide origin={origin} id={m.id} />}
+                {tools === m.id && manage && <ConsentManagerTools base={base} id={m.id} hasCallback={!!m.callbackUrl} />}
                 {open === m.id && <Activity orgId={orgId} id={m.id} />}
               </li>
             );

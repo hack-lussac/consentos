@@ -51,6 +51,7 @@ describe("PermissionResolver security", () => {
         callback({
           membership: { findFirst },
           $queryRaw: queryRaw,
+          $executeRaw: vi.fn().mockResolvedValue(1),
         }),
     );
 
@@ -73,13 +74,29 @@ describe("PermissionResolver security", () => {
     expect(findFirst).toHaveBeenCalledTimes(2);
   });
 
-  it("returns null for a user who is not an active member", async () => {
+  it("returns null for a user who is not an active member and has no support grant", async () => {
     findFirst.mockResolvedValue(null);
+    queryRaw.mockResolvedValue([]);
 
     expect(await resolver.resolve(ORG_ID, USER_ID)).toBeNull();
     expect(await resolver.resolve(ORG_ID, USER_ID)).toBeNull();
 
     expect(findFirst).toHaveBeenCalledTimes(2);
+  });
+
+  it("gives a platform user with an approved grant read-only permissions, and never write ones", async () => {
+    findFirst.mockResolvedValue(null);
+    queryRaw.mockResolvedValue([{ id: "g1", level: "read", orgStatus: "active" }]);
+    const ctx = await resolver.resolve(ORG_ID, USER_ID);
+    expect(ctx?.roleKey).toBe("support_read");
+    expect([...ctx!.permissions].length).toBeGreaterThan(0);
+    expect([...ctx!.permissions].every((p) => p.endsWith(":read"))).toBe(true);
+  });
+
+  it("does not let a support grant open a suspended organization", async () => {
+    findFirst.mockResolvedValue(null);
+    queryRaw.mockResolvedValue([{ id: "g1", level: "read", orgStatus: "suspended" }]);
+    await expect(resolver.resolve(ORG_ID, USER_ID)).rejects.toBeInstanceOf(OrganizationSuspendedError);
   });
 
   it("refuses a member whose email domain is outside the organization's domain lock", async () => {

@@ -7,3 +7,4 @@ export { DpdpProtector } from "./dpdp.crypto.js";
 export { dpdpRouter, dpdpMachineRouter, dpdpPublicRouter } from "./dpdp.routes.js";
 export * from "./dpdp.rules.js";
 export { SiteScanService } from "./site-scan.service.js";
+export { consentModeRouter } from "./consent-mode.routes.js";
