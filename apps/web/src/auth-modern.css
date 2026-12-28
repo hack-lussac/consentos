@@ -1,0 +1,19 @@
+/* Sign-in / sign-up screens: a dark, animated brand panel beside a clean form card. */
+.auth-hero { position: relative; isolation: isolate; background: #070b1a; color: #fff; }
+.auth-hero::before, .auth-hero::after { content: ""; position: absolute; border-radius: 9999px; filter: blur(80px); z-index: -1; opacity: .55; }
+.auth-hero::before { width: 32rem; height: 32rem; left: -10rem; top: -8rem; background: radial-gradient(circle, #6366f1, transparent 65%); animation: auth-drift 18s ease-in-out infinite alternate; }
+.auth-hero::after { width: 28rem; height: 28rem; right: -9rem; bottom: -9rem; background: radial-gradient(circle, #06b6d4, transparent 65%); animation: auth-drift 22s ease-in-out infinite alternate-reverse; }
+.auth-grid { position: absolute; inset: 0; z-index: -1; opacity: .35;
+  background-image: linear-gradient(rgba(255,255,255,.06) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.06) 1px, transparent 1px);
+  background-size: 44px 44px; -webkit-mask-image: radial-gradient(ellipse at 40% 40%, #000 30%, transparent 75%); mask-image: radial-gradient(ellipse at 40% 40%, #000 30%, transparent 75%); }
+.auth-headline { background: linear-gradient(120deg, #fff 30%, #a5b4fc 70%, #67e8f9); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.auth-feature { display: flex; gap: .85rem; align-items: flex-start; padding: .85rem 1rem; border-radius: .9rem; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.09); backdrop-filter: blur(8px); }
+.auth-feature svg { flex: none; width: 1.25rem; height: 1.25rem; margin-top: .15rem; color: #a5b4fc; }
+.auth-chip { display: inline-flex; align-items: center; gap: .4rem; padding: .3rem .7rem; border-radius: 9999px; font-size: .75rem; font-weight: 600; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.14); color: rgba(255,255,255,.85); }
+.auth-chip i { width: .45rem; height: .45rem; border-radius: 9999px; background: #34d399; box-shadow: 0 0 0 3px rgba(52,211,153,.2); }
+.auth-logo { display: grid; place-items: center; width: 2.25rem; height: 2.25rem; border-radius: .7rem; background: linear-gradient(135deg, #6366f1, #06b6d4); box-shadow: 0 8px 24px -8px #6366f1; }
+.auth-main { position: relative; background: radial-gradient(60rem 30rem at 100% 0%, rgb(99 102 241 / .08), transparent 60%), rgb(var(--paper)); }
+.auth-card { width: 100%; max-width: 28rem; padding: 2.25rem; border-radius: 1.25rem; background: rgb(var(--surface)); border: 1px solid rgb(var(--rule)); box-shadow: 0 1px 2px rgb(15 23 42 / .04), 0 24px 60px -28px rgb(30 27 75 / .35); }
+.auth-card input:focus-visible { outline: none; box-shadow: 0 0 0 3px rgb(99 102 241 / .28); border-color: #6366f1; }
+@keyframes auth-drift { from { transform: translate3d(0,0,0) scale(1); } to { transform: translate3d(3rem,2rem,0) scale(1.12); } }
+@media (prefers-reduced-motion: reduce) { .auth-hero::before, .auth-hero::after { animation: none; } }

@@ -13,14 +13,13 @@ export type NavPage = {
   children?: NavPage[];
 };
 export type NavSection = { title?: string; pages: NavPage[] };
-const FOLDABLE = new Set(["Connect", "Organization"]);
+const FOLDABLE = new Set(["Connect and automate", "Organization"]);
 
 export const NAV: NavSection[] = [
   { pages: [
     { label: "Start here", path: "/start", icon: "compass", also: ["/onboarding"], hint: "Every step in order" },
-    { label: "Dashboard", path: "/dashboard", icon: "dashboard", hint: "Charts, trends and the report" },
     { label: "Overview", path: "", icon: "overview", hint: "To-dos and website status today" },
-    { label: "Training and policies", path: "/training", icon: "doc", hint: "Policies to read and sign, and short trainings" },
+    { label: "Dashboard", path: "/dashboard", icon: "dashboard", hint: "Charts, trends and the report" },
   ] },
   { title: "1 · Set up", pages: [
     { label: "Websites", path: "/websites", icon: "globe", hint: "Add a website and get the one-line code" },
@@ -30,20 +29,23 @@ export const NAV: NavSection[] = [
       { label: "Cookie policy page", path: "/cookie-policy", hint: "The public list of cookies, with versions" },
       { label: "Vendor directory", path: "/cookie-vendors", hint: "Who sets each cookie" },
     ] },
-    { label: "Privacy notice", path: "/dpdp/notice", icon: "doc", permission: "compliance:read", hint: "What you collect and why (DPDP)" },
-    { label: "Keep and delete data", path: "/dpdp/retention", icon: "hourglass", permission: "compliance:read", hint: "How long data is kept, and erasure" },
     { label: "Banner", path: "/banner", icon: "palette", children: [
       { label: "Design and rules", path: "/banner", hint: "Look, languages and rules per country" },
       { label: "Banner analytics", path: "/banner-analytics", hint: "Choices and A/B tests" },
       { label: "Advanced: ad networks", path: "/iab", hint: "IAB TCF and GPP. Only for websites selling ads through ad exchanges" },
     ] },
+    { label: "Privacy notice", path: "/dpdp/notice", icon: "doc", permission: "compliance:read", hint: "What you collect and why (DPDP)" },
   ] },
-  { title: "2 · Every day", pages: [
+  { title: "2 · Collect consent", pages: [
     { label: "Consent records", path: "/consent", icon: "consent", permission: "consent:read", hint: "Proof of every visitor's choice", children: [
       { label: "Records", path: "/consent", permission: "consent:read", hint: "Find a person, record a choice by hand, check the chain" },
       { label: "Proof report", path: "/consent-proof", permission: "consent:read", hint: "A printable report and a spreadsheet of every decision" },
       { label: "QR consent", path: "/consent-qr", permission: "website:read", hint: "Printable codes that collect consent in a shop or at an event" },
     ] },
+    { label: "Parental consent", path: "/dpdp/guardians", icon: "family", permission: "compliance:read", hint: "Parents and guardians agree for children" },
+    { label: "Consent Managers", path: "/dpdp/consent-managers", icon: "handshake", permission: "compliance:read", hint: "Consent people give through a registered Consent Manager" },
+  ] },
+  { title: "3 · Rights and incidents", pages: [
     { label: "Privacy requests", path: "/privacy", icon: "inbox", children: [
       { label: "Requests", path: "/privacy", permission: "privacy_ops:read", hint: "People asking to see, correct or delete data" },
       { label: "Grievances", path: "/privacy/grievances", permission: "privacy_ops:read", hint: "Complaints from people, most urgent first, with deadlines and decisions" },
@@ -51,41 +53,53 @@ export const NAV: NavSection[] = [
       { label: "Reply templates", path: "/privacy-templates", permission: "privacy_ops:read", hint: "Ready-made messages to the person" },
       { label: "Find a person", path: "/person-report", permission: "privacy_ops:manage", hint: "Everything held on one person, in every database and connected system" },
     ] },
-    { label: "Parental consent", path: "/dpdp/guardians", icon: "family", permission: "compliance:read", hint: "Parents and guardians agree for children" },
-    { label: "Consent Managers", path: "/dpdp/consent-managers", icon: "handshake", permission: "compliance:read", hint: "Consent people give through a registered Consent Manager" },
+    { label: "Customer systems", path: "/data-connections", icon: "radar", permission: "privacy_ops:read", hint: "Shopify, HubSpot, Salesforce: find and delete a person's data" },
+    { label: "Keep and delete data", path: "/dpdp/retention", icon: "hourglass", permission: "compliance:read", hint: "How long data is kept, and erasure" },
     { label: "Data breaches", path: "/breaches", icon: "alert", permission: "compliance:read", also: ["/breaches/*"], hint: "Report and handle a data leak" },
     { label: "Breach alerts", path: "/breach-alerts", icon: "radar", permission: "compliance:read", hint: "Warning signs found automatically" },
   ] },
-  { title: "3 · Check and prove", pages: [
-    { label: "Compliance", path: "/dpdp", icon: "scale", children: [
+  { title: "4 · Govern", pages: [
+    { label: "Readiness and scans", path: "/dpdp", icon: "scale", children: [
       { label: "DPDP readiness", path: "/dpdp", permission: "compliance:read", hint: "What is still missing for Indian law" },
       { label: "DPDP website scan", path: "/dpdp/scan", permission: "compliance:read", hint: "Score any website against DPDP basics" },
       { label: "Data discovery", path: "/data-discovery", permission: "compliance:read", hint: "Find where personal data lives in databases, files and forms" },
+      { label: "Compliance score", path: "/compliance/posture", permission: "compliance:read", hint: "Automatic checks of live data" },
+    ] },
+    { label: "Records and risks", path: "/compliance", icon: "ledger", children: [
+      { label: "Records and risks", path: "/compliance", permission: "compliance:read", hint: "Data list, risks, deep reviews, law checklist" },
+      { label: "Compliance tasks", path: "/compliance-tasks", permission: "compliance:read", hint: "Everything that needs a person: findings, assessments, evidence" },
+      { label: "Assessments and evidence", path: "/compliance/manage", permission: "compliance:read", hint: "Self-assessments, controls, evidence and approvals" },
+    ] },
+    { label: "Policies and documents", path: "/documents", icon: "doc", children: [
+      { label: "Documents", path: "/documents", permission: "compliance:read", hint: "Policies, agreements and certificates, with versions and expiry dates" },
+      { label: "Training and policies", path: "/training", hint: "Policies to read and sign, and short trainings" },
+    ] },
+  ] },
+  { title: "5 · Vendors and trust", pages: [
+    { label: "Vendors", path: "/vendors", icon: "people", children: [
       { label: "Vendors", path: "/vendors", permission: "compliance:read", hint: "Who handles personal data for you: agreements, security checks, renewals" },
       { label: "Vendor risk", path: "/vendor-risk", permission: "compliance:read", hint: "Risk, findings, contracts and approvals across all vendors" },
-      { label: "Documents", path: "/documents", permission: "compliance:read", hint: "Policies, agreements and certificates, with versions and expiry dates" },
-      { label: "Trust Center", path: "/trust-center", permission: "compliance:read", hint: "A public page showing customers how you protect their data" },
-      { label: "Records and risks", path: "/compliance", permission: "compliance:read", hint: "Data list, risks, deep reviews, law checklist" },
+    ] },
+    { label: "Trust Center", path: "/trust-center", icon: "badge", permission: "compliance:read", hint: "A public page showing customers how you protect their data" },
+  ] },
+  { title: "6 · Audit and proof", pages: [
+    { label: "Audit and reports", path: "/audit-pack", icon: "badge", children: [
       { label: "Audit report", path: "/audit-pack", permission: "compliance:read", hint: "One printable report with the evidence from every part, for an auditor" },
       { label: "Audits and findings", path: "/audit-pack/programme", permission: "compliance:read", hint: "Plan audits, record what they find and track each fix until it is checked" },
       { label: "Scheduled reports", path: "/audit-pack/schedules", permission: "compliance:read", hint: "Email the board pack as a PDF every week, month or quarter" },
-      { label: "Compliance score", path: "/compliance/posture", permission: "compliance:read", hint: "Automatic checks of live data" },
-      { label: "Compliance tasks", path: "/compliance-tasks", permission: "compliance:read", hint: "Everything that needs a person: findings, assessments, evidence" },
-      { label: "Assessments and evidence", path: "/compliance/manage", permission: "compliance:read", hint: "Self-assessments, controls, evidence and approvals" },
       { label: "Compliance report", path: "/compliance-report", permission: "compliance:read", hint: "One printable report for a board or an auditor" },
     ] },
     { label: "Activity log", path: "/audit", icon: "ledger", permission: "audit_log:read", hint: "Who did what, tamper-evident" },
   ] },
-  { title: "Connect", pages: [
+  { title: "Connect and automate", pages: [
     { label: "Integrations", path: "/integrations", icon: "plug", hint: "Webhooks and connected apps" },
-    { label: "Customer systems", path: "/data-connections", icon: "radar", permission: "privacy_ops:read", hint: "Shopify, HubSpot, Salesforce: find and delete a person's data" },
+    { label: "Automation", path: "/automation", icon: "workflow", permission: "compliance:read", hint: "What runs on its own, weekly summary and system health" },
     { label: "Developer portal", path: "/developer", icon: "code", hint: "API keys and documentation" },
   ] },
   { title: "Organization", pages: [
     { label: "Members", path: "/members", icon: "people", permission: "member:read" },
     { label: "Roles", path: "/roles", icon: "key", permission: "role:read" },
     { label: "Access and domains", path: "/access", icon: "lock", permission: "organization:read", hint: "Company email lock and your own sign-in address" },
-    { label: "Automation", path: "/automation", icon: "workflow", permission: "compliance:read", hint: "What runs on its own, weekly summary and system health" },
     { label: "Plan", path: "/plan", icon: "badge", permission: "organization:read", hint: "Your plan, what you use and upgrades" },
   ] },
 ];

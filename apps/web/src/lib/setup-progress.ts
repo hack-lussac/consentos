@@ -53,7 +53,7 @@ export function useSetupProgress(orgId: string) {
       ],
     },
     {
-      title: "Every day (mostly automatic)",
+      title: "Collect and respond (mostly automatic)",
       intro: "ANTIMORA runs these by itself. Look here when something needs you.",
       steps: [
         { title: "Visitors' choices are recorded", what: "Every accept, reject and change is saved as proof.", why: "If anyone asks, you can show who agreed to what and when.",
@@ -69,7 +69,7 @@ export function useSetupProgress(orgId: string) {
       ],
     },
     {
-      title: "Check and prove (monthly)",
+      title: "Govern and prove (monthly)",
       intro: "Use these to find gaps and show auditors or customers that you comply.",
       steps: [
         { title: "Test your website like a visitor", what: "Clicks Reject, Accept and the privacy signal on your pages and reports anything that still tracks.", why: "Finds problems a scan can miss.",

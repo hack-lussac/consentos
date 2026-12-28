@@ -1,3 +1,4 @@
+import "../auth-modern.css";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { forgotPasswordSchema, loginSchema, registerSchema, resetPasswordSchema } from "@consentos/validation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -38,38 +39,62 @@ function useFragmentToken(): string | null {
   return token;
 }
 
+const FEATURES: { title: string; text: string; icon: ReactNode }[] = [
+  { title: "Signed consent receipts", text: "Every choice is stored as proof you can show a regulator.",
+    icon: <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M10 3 4 5.5v4.2c0 3.6 2.5 6.3 6 7.3 3.5-1 6-3.7 6-7.3V5.5L10 3Z" /><path d="m7.5 10 1.8 1.8 3.4-3.6" /></svg> },
+  { title: "Automatic cookie scans", text: "Find every cookie and tracker, and catch tracking before consent.",
+    icon: <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="9" cy="9" r="5.5" /><path d="m13 13 4 4" /></svg> },
+  { title: "Privacy requests on time", text: "Deadlines, reminders and replies for every access or erasure request.",
+    icon: <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="7" /><path d="M10 6v4.2l2.8 1.8" /></svg> },
+];
+
 export function AuthFrame({ title, children, footer }: { title: string; children: ReactNode; footer?: ReactNode }) {
   return (
-    <div className="grid min-h-screen lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
-      <aside className="relative hidden flex-col justify-between overflow-hidden bg-navy p-12 text-white lg:flex">
-        <p className="text-lg font-bold tracking-tight">
-          ANTI<span className="text-seal">MORA</span>
-        </p>
-        <div className="max-w-md">
-          <span aria-hidden="true" className="mb-8 grid h-16 w-16 place-items-center rounded-full border-2 border-seal">
-            <span className="grid h-12 w-12 place-items-center rounded-full border border-dashed border-seal/60">
-              <svg viewBox="0 0 20 20" className="h-6 w-6 text-seal" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M10 3 4 5.5v4.2c0 3.6 2.5 6.3 6 7.3 3.5-1 6-3.7 6-7.3V5.5L10 3Z" /><path d="m7.5 10 1.8 1.8 3.4-3.6" />
-              </svg>
-            </span>
+    <div className="grid min-h-screen lg:grid-cols-[minmax(0,6fr)_minmax(0,5fr)]">
+      <aside className="auth-hero hidden flex-col justify-between overflow-hidden p-12 lg:flex">
+        <div className="auth-grid" aria-hidden="true" />
+        <p className="flex items-center gap-3 text-xl font-bold tracking-tight">
+          <span className="auth-logo" aria-hidden="true">
+            <svg viewBox="0 0 20 20" className="h-5 w-5 text-white" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M10 3 4 5.5v4.2c0 3.6 2.5 6.3 6 7.3 3.5-1 6-3.7 6-7.3V5.5L10 3Z" /><path d="m7.5 10 1.8 1.8 3.4-3.6" /></svg>
           </span>
-          <h2 className="text-3xl font-bold leading-tight tracking-tight">Every consent, cookie and privacy request, on record.</h2>
-          <p className="mt-4 text-base leading-7 text-white/70">
-            Signed consent receipts, automatic cookie scans and request deadlines for the DPDP Act and GDPR, in one place.
-          </p>
+          <span>ANTI<span className="text-indigo-300">MORA</span></span>
+        </p>
+        <div className="max-w-xl">
+          <div className="mb-6 flex flex-wrap gap-2">
+            <span className="auth-chip"><i />DPDP Act</span>
+            <span className="auth-chip"><i />GDPR</span>
+          </div>
+          <h2 className="auth-headline text-5xl font-bold leading-[1.1] tracking-tight">Privacy and consent, on record.</h2>
+          <p className="mt-5 text-lg leading-8 text-white/70">One place for consent, cookies and privacy requests, built for the DPDP Act and GDPR.</p>
+          <ul className="mt-9 grid gap-3">
+            {FEATURES.map((f) => (
+              <li key={f.title} className="auth-feature">
+                {f.icon}
+                <span>
+                  <span className="block text-sm font-semibold text-white">{f.title}</span>
+                  <span className="block text-sm leading-6 text-white/60">{f.text}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
         </div>
         <p className="text-sm text-white/50">Records are hash-chained, so any change to history is detectable.</p>
       </aside>
-      <main className="mx-auto flex w-full max-w-md flex-col justify-center gap-8 px-6 py-12">
-        <div>
-          <p className="text-sm font-bold tracking-tight lg:hidden">
-            ANTI<span className="text-seal">MORA</span>
-          </p>
-          <h1 className="mt-1 text-display">{title}</h1>
+      <main className="auth-main flex items-center justify-center px-5 py-10">
+        <div className="auth-card flex flex-col gap-7">
+          <div>
+            <p className="mb-3 flex items-center gap-2 text-base font-bold tracking-tight lg:hidden">
+              <span className="auth-logo !h-8 !w-8 !rounded-lg" aria-hidden="true">
+                <svg viewBox="0 0 20 20" className="h-4 w-4 text-white" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M10 3 4 5.5v4.2c0 3.6 2.5 6.3 6 7.3 3.5-1 6-3.7 6-7.3V5.5L10 3Z" /><path d="m7.5 10 1.8 1.8 3.4-3.6" /></svg>
+              </span>
+              <span>ANTI<span className="text-seal">MORA</span></span>
+            </p>
+            <h1 className="mt-1 text-display">{title}</h1>
+          </div>
+          {children}
+          {footer && <div className="text-sm text-muted">{footer}</div>}
+          <LegalLinks />
         </div>
-        {children}
-        {footer && <div className="text-sm text-muted">{footer}</div>}
-        <LegalLinks />
       </main>
     </div>
   );
