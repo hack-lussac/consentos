@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useParams } from "react-router-dom";
-import { Badge, Button, Empty, Notice, PageHeader, Section, SelectField } from "../components/ui";
+import { Badge, Button, Empty, Notice, PageHeader, Section, SelectField, TextField } from "../components/ui";
 import { api, ApiError } from "../lib/api";
 import { useCan } from "../lib/hooks";
 import { fmtDateTime } from "../lib/format";
 
-type Settings = { weeklySummary: boolean; summaryDay: number; autopilot: boolean; lastSummaryAt: string | null; lastSummaryScore: number | null; lastAutopilotAt: string | null; autoRequests: boolean; autoVendors: boolean; autoTasks: boolean; monthlyReport: boolean; lastReportAt: string | null };
+type Settings = { weeklySummary: boolean; summaryDay: number; autopilot: boolean; lastSummaryAt: string | null; lastSummaryScore: number | null; lastAutopilotAt: string | null; autoRequests: boolean; autoVendors: boolean; autoTasks: boolean; monthlyReport: boolean; lastReportAt: string | null; alertEmails: string[] };
 type Check = { key: string; label: string; level: "OK" | "WARN" | "PROBLEM"; text: string };
 type Data = { settings: Settings; log: { id: string; kind: string; detail: string; at: string }[]; health: { checks: Check[]; workerAt: string | null; status: "OK" | "WARN" | "PROBLEM" } };
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -23,9 +23,51 @@ function Toggle({ checked, onChange, disabled, label, hint }: { checked: boolean
   );
 }
 
+/** Extra addresses that receive the weekly summary, the monthly report and support-access notices, besides the people who manage compliance. */
+function AlertEmails({ orgId, list, canEdit, onDone }: { orgId: string; list: string[]; canEdit: boolean; onDone: (m: { tone: "success" | "error"; text: string }) => void }) {
+  const qc = useQueryClient();
+  const [value, setValue] = useState("");
+  const put = useMutation({
+    mutationFn: (emails: string[]) => api.request<{ alertEmails: string[] }>("PUT", `/organizations/${orgId}/automation/alert-emails`, { emails }),
+    onSuccess: () => { setValue(""); qc.invalidateQueries({ queryKey: ["automation", orgId] }); onDone({ tone: "success", text: "Alert emails saved." }); },
+    onError: (e) => onDone({ tone: "error", text: errorText(e) }),
+  });
+  const test = useMutation({
+    mutationFn: (email: string) => api.post<{ sent: boolean }>(`/organizations/${orgId}/automation/alert-emails/test`, { email }),
+    onSuccess: (r) => onDone(r.sent ? { tone: "success", text: "Test sent. Check that inbox in a minute." } : { tone: "error", text: "Nothing was sent. Email may not be set up yet; see System health below." }),
+    onError: (e) => onDone({ tone: "error", text: errorText(e) }),
+  });
+  return (
+    <Section title="Alert emails" description="Extra addresses that get the weekly summary, the monthly report and support-access notices, as well as the people who manage compliance here. Up to 5.">
+      {list.length === 0 && <p className="text-sm text-muted">No extra addresses yet. Only the people who manage compliance are emailed.</p>}
+      <ul className="flex flex-col gap-2">
+        {list.map((e) => (
+          <li key={e} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-rule px-3 py-2">
+            <span className="break-all text-sm font-semibold">{e}</span>
+            {canEdit && (
+              <span className="flex gap-2">
+                <Button variant="secondary" disabled={test.isPending} onClick={() => test.mutate(e)}>Send test</Button>
+                <Button variant="danger" disabled={put.isPending} onClick={() => put.mutate(list.filter((x) => x !== e))}>Remove</Button>
+              </span>
+            )}
+          </li>
+        ))}
+      </ul>
+      {canEdit && list.length < 5 && (
+        <form className="flex flex-wrap items-end gap-3" onSubmit={(ev) => { ev.preventDefault(); if (value.trim()) put.mutate([...list, value.trim()]); }}>
+          <div className="min-w-[16rem] flex-1"><TextField label="Add an email address" type="email" value={value} onChange={(ev) => setValue(ev.target.value)} placeholder="alerts@yourcompany.com" /></div>
+          <Button type="submit" disabled={put.isPending || !value.trim()}>{put.isPending ? "Saving…" : "Add"}</Button>
+        </form>
+      )}
+      {!canEdit && <p className="text-sm text-muted">Only people who can change organization settings can edit this list.</p>}
+    </Section>
+  );
+}
+
 export function AutomationPage() {
   const { orgId = "" } = useParams();
   const manage = useCan(orgId)("compliance:manage");
+  const canAlert = useCan(orgId)("organization:update");
   const qc = useQueryClient();
   const [flash, setFlash] = useState<{ tone: "success" | "error"; text: string } | null>(null);
   const q = useQuery({ queryKey: ["automation", orgId], queryFn: () => api.get<Data>(`/organizations/${orgId}/automation`), refetchInterval: 60_000 });
@@ -81,6 +123,7 @@ export function AutomationPage() {
               <p className="text-sm text-muted">{d.settings.lastSummaryAt ? `Last sent ${fmtDateTime(d.settings.lastSummaryAt)}${d.settings.lastSummaryScore !== null ? `, score ${d.settings.lastSummaryScore}` : ""}.` : "Not sent yet."}</p>
             </Section>
           </div>
+          <AlertEmails orgId={orgId} list={d.settings.alertEmails} canEdit={canAlert} onDone={setFlash} />
           <Section title="System health" description="A daily self-check of the parts that run behind the scenes."
             actions={<Badge tone={tone(d.health.status)}>{d.health.status === "OK" ? "All good" : d.health.status === "WARN" ? "Needs setup" : "Problem found"}</Badge>}>
             <ul className="divide-y divide-rule">

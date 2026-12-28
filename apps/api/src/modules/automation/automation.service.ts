@@ -1,5 +1,7 @@
 import { backupHealth } from "../backups/index.js";
 import { withTenant, type Db, type TenantTx } from "../../database/index.js";
+import { cleanAlertEmails, withAlertEmails } from "./alert-emails.js";
+import { BadRequestError, RateLimitedError } from "../../common/errors.js";
 import { uuidv7 } from "../../utils/uuid.js";
 import type { AuditService } from "../audit/index.js";
 import type { EmailSender } from "../notifications/index.js";
@@ -31,6 +33,7 @@ export function firstPublicOrigin(origins: string[]): string | null {
 export interface Settings {
   weeklySummary: boolean; summaryDay: number; autopilot: boolean; lastSummaryAt: string | null; lastSummaryScore: number | null; lastAutopilotAt: string | null;
   autoRequests: boolean; autoVendors: boolean; autoTasks: boolean; monthlyReport: boolean; lastReportAt: string | null;
+  alertEmails: string[];
 }
 export interface HealthCheck { key: string; label: string; level: "OK" | "WARN" | "PROBLEM"; text: string }
 
@@ -121,12 +124,12 @@ export class AutomationService {
   private tx<T>(orgId: string, a: Actor, fn: (tx: TenantTx) => Promise<T>) { return withTenant(this.db, { organizationId: orgId, userId: a.userId }, fn); }
 
   async settings(orgId: string, a: Actor): Promise<Settings> {
-    const [r] = await this.tx(orgId, a, (tx) => tx.$queryRaw<{ ws: boolean; d: number; ap: boolean; ls: Date | null; sc: number | null; la: Date | null; rq: boolean; vn: boolean; tk: boolean; mr: boolean; lr: Date | null }[]>`
+    const [r] = await this.tx(orgId, a, (tx) => tx.$queryRaw<{ ws: boolean; d: number; ap: boolean; ls: Date | null; sc: number | null; la: Date | null; rq: boolean; vn: boolean; tk: boolean; mr: boolean; lr: Date | null; ae: string[] | null }[]>`
       SELECT weekly_summary AS ws, summary_day AS d, autopilot AS ap, last_summary_at AS ls, last_summary_score AS sc, last_autopilot_at AS la,
-             auto_requests AS rq, auto_vendors AS vn, auto_tasks AS tk, monthly_report AS mr, last_report_at AS lr FROM automation_settings WHERE organization_id = ${orgId}::uuid`);
+             auto_requests AS rq, auto_vendors AS vn, auto_tasks AS tk, monthly_report AS mr, last_report_at AS lr, alert_emails AS ae FROM automation_settings WHERE organization_id = ${orgId}::uuid`);
     return {
       weeklySummary: r?.ws ?? true, summaryDay: r?.d ?? 1, autopilot: r?.ap ?? true, lastSummaryAt: r?.ls?.toISOString() ?? null, lastSummaryScore: r?.sc ?? null, lastAutopilotAt: r?.la?.toISOString() ?? null,
-      autoRequests: r?.rq ?? true, autoVendors: r?.vn ?? true, autoTasks: r?.tk ?? true, monthlyReport: r?.mr ?? true, lastReportAt: r?.lr?.toISOString() ?? null,
+      autoRequests: r?.rq ?? true, autoVendors: r?.vn ?? true, autoTasks: r?.tk ?? true, monthlyReport: r?.mr ?? true, lastReportAt: r?.lr?.toISOString() ?? null, alertEmails: r?.ae ?? [],
     };
   }
 
@@ -141,6 +144,34 @@ export class AutomationService {
     });
     return this.settings(orgId, a);
   }
+
+  /** Replaces the extra alert addresses. Only the list is changed; the change is written to the audit trail. */
+  async saveAlertEmails(orgId: string, a: Actor, list: readonly string[]): Promise<string[]> {
+    const clean = cleanAlertEmails(list);
+    await this.tx(orgId, a, async (tx) => {
+      await tx.$executeRaw`INSERT INTO automation_settings (organization_id) VALUES (${orgId}::uuid) ON CONFLICT (organization_id) DO NOTHING`;
+      await tx.$executeRaw`UPDATE automation_settings SET alert_emails = ${clean}::text[], updated_at = now() WHERE organization_id = ${orgId}::uuid`;
+      await this.audit.record(tx, { organizationId: orgId, actorUserId: a.userId, requestId: a.requestId ?? null, sourceIp: a.ip ?? null, action: "automation.alert_emails_changed", resourceType: "automation_settings", resourceId: orgId, metadata: { count: clean.length } });
+    });
+    return clean;
+  }
+
+  private readonly lastAlertTest = new Map<string, number>();
+  /** Sends one short test message to one of the saved alert addresses (at most one every 30 seconds per company). */
+  async testAlertEmail(orgId: string, a: Actor, to: string): Promise<{ sent: boolean }> {
+    const [addr] = cleanAlertEmails([to]);
+    const saved = (await this.settings(orgId, a)).alertEmails;
+    if (!addr || !saved.includes(addr)) throw new BadRequestError("Save the address first, then send a test to it.");
+    const now = Date.now();
+    const last = this.lastAlertTest.get(orgId) ?? 0;
+    if (now - last < 30_000) throw new RateLimitedError(Math.ceil((30_000 - (now - last)) / 1000));
+    this.lastAlertTest.set(orgId, now);
+    if (!this.o.email) return { sent: false };
+    const [org] = await this.tx(orgId, a, (tx) => tx.$queryRaw<{ name: string }[]>`SELECT name FROM organizations WHERE id = ${orgId}::uuid`);
+    try { await this.mail({ email: addr, name: "" }, org?.name ?? "ANTIMORA", "ANTIMORA: test alert email", "This is a test. Your company chose this address to receive ANTIMORA alert emails: the weekly summary, the monthly report and support-access notices.\n\nNothing needs doing."); return { sent: true }; }
+    catch (e) { this.o.warn?.("alert email test failed", e); return { sent: false }; }
+  }
+  private async extras(orgId: string): Promise<string[]> { return (await this.settings(orgId, SYSTEM)).alertEmails; }
 
   async log(orgId: string, a: Actor, limit = 30) {
     return this.tx(orgId, a, (tx) => tx.$queryRaw<{ id: string; kind: string; detail: string; at: Date }[]>`
@@ -342,7 +373,7 @@ export class AutomationService {
   async sendSummary(orgId: string, now = new Date(), only?: { email: string; name: string }): Promise<{ sent: number }> {
     if (!this.o.email) return { sent: 0 };
     const { pack, week, prev, link } = await this.composeSummary(orgId, now);
-    const to = only ? [only] : await this.managers(orgId);
+    const to = only ? [only] : withAlertEmails(await this.managers(orgId), await this.extras(orgId));
     let sent = 0;
     for (const t of to) {
       const m = summaryText(pack, week, prev, link, t.email);
@@ -365,7 +396,7 @@ export class AutomationService {
     const pack = await this.pack.build({ orgId } as OrgContext, SYSTEM, "3m", now);
     const link = this.o.publicWebUrl ? `${this.o.publicWebUrl.replace(/\/+$/, "")}/o/${orgId}/audit-pack` : "";
     const m = reportText(pack, link);
-    const to = only ? [only] : await this.managers(orgId);
+    const to = only ? [only] : withAlertEmails(await this.managers(orgId), await this.extras(orgId));
     let sent = 0;
     for (const t of to) { try { await this.mail(t, pack.organization, m.subject, m.body); sent++; } catch (e) { this.o.warn?.("monthly report email failed", e); } }
     if (!only) {

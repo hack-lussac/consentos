@@ -6,12 +6,16 @@ import { orgContext, requirePermission, type PermissionResolver } from "../permi
 import type { Actor, AutomationService } from "./automation.service.js";
 
 const orgParams = z.object({ orgId: z.string().uuid() });
+const alertBody = z.strictObject({ emails: z.array(z.string().max(254)).max(10) });
+const testBody = z.strictObject({ email: z.string().max(254) });
 const settingsBody = z.strictObject({
   weeklySummary: z.boolean().optional(), summaryDay: z.number().int().min(0).max(6).optional(), autopilot: z.boolean().optional(),
   autoRequests: z.boolean().optional(), autoVendors: z.boolean().optional(), autoTasks: z.boolean().optional(), monthlyReport: z.boolean().optional(),
 });
 
 /**
+ * PUT  /organizations/:orgId/automation/alert-emails  the extra alert addresses (organization:update)
+ * POST /organizations/:orgId/automation/alert-emails/test  one test message to a saved address (organization:update)
  * GET  /organizations/:orgId/automation          settings, recent automatic actions, system health (compliance:read)
  * PUT  /organizations/:orgId/automation          change settings (compliance:manage)
  * POST /organizations/:orgId/automation/send-summary   emails the summary to the person asking (compliance:manage)
@@ -31,6 +35,12 @@ export function automationRouter(d: { service: AutomationService; authenticate: 
   });
   r.put(base, d.authenticate, inOrg, requirePermission("compliance:manage"), validate({ params: orgParams, body: settingsBody }), async (req, res, next) => {
     try { res.json(await d.service.saveSettings(req.org!.orgId, actor(req), req.body)); } catch (e) { next(e); }
+  });
+  r.put(`${base}/alert-emails`, d.authenticate, inOrg, requirePermission("organization:update"), validate({ params: orgParams, body: alertBody }), async (req, res, next) => {
+    try { res.json({ alertEmails: await d.service.saveAlertEmails(req.org!.orgId, actor(req), req.body.emails) }); } catch (e) { next(e); }
+  });
+  r.post(`${base}/alert-emails/test`, d.authenticate, inOrg, requirePermission("organization:update"), validate({ params: orgParams, body: testBody }), async (req, res, next) => {
+    try { res.json(await d.service.testAlertEmail(req.org!.orgId, actor(req), req.body.email)); } catch (e) { next(e); }
   });
   r.post(`${base}/send-summary`, d.authenticate, inOrg, requirePermission("compliance:manage"), validate({ params: orgParams }), async (req, res, next) => {
     try {

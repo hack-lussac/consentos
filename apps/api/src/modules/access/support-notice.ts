@@ -20,6 +20,9 @@ export async function notifySupportRequest(
          WHERE m.organization_id = ${req.orgId}::uuid AND m.status = 'active' AND rp.permission_key = 'organization:update'
            AND u.id <> ${req.staffUserId}::uuid LIMIT 10`;
       const [org] = await tx.$queryRaw<{ name: string }[]>`SELECT name FROM organizations WHERE id = ${req.orgId}::uuid`;
+      const [ex] = await tx.$queryRaw<{ e: string[] }[]>`SELECT alert_emails AS e FROM automation_settings WHERE organization_id = ${req.orgId}::uuid`;
+      const have = new Set(admins.map((x) => x.email.toLowerCase()));
+      for (const e of ex?.e ?? []) if (!have.has(e)) admins.push({ email: e, name: null });
       return { admins, org: org?.name ?? "your organization" };
     });
     const base = o.publicWebUrl?.replace(/\/+$/, "");
