@@ -123,7 +123,7 @@ export function AutomationPage() {
               <p className="text-sm text-muted">{d.settings.lastSummaryAt ? `Last sent ${fmtDateTime(d.settings.lastSummaryAt)}${d.settings.lastSummaryScore !== null ? `, score ${d.settings.lastSummaryScore}` : ""}.` : "Not sent yet."}</p>
             </Section>
           </div>
-          <AlertEmails orgId={orgId} list={d.settings.alertEmails} canEdit={canAlert} onDone={setFlash} />
+          <AlertEmails orgId={orgId} list={d.settings.alertEmails ?? []} canEdit={canAlert} onDone={setFlash} />
           <Section title="System health" description="A daily self-check of the parts that run behind the scenes."
             actions={<Badge tone={tone(d.health.status)}>{d.health.status === "OK" ? "All good" : d.health.status === "WARN" ? "Needs setup" : "Problem found"}</Badge>}>
             <ul className="divide-y divide-rule">
