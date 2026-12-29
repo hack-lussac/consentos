@@ -243,7 +243,7 @@ export function buildApi(deps: ApiDeps): Api {
   router.use(reportScheduleRouter({ service: new ReportScheduleService(deps.db, audit, boardPackService, { email, publicWebUrl: config.publicWebUrl, warn: (msg, err) => deps.logger.warn({ err }, msg) }), authenticate: auth.authenticate, resolver: permissions }));
   // Automation: weekly summary email, autopilot (sorts cookies, drafts the privacy notice) and the health of the background worker.
   router.use(automationRouter({
-    service: new AutomationService(deps.db, audit, { email, publicWebUrl: config.publicWebUrl, emailTransport: config.email.transport, vendors: new VendorService(deps.db, audit, { email, publicWebUrl: config.publicWebUrl }), publicApiUrl: process.env.PUBLIC_API_URL ?? `http://localhost:${process.env.PORT ?? 4000}`, warn: (msg, err) => deps.logger.warn({ err }, msg) }),
+    service: new AutomationService(deps.db, audit, { email, publicWebUrl: config.publicWebUrl, emailTransport: config.email.transport, setupEnv: process.env, vendors: new VendorService(deps.db, audit, { email, publicWebUrl: config.publicWebUrl }), publicApiUrl: process.env.PUBLIC_API_URL ?? `http://localhost:${process.env.PORT ?? 4000}`, warn: (msg, err) => deps.logger.warn({ err }, msg) }),
     authenticate: auth.authenticate,
     resolver: permissions,
     findUser: async (id) => { const [u] = await deps.db.$queryRaw<{ email: string; name: string }[]>`SELECT email::text AS email, coalesce(display_name, email::text) AS name FROM users WHERE id = ${id}::uuid`; return u ?? null; },

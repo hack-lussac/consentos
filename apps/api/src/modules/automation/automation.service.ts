@@ -1,5 +1,6 @@
 import { backupHealth } from "../backups/index.js";
 import { withTenant, type Db, type TenantTx } from "../../database/index.js";
+import { setupChecksOf } from "./setup-checks.js";
 import { cleanAlertEmails, withAlertEmails } from "./alert-emails.js";
 import { BadRequestError, RateLimitedError } from "../../common/errors.js";
 import { uuidv7 } from "../../utils/uuid.js";
@@ -117,7 +118,7 @@ export class AutomationService {
     private readonly db: Db,
     private readonly audit: AuditService,
     private readonly o: {
-      email?: EmailSender; publicWebUrl?: string; emailTransport: string; publicApiUrl: string; alertEmail?: string | null;
+      email?: EmailSender; publicWebUrl?: string; emailTransport: string; publicApiUrl: string; alertEmail?: string | null; setupEnv?: Readonly<Record<string, string | undefined>>;
       dpdp?: DpdpService; vendors?: VendorService; warn?: (msg: string, err?: unknown) => void;
     },
   ) { this.pack = new AuditPackService(db, audit); }
@@ -445,6 +446,7 @@ export class AutomationService {
       backup = { enabled: !!last || process.env.BACKUP_ENABLED === "1", lastOkAt: good?.last_at ?? null, lastAt: last?.last_at ?? null, lastOk: last?.ok ?? null, detail: good && last?.ok !== false ? (good.detail ?? "") : (last?.detail ?? "") };
     } catch { dbOk = false; }
     const checks = healthOf({ now, dbOk, workerAt, emailTransport: this.o.emailTransport, publicWebUrl: this.o.publicWebUrl ?? "", publicApiUrl: this.o.publicApiUrl, scan, backup, errors });
+    if (this.o.setupEnv) checks.push(...setupChecksOf(this.o.setupEnv));
     const status = checks.some((c) => c.level === "PROBLEM") ? "PROBLEM" : checks.some((c) => c.level === "WARN") ? "WARN" : "OK";
     return { checks, workerAt: workerAt?.toISOString() ?? null, status };
   }
